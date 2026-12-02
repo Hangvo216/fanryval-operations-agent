@@ -1,0 +1,47 @@
+{
+  "observedAt": "2026-12-01T21:30:10.269Z",
+  "kind": "selected-song-import-draft",
+  "sourceMode": "explicit-selected-files",
+  "draftIdentity": "b868f8b3fbf7cdc0dab1db447f3b3c304b7f0bc5efc372c27ebc3d64089d3749",
+  "selectionIdentity": "b07997481b2a578f602011329ee87c4959376fef90986cc2c7b4f5654e44257d",
+  "files": 11,
+  "candidates": 292,
+  "filtered": 435,
+  "updatedSongs": 182,
+  "queuedNew": 49,
+  "conflicts": 4,
+  "manifestRequired": false,
+  "executable": false,
+  "mutationCalls": 0,
+  "databaseUnchanged": true,
+  "originalCsvHashesUnchanged": true,
+  "importerHistoryInitialized": false,
+  "remainingBlockers": [
+    "AUTHENTICATED_RUNTIME_PREVIEW_REQUIRED",
+    "HUMAN_IMPORT_APPROVAL_NOT_REQUESTED",
+    "LOCAL_DEPLOYMENT_IDENTITY_UNCONFIGURED",
+    "LOCAL_RUNTIME_POLICY_UNCONFIGURED",
+    "LOCAL_MIGRATION_LEDGER_DRIFT",
+    "OWNER_LIVE_EXECUTION_DISABLED",
+    "LOCAL_HTTP_ORIGIN_UNSUPPORTED",
+    "ARTIST_MEMBERSHIP_CONFLICT"
+  ],
+  "verification": {
+    "ownerChecks": {
+      "passed": 72,
+      "failed": 0,
+      "skipped": 0
+    },
+    "agentChecks": {
+      "passed": 34,
+      "failed": 0,
+      "skipped": 0
+    },
+    "distinctChecks": 106,
+    "typecheck": "PASS",
+    "build": "PASS",
+    "securityBaseline": "FAIL_SOURCE_DRIFT",
+    "selectedPlanning": "PASS",
+    "completeEndToEndImport": "BLOCKED_NOT_EXECUTED"
+  }
+}

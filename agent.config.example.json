@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "sync": {
+    "checkout": "A:/CODING/music-history-youtube-channel-import",
+    "executable": "C:/Windows/py.exe",
+    "args": ["-3"],
+    "entryPoint": "weekly_sync.py"
+  },
+  "importer": {
+    "checkout": "A:/CODING/music-history-codex",
+    "executable": "C:/nvm4w/nodejs/node.exe",
+    "args": [],
+    "prepareEntryPoint": "scripts/prepare-song-csv.js",
+    "reviewEntryPoint": "scripts/weekly-import-review.js"
+  },
+  "storage": { "stateDirectory": "runtime/state", "logDirectory": "runtime/logs" },
+  "server": { "port": 4781 },
+  "scheduling": { "enabled": false, "dayOfWeek": null, "localTime": null, "timeZone": null, "missedPolicy": "manual-review" }
+}

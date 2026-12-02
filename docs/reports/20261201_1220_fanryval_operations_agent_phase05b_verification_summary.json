@@ -1,0 +1,79 @@
+{
+  "schema_version": 1,
+  "phase": "05B",
+  "acceptance": "complete_within_supported_local_disabled_live_scope",
+  "verified_local_date": "2026-12-01",
+  "verified_local_time": "12:20",
+  "time_zone": "America/New_York",
+  "approval": "User replied run to the concrete focused/full agent and Python regression verification request",
+  "node": "24.14.1",
+  "python": "CPython 3.11.9 64-bit",
+  "platform": "Windows-10-10.0.26300-SP0",
+  "filesystem": "Local NTFS; synthetic fixtures on C, checkouts on A",
+  "distinct_tests_passed": 228,
+  "new_agent_tests": 42,
+  "counting_note": "Focused 42 are included in full agent 112. Python discovery 112 and root verifier 4 are separate cases.",
+  "runs": [
+    {
+      "command": "node --test tests/supervisor.test.ts tests/supervisor-process.test.ts",
+      "tests": 42,
+      "passed": 42,
+      "failed": 0,
+      "skipped": 0,
+      "exit_code": 0,
+      "duration_seconds": 17.6094502,
+      "evidence": "Chat tool output; all cases repeated in retained full agent log"
+    },
+    {
+      "command": "npm test",
+      "tests": 112,
+      "passed": 112,
+      "failed": 0,
+      "skipped": 0,
+      "exit_code": 0,
+      "duration_seconds": 18.5589943,
+      "evidence_file": "20261201_phase05b_agent_full_suite.log",
+      "evidence_sha256": "3d2e67edabf0a8b62f584cac231e51751c48e0b3004891a1a5941b7a81321a97"
+    },
+    {
+      "command": "py -3 -B -m unittest discover -s tests -v",
+      "working_directory": "A:/CODING/music-history-youtube-channel-import",
+      "tests": 112,
+      "passed": 112,
+      "failed": 0,
+      "skipped": 0,
+      "exit_code": 0,
+      "duration_seconds": 15.861,
+      "evidence_file": "20261201_phase05b_supervisor_regression.log",
+      "evidence_sha256": "d6f354a560a3f740499da150c48969816d90c2246b878a68dabfd76f80280800"
+    },
+    {
+      "command": "py -3 -B -m unittest test_youtube_verifier -v",
+      "working_directory": "A:/CODING/music-history-youtube-channel-import",
+      "tests": 4,
+      "passed": 4,
+      "failed": 0,
+      "skipped": 0,
+      "exit_code": 0,
+      "duration_seconds": 0.041,
+      "evidence_file": "20261201_phase05b_root_verifier.log",
+      "evidence_sha256": "e310c5d54e24a182f13539e2e4ab7aea60ce60c9b353dd24ca41bb00fc0cdc5c"
+    }
+  ],
+  "build": { "command": "npm run build", "exit_code": 0, "typecheck_passed": true, "vite_build_passed": true },
+  "owner_source_hashes_unchanged": true,
+  "owner_git_status_unchanged": true,
+  "captured_phase05b_fixture_directories_remaining": 0,
+  "live_launch_enabled": false,
+  "scheduling_enabled": false,
+  "operational_csv_modified": false,
+  "database_modified": false,
+  "migrations_applied": false,
+  "committed": false,
+  "pushed": false,
+  "limitations": [
+    "No POSIX, distributed filesystem, power-loss, long stress-soak or live-workload verification",
+    "Restart holds verified through persisted record reload, new workflow calls and refresh; no forced termination of the agent OS process",
+    "No overall production-readiness or live activation claim"
+  ]
+}

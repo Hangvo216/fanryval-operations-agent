@@ -1,0 +1,11 @@
+{
+  "observedAt": "2026-12-01T21:13:45.580Z",
+  "container": "supabase_db_music-history",
+  "sourceCount": 237,
+  "appliedCount": 238,
+  "sourceOnly": [],
+  "databaseOnly": [
+    "20261201002400"
+  ],
+  "sqlBodyParityVerified": false
+}

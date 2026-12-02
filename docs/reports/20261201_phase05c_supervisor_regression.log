@@ -1,0 +1,1974 @@
+test_artist_metadata_is_optional (test_blind_song_clips.CandidateTests.test_artist_metadata_is_optional) ... ok
+test_candidates_are_deterministic_spaced_and_safe (test_blind_song_clips.CandidateTests.test_candidates_are_deterministic_spaced_and_safe) ... ok
+test_cleanup_removes_source_ready_row_when_song_has_approved_clip (test_blind_song_clips.CandidateTests.test_cleanup_removes_source_ready_row_when_song_has_approved_clip) ... ok
+test_download_mode_stops_after_source_audio (test_blind_song_clips.CandidateTests.test_download_mode_stops_after_source_audio) ... ok
+test_downloader_can_pass_browser_cookies (test_blind_song_clips.CandidateTests.test_downloader_can_pass_browser_cookies) ... ok
+[DOWNLOAD] Completed 77 downloads; pausing 9.5 seconds.
+test_downloader_pauses_after_77_new_downloads (test_blind_song_clips.CandidateTests.test_downloader_pauses_after_77_new_downloads) ... ok
+test_downloader_retries_a_403_with_mweb (test_blind_song_clips.CandidateTests.test_downloader_retries_a_403_with_mweb) ... ok
+test_existing_song_folder_is_skipped_before_downloading (test_blind_song_clips.CandidateTests.test_existing_song_folder_is_skipped_before_downloading) ... ok
+test_generate_mode_can_write_run_specific_error_log (test_blind_song_clips.CandidateTests.test_generate_mode_can_write_run_specific_error_log) ... ok
+test_generate_mode_does_not_download_missing_source (test_blind_song_clips.CandidateTests.test_generate_mode_does_not_download_missing_source) ... ok
+test_short_song_falls_back_to_safe_region (test_blind_song_clips.CandidateTests.test_short_song_falls_back_to_safe_region) ... ok
+test_title_text_filename_is_safe_and_uses_song_id_when_missing (test_blind_song_clips.CandidateTests.test_title_text_filename_is_safe_and_uses_song_id_when_missing) ... ok
+test_delete_upserts_existing_skipped_new_row (test_master_update_after_review.MasterUpdateAfterReviewTests.test_delete_upserts_existing_skipped_new_row) ... ok
+test_dry_run_does_not_change_files (test_master_update_after_review.MasterUpdateAfterReviewTests.test_dry_run_does_not_change_files) ... ok
+test_identical_duplicate_decisions_are_deduplicated (test_master_update_after_review.MasterUpdateAfterReviewTests.test_identical_duplicate_decisions_are_deduplicated) ... ok
+test_invalid_and_conflicting_input_fail_before_writes (test_master_update_after_review.MasterUpdateAfterReviewTests.test_invalid_and_conflicting_input_fail_before_writes) ... ok
+test_master_lookup_accepts_timestamped_suffix (test_master_update_after_review.MasterUpdateAfterReviewTests.test_master_lookup_accepts_timestamped_suffix) ... ok
+test_missing_rows_are_logged_while_valid_rows_apply (test_master_update_after_review.MasterUpdateAfterReviewTests.test_missing_rows_are_logged_while_valid_rows_apply) ... ok
+test_mixed_decisions_update_status_and_preserve_blank_backfill (test_master_update_after_review.MasterUpdateAfterReviewTests.test_mixed_decisions_update_status_and_preserve_blank_backfill) ... ok
+test_download_defaults_are_independent_of_the_working_directory (test_music_paths.MusicPathsTests.test_download_defaults_are_independent_of_the_working_directory) ... ok
+test_paths_are_derived_from_the_module_location (test_music_paths.MusicPathsTests.test_paths_are_derived_from_the_module_location) ... ok
+test_weekly_sync_defaults_use_the_canonical_music_paths (test_music_paths.MusicPathsTests.test_weekly_sync_defaults_use_the_canonical_music_paths) ... ok
+test_dry_run_and_second_run_are_idempotent (test_normalize_music_csv.NormalizeMusicCsvTests.test_dry_run_and_second_run_are_idempotent) ... ok
+test_normalizes_duplicate_status_and_inserted_blank_headers (test_normalize_music_csv.NormalizeMusicCsvTests.test_normalizes_duplicate_status_and_inserted_blank_headers) ... ok
+test_prefers_lowercase_status_and_drops_legacy_columns (test_normalize_music_csv.NormalizeMusicCsvTests.test_prefers_lowercase_status_and_drops_legacy_columns) ... ok
+test_dry_run_does_not_change_files_or_create_backups (test_skipped_new_to_master.SkippedNewToMasterTests.test_dry_run_does_not_change_files_or_create_backups) ... ok
+test_existing_master_is_logged_and_source_is_unchanged (test_skipped_new_to_master.SkippedNewToMasterTests.test_existing_master_is_logged_and_source_is_unchanged) ... ok
+test_keep_promotes_and_delete_finalizes_in_skipped_new (test_skipped_new_to_master.SkippedNewToMasterTests.test_keep_promotes_and_delete_finalizes_in_skipped_new) ... ok
+test_missing_files_and_conflicting_input_do_not_modify_data (test_skipped_new_to_master.SkippedNewToMasterTests.test_missing_files_and_conflicting_input_do_not_modify_data) ... ok
+test_normalizes_python_style_list_comments_and_duplicates (test_split_channels_file.SplitChannelsFileTests.test_normalizes_python_style_list_comments_and_duplicates) ... ok
+test_splits_channels_round_robin_into_balanced_batches (test_split_channels_file.SplitChannelsFileTests.test_splits_channels_round_robin_into_balanced_batches) ... ok
+test_claim_publication_failure_retains_partial_evidence (test_supervisor_claim.ClaimTests.test_claim_publication_failure_retains_partial_evidence) ... ok
+test_cli_checkpoint_corruption_is_read_only_and_requires_recovery (test_supervisor_claim.ClaimTests.test_cli_checkpoint_corruption_is_read_only_and_requires_recovery) ... ok
+test_corrupt_and_legacy_claims_fail_closed_and_can_be_archived (test_supervisor_claim.ClaimTests.test_corrupt_and_legacy_claims_fail_closed_and_can_be_archived) ... ok
+test_corrupt_terminal_evidence_blocks_launch (test_supervisor_claim.ClaimTests.test_corrupt_terminal_evidence_blocks_launch) ... ok
+test_failed_execution_releases_and_preserves_terminal_evidence (test_supervisor_claim.ClaimTests.test_failed_execution_releases_and_preserves_terminal_evidence) ... ok
+test_finalization_io_failure_preserves_claim (test_supervisor_claim.ClaimTests.test_finalization_io_failure_preserves_claim) ... ok
+test_interruption_requires_recovery (test_supervisor_claim.ClaimTests.test_interruption_requires_recovery) ... ok
+test_normal_claim_and_completion (test_supervisor_claim.ClaimTests.test_normal_claim_and_completion) ... ok
+test_owner_process_identity_change_refuses_release (test_supervisor_claim.ClaimTests.test_owner_process_identity_change_refuses_release) ... ok
+test_recovery_denied_while_guard_held (test_supervisor_claim.ClaimTests.test_recovery_denied_while_guard_held) ... ok
+test_recovery_requires_matching_evidence_attestation_and_reason (test_supervisor_claim.ClaimTests.test_recovery_requires_matching_evidence_attestation_and_reason) ... ok
+test_same_pid_different_instance_cannot_release (test_supervisor_claim.ClaimTests.test_same_pid_different_instance_cannot_release) ... ok
+test_status_is_read_only_in_available_running_and_abandoned_states (test_supervisor_claim.ClaimTests.test_status_is_read_only_in_available_running_and_abandoned_states) ... ok
+test_tampered_owner_cannot_be_released (test_supervisor_claim.ClaimTests.test_tampered_owner_cannot_be_released) ... ok
+test_active_owner_rejects_recovery_process (test_supervisor_claim.ProcessClaimTests.test_active_owner_rejects_recovery_process) ... ok
+test_claim_layer_competing_processes (test_supervisor_claim.ProcessClaimTests.test_claim_layer_competing_processes) ... ok
+test_cli_status_is_read_only_and_does_not_create_state (test_supervisor_claim.ProcessClaimTests.test_cli_status_is_read_only_and_does_not_create_state) ... ok
+test_eight_concurrent_launches (test_supervisor_claim.ProcessClaimTests.test_eight_concurrent_launches) ... ok
+test_hard_termination_retains_claim_and_blocks_while_child_survives (test_supervisor_claim.ProcessClaimTests.test_hard_termination_retains_claim_and_blocks_while_child_survives) ... ok
+test_manual_and_simulated_agent_launches (test_supervisor_claim.ProcessClaimTests.test_manual_and_simulated_agent_launches) ... ok
+test_two_manual_launches (test_supervisor_claim.ProcessClaimTests.test_two_manual_launches) ... ok
+test_corrupt_ledger_blocks_without_changing_sync_exit (test_sync_provenance.ManifestTests.test_corrupt_ledger_blocks_without_changing_sync_exit) ... ok
+test_failures_and_missing_child_marker_block_handoff (test_sync_provenance.ManifestTests.test_failures_and_missing_child_marker_block_handoff) ... ok
+test_file_changed_after_journal_and_unfinished_child_block (test_sync_provenance.ManifestTests.test_file_changed_after_journal_and_unfinished_child_block) ... ok
+test_full_run_tracks_only_changed_csvs_and_final_hashes (test_sync_provenance.ManifestTests.test_full_run_tracks_only_changed_csvs_and_final_hashes) ... ok
+test_instrumented_csv_writers_keep_identical_bytes (test_sync_provenance.ManifestTests.test_instrumented_csv_writers_keep_identical_bytes) ... ok
+test_manifest_publication_failure_preserves_sync_exit (test_sync_provenance.ManifestTests.test_manifest_publication_failure_preserves_sync_exit) ... ok
+test_old_checkpoint_keeps_sync_behavior_but_blocks_handoff (test_sync_provenance.ManifestTests.test_old_checkpoint_keeps_sync_behavior_but_blocks_handoff) ... ok
+test_targeted_resume_preserves_cumulative_files (test_sync_provenance.ManifestTests.test_targeted_resume_preserves_cumulative_files) ... ok
+test_zero_change_fresh_run_is_eligible (test_sync_provenance.ManifestTests.test_zero_change_fresh_run_is_eligible) ... ok
+test_api_upload_discovery_returns_only_videos_after_cutoff (test_view_count_api.ViewCountApiTests.test_api_upload_discovery_returns_only_videos_after_cutoff) ... ok
+test_api_wrapper_extracts_view_count_from_statistics (test_view_count_api.ViewCountApiTests.test_api_wrapper_extracts_view_count_from_statistics) ... ok
+test_channel_failures_are_recorded_without_stopping_the_batch (test_view_count_api.ViewCountApiTests.test_channel_failures_are_recorded_without_stopping_the_batch) ... ok
+[MODE] sync
+Output folder: C:\Users\nguye\AppData\Local\Temp\tmp2hfdtegc\output
+Update log folder: C:\Users\nguye\AppData\Local\Temp\tmp2hfdtegc\logs
+Backup folder: C:\Users\nguye\AppData\Local\Temp\tmp2hfdtegc\backups
+Run timestamp: 20261201_151523
+Total channels: 2
+Channels file: C:\Users\nguye\AppData\Local\Temp\tmp2hfdtegc\channels.txt
+Include keywords: ['Official Music Video', 'Official MV', 'Official Music', 'M/V', 'Official Video', 'Official Audio', 'Official Lyrics Video', 'Official Lyric Video', 'Official MV Lyrics', 'Lyrics Video', 'Lyric Video', 'Official Visualizer', 'Official Visualizer Music Video', 'FYILY', 'song', 'Official M/V', 'MV Official', 'OfficialTeaser', 'Official Teaser']
+Exclude keywords: ['shorts', '#shorts', 'KARAOKE', 'beat', 'Teaser', 'live', 'concert', 'OFFICIAL TRAILER', 'performance']
+
+Starting channel 1/2: bad-channel 15:15:34
+[CHANNEL-FAIL] bad-channel | Type: no_uploads_playlist | Error: YouTube Data API returned no uploads playlist for this channel
+Starting channel 2/2: good-channel 15:15:34
+All channels finished.
+test_channel_modes_require_a_channels_file (test_view_count_api.ViewCountApiTests.test_channel_modes_require_a_channels_file) ... ok
+test_channels_file_ignores_comments_blanks_and_duplicates (test_view_count_api.ViewCountApiTests.test_channels_file_ignores_comments_blanks_and_duplicates) ... ok
+test_channels_file_requires_at_least_one_channel (test_view_count_api.ViewCountApiTests.test_channels_file_requires_at_least_one_channel) ... ok
+test_discover_new_missing_master_is_logged_without_a_first_scan (test_view_count_api.ViewCountApiTests.test_discover_new_missing_master_is_logged_without_a_first_scan) ... ok
+test_hybrid_discovery_uses_api_uploads_and_ytdlp_releases_only (test_view_count_api.ViewCountApiTests.test_hybrid_discovery_uses_api_uploads_and_ytdlp_releases_only) ... ok
+test_legacy_skipped_log_migration_discards_csv_overflow_values (test_view_count_api.ViewCountApiTests.test_legacy_skipped_log_migration_discards_csv_overflow_values) ... ok
+test_log_migration_normalizes_duplicate_status_headers (test_view_count_api.ViewCountApiTests.test_log_migration_normalizes_duplicate_status_headers) ... ok
+test_master_lookup_accepts_postfix_after_master (test_view_count_api.ViewCountApiTests.test_master_lookup_accepts_postfix_after_master) ... ok
+test_missing_master_is_skipped_without_a_first_scan (test_view_count_api.ViewCountApiTests.test_missing_master_is_skipped_without_a_first_scan) ... ok
+test_missing_uploads_playlist_is_classified_as_channel_failure (test_view_count_api.ViewCountApiTests.test_missing_uploads_playlist_is_classified_as_channel_failure) ... ok
+test_new_master_and_skipped_rows_are_pending (test_view_count_api.ViewCountApiTests.test_new_master_and_skipped_rows_are_pending) ... ok
+test_release_playlist_is_expanded_to_track_video_ids_in_flat_mode (test_view_count_api.ViewCountApiTests.test_release_playlist_is_expanded_to_track_video_ids_in_flat_mode) ... ok
+test_restore_last_checked_preserves_current_master_data (test_view_count_api.ViewCountApiTests.test_restore_last_checked_preserves_current_master_data) ... ok
+test_view_counts_request_statistics_from_youtube_api (test_view_count_api.ViewCountApiTests.test_view_counts_request_statistics_from_youtube_api) ... ok
+test_view_update_preserves_last_checked_date (test_view_count_api.ViewCountApiTests.test_view_update_preserves_last_checked_date) ... ok
+[CHANNEL] MissingArtist
+[MASTER] C:\Users\nguye\AppData\Local\Temp\tmpf88sq1jo\missing_music_videos_master.csv
+[DISCOVER-SKIP] Master CSV does not exist; discover-new skipped without a first scan.
+
+[COLLECTION] Artist
+[MASTER] C:\Users\nguye\AppData\Local\Temp\tmpxxj_krue\Artist_music_videos_master.csv
+[UPDATE] Updating views for 1 existing videos
+[UPDATE] Fetching view counts from the YouTube Data API (1 unique videos; batches of 50)
+[UPDATE] 1/1 video-one old=100 new=250
+[DONE] Artist
+
+test_active_lock_is_rejected (test_weekly_sync.WeeklySyncTests.test_active_lock_is_rejected) ... ok
+test_artist_failure_completes_batch_and_continues (test_weekly_sync.WeeklySyncTests.test_artist_failure_completes_batch_and_continues) ... Batch: 01 | Artist: artist-two | Operation: sync | Attempt: 1 | Type: artist_failure | Error: yt-dlp unavailable
+ok
+Weekly sync 2026-W49 starting (new run)
+Execution ID: 2026-12-01_151534_432930; worker count: 1; batches: 01, 02, 03, 04, 05, 06, 07, 08, 09, 10
+[BACKUP] Starting weekly pre-sync snapshot
+[BACKUP] Source: C:\Users\nguye\AppData\Local\Temp\tmp7w3a9sg2\masters
+[BACKUP] Found 2 master CSV files
+[BACKUP] Snapshot created: C:\Users\nguye\AppData\Local\Temp\tmp7w3a9sg2\backups\weekly\2026-W49\2026-12-01_151534_432930
+[BACKUP] Weekly pre-sync snapshot complete
+[BATCH 01] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 01] [STATE] PENDING -> RUNNING
+[BATCH 01] Starting attempt 1/3 (execution 1)
+[BATCH 01] channel output
+[BATCH 01] [STATE] RUNNING -> COMPLETE
+[BATCH 01] Complete; channels: 1 succeeded, 1 failed
+[BATCH 02] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 02] [STATE] PENDING -> RUNNING
+[BATCH 02] Starting attempt 1/3 (execution 1)
+[BATCH 02] channel output
+[BATCH 02] [STATE] RUNNING -> COMPLETE
+[BATCH 02] Complete; channels: 2 succeeded, 0 failed
+[BATCH 03] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 03] [STATE] PENDING -> RUNNING
+[BATCH 03] Starting attempt 1/3 (execution 1)
+[BATCH 03] channel output
+[BATCH 03] [STATE] RUNNING -> COMPLETE
+[BATCH 03] Complete; channels: 2 succeeded, 0 failed
+[BATCH 04] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 04] [STATE] PENDING -> RUNNING
+[BATCH 04] Starting attempt 1/3 (execution 1)
+[BATCH 04] channel output
+[BATCH 04] [STATE] RUNNING -> COMPLETE
+[BATCH 04] Complete; channels: 2 succeeded, 0 failed
+[BATCH 05] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 05] [STATE] PENDING -> RUNNING
+[BATCH 05] Starting attempt 1/3 (execution 1)
+[BATCH 05] channel output
+[BATCH 05] [STATE] RUNNING -> COMPLETE
+[BATCH 05] Complete; channels: 2 succeeded, 0 failed
+[BATCH 06] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 06] [STATE] PENDING -> RUNNING
+[BATCH 06] Starting attempt 1/3 (execution 1)
+[BATCH 06] channel output
+[BATCH 06] [STATE] RUNNING -> COMPLETE
+[BATCH 06] Complete; channels: 2 succeeded, 0 failed
+[BATCH 07] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 07] [STATE] PENDING -> RUNNING
+[BATCH 07] Starting attempt 1/3 (execution 1)
+[BATCH 07] channel output
+[BATCH 07] [STATE] RUNNING -> COMPLETE
+[BATCH 07] Complete; channels: 2 succeeded, 0 failed
+[BATCH 08] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 08] [STATE] PENDING -> RUNNING
+[BATCH 08] Starting attempt 1/3 (execution 1)
+[BATCH 08] channel output
+[BATCH 08] [STATE] RUNNING -> COMPLETE
+[BATCH 08] Complete; channels: 2 succeeded, 0 failed
+[BATCH 09] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 09] [STATE] PENDING -> RUNNING
+[BATCH 09] Starting attempt 1/3 (execution 1)
+[BATCH 09] channel output
+[BATCH 09] [STATE] RUNNING -> COMPLETE
+[BATCH 09] Complete; channels: 2 succeeded, 0 failed
+[BATCH 10] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 10] [STATE] PENDING -> RUNNING
+[BATCH 10] Starting attempt 1/3 (execution 1)
+[BATCH 10] channel output
+[BATCH 10] [STATE] RUNNING -> COMPLETE
+[BATCH 10] Complete; channels: 2 succeeded, 0 failed
+Weekly sync complete in 0.3 seconds
+[PROVENANCE] Handoff ineligible: batch 01 attempt 1 has no journal; batch 01 attempt 1 has unknown child outcome; batch 02 attempt 1 has no journal; batch 02 attempt 1 has unknown child outcome; batch 03 attempt 1 has no journal; batch 03 attempt 1 has unknown child outcome; batch 04 attempt 1 has no journal; batch 04 attempt 1 has unknown child outcome; batch 05 attempt 1 has no journal; batch 05 attempt 1 has unknown child outcome; batch 06 attempt 1 has no journal; batch 06 attempt 1 has unknown child outcome; batch 07 attempt 1 has no journal; batch 07 attempt 1 has unknown child outcome; batch 08 attempt 1 has no journal; batch 08 attempt 1 has unknown child outcome; batch 09 attempt 1 has no journal; batch 09 attempt 1 has unknown child outcome; batch 10 attempt 1 has no journal; batch 10 attempt 1 has unknown child outcome; channel failures are nonzero or unknown
+==================================================
+FANRYVAL WEEKLY YOUTUBE SYNC
+==================================================
+Weekly Run: 2026-W49
+Pre-sync backup: COMPLETE
+C:\Users\nguye\AppData\Local\Temp\tmp7w3a9sg2\backups\weekly\2026-W49\2026-12-01_151534_432930
+Batch 01     COMPLETE
+Batch 02     COMPLETE
+Batch 03     COMPLETE
+Batch 04     COMPLETE
+Batch 05     COMPLETE
+Batch 06     COMPLETE
+Batch 07     COMPLETE
+Batch 08     COMPLETE
+Batch 09     COMPLETE
+Batch 10     COMPLETE
+Batches: 10 / 10 complete
+Failed/skipped batches: 0
+Artist failures: 1
+Weekly Status: COMPLETE
+Normal log: C:\Users\nguye\AppData\Local\Temp\tmp7w3a9sg2\sync_logs\2026-12-01_151534_432930\sync.log
+Error log: C:\Users\nguye\AppData\Local\Temp\tmp7w3a9sg2\sync_logs\2026-12-01_151534_432930\error.log
+==================================================
+test_completed_result_reconciles_stale_running_batch_without_rerunning_it (test_weekly_sync.WeeklySyncTests.test_completed_result_reconciles_stale_running_batch_without_rerunning_it) ... ok
+Weekly sync 2026-W49 starting (resume)
+Execution ID: 2026-12-01_151534_813636; worker count: 1; batches: 01, 02, 03, 04, 05, 06, 07, 08, 09, 10
+[RECOVERY] Batch 01 was marked running but has a completed result; reconciling as complete
+[BACKUP] Weekly snapshot already complete; reusing C:\Users\nguye\AppData\Local\Temp\tmpei5be2sp\backups\weekly\2026-W49\original-snapshot
+[BATCH 01] Already complete; skipping
+[BATCH 02] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 02] [STATE] PENDING -> RUNNING
+[BATCH 02] Starting attempt 1/3 (execution 1)
+[BATCH 02] channel output
+[BATCH 02] [STATE] RUNNING -> COMPLETE
+[BATCH 02] Complete; channels: 2 succeeded, 0 failed
+[BATCH 03] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 03] [STATE] PENDING -> RUNNING
+[BATCH 03] Starting attempt 1/3 (execution 1)
+[BATCH 03] channel output
+[BATCH 03] [STATE] RUNNING -> COMPLETE
+[BATCH 03] Complete; channels: 2 succeeded, 0 failed
+[BATCH 04] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 04] [STATE] PENDING -> RUNNING
+[BATCH 04] Starting attempt 1/3 (execution 1)
+[BATCH 04] channel output
+[BATCH 04] [STATE] RUNNING -> COMPLETE
+[BATCH 04] Complete; channels: 2 succeeded, 0 failed
+[BATCH 05] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 05] [STATE] PENDING -> RUNNING
+[BATCH 05] Starting attempt 1/3 (execution 1)
+[BATCH 05] channel output
+[BATCH 05] [STATE] RUNNING -> COMPLETE
+[BATCH 05] Complete; channels: 2 succeeded, 0 failed
+[BATCH 06] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 06] [STATE] PENDING -> RUNNING
+[BATCH 06] Starting attempt 1/3 (execution 1)
+[BATCH 06] channel output
+[BATCH 06] [STATE] RUNNING -> COMPLETE
+[BATCH 06] Complete; channels: 2 succeeded, 0 failed
+[BATCH 07] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 07] [STATE] PENDING -> RUNNING
+[BATCH 07] Starting attempt 1/3 (execution 1)
+[BATCH 07] channel output
+[BATCH 07] [STATE] RUNNING -> COMPLETE
+[BATCH 07] Complete; channels: 2 succeeded, 0 failed
+[BATCH 08] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 08] [STATE] PENDING -> RUNNING
+[BATCH 08] Starting attempt 1/3 (execution 1)
+[BATCH 08] channel output
+[BATCH 08] [STATE] RUNNING -> COMPLETE
+[BATCH 08] Complete; channels: 2 succeeded, 0 failed
+[BATCH 09] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 09] [STATE] PENDING -> RUNNING
+[BATCH 09] Starting attempt 1/3 (execution 1)
+[BATCH 09] channel output
+[BATCH 09] [STATE] RUNNING -> COMPLETE
+[BATCH 09] Complete; channels: 2 succeeded, 0 failed
+[BATCH 10] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 10] [STATE] PENDING -> RUNNING
+[BATCH 10] Starting attempt 1/3 (execution 1)
+[BATCH 10] channel output
+[BATCH 10] [STATE] RUNNING -> COMPLETE
+[BATCH 10] Complete; channels: 2 succeeded, 0 failed
+Weekly sync complete in 0.2 seconds
+[PROVENANCE] Handoff ineligible: batch 01 result details unknown or inconsistent; batch 02 attempt 1 has no journal; batch 02 attempt 1 has unknown child outcome; batch 03 attempt 1 has no journal; batch 03 attempt 1 has unknown child outcome; batch 04 attempt 1 has no journal; batch 04 attempt 1 has unknown child outcome; batch 05 attempt 1 has no journal; batch 05 attempt 1 has unknown child outcome; batch 06 attempt 1 has no journal; batch 06 attempt 1 has unknown child outcome; batch 07 attempt 1 has no journal; batch 07 attempt 1 has unknown child outcome; batch 08 attempt 1 has no journal; batch 08 attempt 1 has unknown child outcome; batch 09 attempt 1 has no journal; batch 09 attempt 1 has unknown child outcome; batch 10 attempt 1 has no journal; batch 10 attempt 1 has unknown child outcome; legacy checkpoint has no complete weekly provenance
+==================================================
+FANRYVAL WEEKLY YOUTUBE SYNC
+==================================================
+Weekly Run: 2026-W49
+Pre-sync backup: COMPLETE
+C:\Users\nguye\AppData\Local\Temp\tmpei5be2sp\backups\weekly\2026-W49\original-snapshot
+Batch 01     COMPLETE
+Batch 02     COMPLETE
+Batch 03     COMPLETE
+Batch 04     COMPLETE
+Batch 05     COMPLETE
+Batch 06     COMPLETE
+Batch 07     COMPLETE
+Batch 08     COMPLETE
+Batch 09     COMPLETE
+Batch 10     COMPLETE
+Batches: 10 / 10 complete
+Failed/skipped batches: 0
+Artist failures: 0
+Weekly Status: COMPLETE
+Normal log: C:\Users\nguye\AppData\Local\Temp\tmpei5be2sp\sync_logs\2026-12-01_151534_813636\sync.log
+Error log: C:\Users\nguye\AppData\Local\Temp\tmpei5be2sp\sync_logs\2026-12-01_151534_813636\error.log
+==================================================
+test_exhausted_stale_batch_runs_once_and_completes_with_artist_failure (test_weekly_sync.WeeklySyncTests.test_exhausted_stale_batch_runs_once_and_completes_with_artist_failure) ... [RECOVERY] Previous execution ended unexpectedly | Type: abnormal_previous_termination | Batch: 07 | Previous execution: dead-execution | Previous status: running | Result: missing | Action: ownership cleared; batch will be retried
+Batch: 07 | Artist: artist-seven | Operation: sync | Attempt: 4 | Type: artist_failure | Error: no uploads playlist
+ok
+Weekly sync 2026-W49 starting (resume)
+Execution ID: 2026-12-01_151535_148531; worker count: 1; batches: 07
+[RECOVERY] Retrying Batch 07
+[BACKUP] Weekly snapshot already complete; reusing C:\Users\nguye\AppData\Local\Temp\tmp1nlpl2hd\backups\weekly\2026-W49\original-snapshot
+[BATCH 07] [EXECUTION] Starting new execution | previous_status=INTERRUPTED | previous_attempts=3 | previous_system_failure_attempts=3 | system_failure_attempts=0/3
+[BATCH 07] [STATE] INTERRUPTED -> RUNNING
+[BATCH 07] Starting attempt 1/3 (execution 4)
+[BATCH 07] channel output
+[BATCH 07] [STATE] RUNNING -> COMPLETE
+[BATCH 07] Complete; channels: 1 succeeded, 1 failed
+Single-batch sync for Batch 07 complete in 0.0 seconds; weekly run remains incomplete
+[PROVENANCE] Handoff ineligible: batch 07 attempt 4 has no journal; batch 07 attempt 4 has unknown child outcome; channel failures are nonzero or unknown; legacy checkpoint has no complete weekly provenance; not all ten batches are complete; weekly checkpoint is not complete
+==================================================
+FANRYVAL WEEKLY YOUTUBE SYNC
+==================================================
+Weekly Run: 2026-W49
+Pre-sync backup: COMPLETE
+C:\Users\nguye\AppData\Local\Temp\tmp1nlpl2hd\backups\weekly\2026-W49\original-snapshot
+Batch 01     PENDING
+Batch 02     PENDING
+Batch 03     PENDING
+Batch 04     PENDING
+Batch 05     PENDING
+Batch 06     PENDING
+Batch 07     COMPLETE
+Batch 08     PENDING
+Batch 09     PENDING
+Batch 10     PENDING
+Batches: 1 / 10 complete
+Failed/skipped batches: 0
+Artist failures: 1
+Weekly Status: INCOMPLETE
+Normal log: C:\Users\nguye\AppData\Local\Temp\tmp1nlpl2hd\sync_logs\2026-12-01_151535_148531\sync.log
+Error log: C:\Users\nguye\AppData\Local\Temp\tmp1nlpl2hd\sync_logs\2026-12-01_151535_148531\error.log
+==================================================
+test_explicit_rerun_resets_exhausted_failed_retry_budget (test_weekly_sync.WeeklySyncTests.test_explicit_rerun_resets_exhausted_failed_retry_budget) ... Batch: 07 | Artist: artist-two | Operation: sync | Attempt: 4 | Type: artist_failure | Error: no uploads playlist
+ok
+Weekly sync 2026-W49 starting (resume)
+Execution ID: 2026-12-01_151535_278813; worker count: 1; batches: 07
+[BACKUP] Starting weekly pre-sync snapshot
+[BACKUP] Source: C:\Users\nguye\AppData\Local\Temp\tmpd54q_q7m\masters
+[BACKUP] Found 2 master CSV files
+[BACKUP] Snapshot created: C:\Users\nguye\AppData\Local\Temp\tmpd54q_q7m\backups\weekly\2026-W49\2026-12-01_151535_278813
+[BACKUP] Weekly pre-sync snapshot complete
+[BATCH 07] [EXECUTION] Starting new execution | previous_status=FAILED | previous_attempts=3 | previous_system_failure_attempts=3 | system_failure_attempts=0/3
+[BATCH 07] [STATE] FAILED -> RUNNING
+[BATCH 07] Starting attempt 1/3 (execution 4)
+[BATCH 07] channel output
+[BATCH 07] [STATE] RUNNING -> COMPLETE
+[BATCH 07] Complete; channels: 1 succeeded, 1 failed
+Single-batch sync for Batch 07 complete in 0.0 seconds; weekly run remains incomplete
+[PROVENANCE] Handoff ineligible: batch 07 attempt 4 has no journal; batch 07 attempt 4 has unknown child outcome; channel failures are nonzero or unknown; legacy checkpoint has no complete weekly provenance; not all ten batches are complete; weekly checkpoint is not complete
+==================================================
+FANRYVAL WEEKLY YOUTUBE SYNC
+==================================================
+Weekly Run: 2026-W49
+Pre-sync backup: COMPLETE
+C:\Users\nguye\AppData\Local\Temp\tmpd54q_q7m\backups\weekly\2026-W49\2026-12-01_151535_278813
+Batch 01     PENDING
+Batch 02     PENDING
+Batch 03     PENDING
+Batch 04     PENDING
+Batch 05     PENDING
+Batch 06     PENDING
+Batch 07     COMPLETE
+Batch 08     PENDING
+Batch 09     PENDING
+Batch 10     PENDING
+Batches: 1 / 10 complete
+Failed/skipped batches: 0
+Artist failures: 1
+Weekly Status: INCOMPLETE
+Normal log: C:\Users\nguye\AppData\Local\Temp\tmpd54q_q7m\sync_logs\2026-12-01_151535_278813\sync.log
+Error log: C:\Users\nguye\AppData\Local\Temp\tmpd54q_q7m\sync_logs\2026-12-01_151535_278813\error.log
+==================================================
+test_explicit_rerun_retries_after_first_new_execution_failure (test_weekly_sync.WeeklySyncTests.test_explicit_rerun_retries_after_first_new_execution_failure) ... Batch: 07 | Attempt: 1 | Type: batch_failure | Error: temporary error | Action: retrying in 60 seconds
+ok
+test_finalizer_marks_a_truly_unresolved_running_batch_failed (test_weekly_sync.WeeklySyncTests.test_finalizer_marks_a_truly_unresolved_running_batch_failed) ... [BATCH 07] [STATE] Invalid terminal state: batch remained RUNNING after execution
+ok
+Weekly sync 2026-W49 starting (resume)
+Execution ID: 2026-12-01_151535_455706; worker count: 1; batches: 07
+[BACKUP] Starting weekly pre-sync snapshot
+[BACKUP] Source: C:\Users\nguye\AppData\Local\Temp\tmpy9_nkvxh\masters
+[BACKUP] Found 2 master CSV files
+[BACKUP] Snapshot created: C:\Users\nguye\AppData\Local\Temp\tmpy9_nkvxh\backups\weekly\2026-W49\2026-12-01_151535_455706
+[BACKUP] Weekly pre-sync snapshot complete
+[BATCH 07] [EXECUTION] Starting new execution | previous_status=FAILED | previous_attempts=0 | previous_system_failure_attempts=3 | system_failure_attempts=0/3
+[BATCH 07] [STATE] FAILED -> RUNNING
+[BATCH 07] Starting attempt 1/3 (execution 1)
+[BATCH 07] channel output
+[BATCH 07] [STATE] RUNNING -> PENDING
+[BATCH 07] [STATE] PENDING -> RUNNING
+[BATCH 07] Starting attempt 2/3 (execution 2)
+[BATCH 07] channel output
+[BATCH 07] [STATE] RUNNING -> COMPLETE
+[BATCH 07] Complete; channels: 2 succeeded, 0 failed
+Single-batch sync for Batch 07 complete in 0.1 seconds; weekly run remains incomplete
+[PROVENANCE] Handoff ineligible: batch 07 attempt 1 has no journal; batch 07 attempt 1 has unknown child outcome; batch 07 attempt 2 has no journal; batch 07 attempt 2 has unknown child outcome; channel failures are nonzero or unknown; legacy checkpoint has no complete weekly provenance; not all ten batches are complete; weekly checkpoint is not complete
+==================================================
+FANRYVAL WEEKLY YOUTUBE SYNC
+==================================================
+Weekly Run: 2026-W49
+Pre-sync backup: COMPLETE
+C:\Users\nguye\AppData\Local\Temp\tmpy9_nkvxh\backups\weekly\2026-W49\2026-12-01_151535_455706
+Batch 01     PENDING
+Batch 02     PENDING
+Batch 03     PENDING
+Batch 04     PENDING
+Batch 05     PENDING
+Batch 06     PENDING
+Batch 07     COMPLETE
+Batch 08     PENDING
+Batch 09     PENDING
+Batch 10     PENDING
+Batches: 1 / 10 complete
+Failed/skipped batches: 0
+Artist failures: 0
+Weekly Status: INCOMPLETE
+Normal log: C:\Users\nguye\AppData\Local\Temp\tmpy9_nkvxh\sync_logs\2026-12-01_151535_455706\sync.log
+Error log: C:\Users\nguye\AppData\Local\Temp\tmpy9_nkvxh\sync_logs\2026-12-01_151535_455706\error.log
+==================================================
+[BATCH 07] [STATE] RUNNING -> FAILED
+test_fresh_run_executes_all_batches_and_creates_logs (test_weekly_sync.WeeklySyncTests.test_fresh_run_executes_all_batches_and_creates_logs) ... ok
+Weekly sync 2026-W49 starting (new run)
+Execution ID: 2026-12-01_151535_638365; worker count: 1; batches: 01, 02, 03, 04, 05, 06, 07, 08, 09, 10
+[BACKUP] Starting weekly pre-sync snapshot
+[BACKUP] Source: C:\Users\nguye\AppData\Local\Temp\tmpn6t04z_9\masters
+[BACKUP] Found 2 master CSV files
+[BACKUP] Snapshot created: C:\Users\nguye\AppData\Local\Temp\tmpn6t04z_9\backups\weekly\2026-W49\2026-12-01_151535_638365
+[BACKUP] Weekly pre-sync snapshot complete
+[BATCH 01] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 01] [STATE] PENDING -> RUNNING
+[BATCH 01] Starting attempt 1/3 (execution 1)
+[BATCH 01] channel output
+[BATCH 01] [STATE] RUNNING -> COMPLETE
+[BATCH 01] Complete; channels: 2 succeeded, 0 failed
+[BATCH 02] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 02] [STATE] PENDING -> RUNNING
+[BATCH 02] Starting attempt 1/3 (execution 1)
+[BATCH 02] channel output
+[BATCH 02] [STATE] RUNNING -> COMPLETE
+[BATCH 02] Complete; channels: 2 succeeded, 0 failed
+[BATCH 03] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 03] [STATE] PENDING -> RUNNING
+[BATCH 03] Starting attempt 1/3 (execution 1)
+[BATCH 03] channel output
+[BATCH 03] [STATE] RUNNING -> COMPLETE
+[BATCH 03] Complete; channels: 2 succeeded, 0 failed
+[BATCH 04] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 04] [STATE] PENDING -> RUNNING
+[BATCH 04] Starting attempt 1/3 (execution 1)
+[BATCH 04] channel output
+[BATCH 04] [STATE] RUNNING -> COMPLETE
+[BATCH 04] Complete; channels: 2 succeeded, 0 failed
+[BATCH 05] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 05] [STATE] PENDING -> RUNNING
+[BATCH 05] Starting attempt 1/3 (execution 1)
+[BATCH 05] channel output
+[BATCH 05] [STATE] RUNNING -> COMPLETE
+[BATCH 05] Complete; channels: 2 succeeded, 0 failed
+[BATCH 06] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 06] [STATE] PENDING -> RUNNING
+[BATCH 06] Starting attempt 1/3 (execution 1)
+[BATCH 06] channel output
+[BATCH 06] [STATE] RUNNING -> COMPLETE
+[BATCH 06] Complete; channels: 2 succeeded, 0 failed
+[BATCH 07] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 07] [STATE] PENDING -> RUNNING
+[BATCH 07] Starting attempt 1/3 (execution 1)
+[BATCH 07] channel output
+[BATCH 07] [STATE] RUNNING -> COMPLETE
+[BATCH 07] Complete; channels: 2 succeeded, 0 failed
+[BATCH 08] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 08] [STATE] PENDING -> RUNNING
+[BATCH 08] Starting attempt 1/3 (execution 1)
+[BATCH 08] channel output
+[BATCH 08] [STATE] RUNNING -> COMPLETE
+[BATCH 08] Complete; channels: 2 succeeded, 0 failed
+[BATCH 09] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 09] [STATE] PENDING -> RUNNING
+[BATCH 09] Starting attempt 1/3 (execution 1)
+[BATCH 09] channel output
+[BATCH 09] [STATE] RUNNING -> COMPLETE
+[BATCH 09] Complete; channels: 2 succeeded, 0 failed
+[BATCH 10] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 10] [STATE] PENDING -> RUNNING
+[BATCH 10] Starting attempt 1/3 (execution 1)
+[BATCH 10] channel output
+[BATCH 10] [STATE] RUNNING -> COMPLETE
+[BATCH 10] Complete; channels: 2 succeeded, 0 failed
+Weekly sync complete in 0.3 seconds
+[PROVENANCE] Handoff ineligible: batch 01 attempt 1 has no journal; batch 01 attempt 1 has unknown child outcome; batch 02 attempt 1 has no journal; batch 02 attempt 1 has unknown child outcome; batch 03 attempt 1 has no journal; batch 03 attempt 1 has unknown child outcome; batch 04 attempt 1 has no journal; batch 04 attempt 1 has unknown child outcome; batch 05 attempt 1 has no journal; batch 05 attempt 1 has unknown child outcome; batch 06 attempt 1 has no journal; batch 06 attempt 1 has unknown child outcome; batch 07 attempt 1 has no journal; batch 07 attempt 1 has unknown child outcome; batch 08 attempt 1 has no journal; batch 08 attempt 1 has unknown child outcome; batch 09 attempt 1 has no journal; batch 09 attempt 1 has unknown child outcome; batch 10 attempt 1 has no journal; batch 10 attempt 1 has unknown child outcome
+==================================================
+FANRYVAL WEEKLY YOUTUBE SYNC
+==================================================
+Weekly Run: 2026-W49
+Pre-sync backup: COMPLETE
+C:\Users\nguye\AppData\Local\Temp\tmpn6t04z_9\backups\weekly\2026-W49\2026-12-01_151535_638365
+Batch 01     COMPLETE
+Batch 02     COMPLETE
+Batch 03     COMPLETE
+Batch 04     COMPLETE
+Batch 05     COMPLETE
+Batch 06     COMPLETE
+Batch 07     COMPLETE
+Batch 08     COMPLETE
+Batch 09     COMPLETE
+Batch 10     COMPLETE
+Batches: 10 / 10 complete
+Failed/skipped batches: 0
+Artist failures: 0
+Weekly Status: COMPLETE
+Normal log: C:\Users\nguye\AppData\Local\Temp\tmpn6t04z_9\sync_logs\2026-12-01_151535_638365\sync.log
+Error log: C:\Users\nguye\AppData\Local\Temp\tmpn6t04z_9\sync_logs\2026-12-01_151535_638365\error.log
+==================================================
+test_interruption_keeps_current_batch_noncomplete (test_weekly_sync.WeeklySyncTests.test_interruption_keeps_current_batch_noncomplete) ... Weekly synchronization interrupted; explicit ownership recovery is required before resume.
+ok
+Weekly sync 2026-W49 starting (new run)
+Execution ID: 2026-12-01_151536_009501; worker count: 1; batches: 01, 02, 03, 04, 05, 06, 07, 08, 09, 10
+[BACKUP] Starting weekly pre-sync snapshot
+[BACKUP] Source: C:\Users\nguye\AppData\Local\Temp\tmp6zsz59_w\masters
+[BACKUP] Found 2 master CSV files
+[BACKUP] Snapshot created: C:\Users\nguye\AppData\Local\Temp\tmp6zsz59_w\backups\weekly\2026-W49\2026-12-01_151536_009501
+[BACKUP] Weekly pre-sync snapshot complete
+[BATCH 01] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 01] [STATE] PENDING -> RUNNING
+[BATCH 01] Starting attempt 1/3 (execution 1)
+[BATCH 01] [STATE] RUNNING -> INTERRUPTED
+[PROVENANCE] Handoff ineligible: batch 01 attempt 1 has no journal; batch 01 attempt 1 has unknown child outcome; channel failures are nonzero or unknown; not all ten batches are complete; sync exit code is nonzero; weekly checkpoint is not complete
+==================================================
+FANRYVAL WEEKLY YOUTUBE SYNC
+==================================================
+Weekly Run: 2026-W49
+Pre-sync backup: COMPLETE
+C:\Users\nguye\AppData\Local\Temp\tmp6zsz59_w\backups\weekly\2026-W49\2026-12-01_151536_009501
+Batch 01     INTERRUPTED
+Batch 02     PENDING
+Batch 03     PENDING
+Batch 04     PENDING
+Batch 05     PENDING
+Batch 06     PENDING
+Batch 07     PENDING
+Batch 08     PENDING
+Batch 09     PENDING
+Batch 10     PENDING
+Batches: 0 / 10 complete
+Failed/skipped batches: 0
+Artist failures: 0
+Weekly Status: INCOMPLETE
+Normal log: C:\Users\nguye\AppData\Local\Temp\tmp6zsz59_w\sync_logs\2026-12-01_151536_009501\sync.log
+Error log: C:\Users\nguye\AppData\Local\Temp\tmp6zsz59_w\sync_logs\2026-12-01_151536_009501\error.log
+==================================================
+test_invalid_batch_does_not_construct_or_start_the_runner (test_weekly_sync.WeeklySyncTests.test_invalid_batch_does_not_construct_or_start_the_runner) ... usage: weekly_sync.py [-h] [--workers WORKERS]
+                      [--status | --status-json | --launch-json | --recover-claim SHA256]
+                      [--confirm-quiesced] [--recovery-reason RECOVERY_REASON]
+                      [--batch NUMBER]
+weekly_sync.py: error: argument --batch: batch must be a number from 1 through 10
+ok
+test_multiple_failed_batches_are_reported_after_all_batches_run (test_weekly_sync.WeeklySyncTests.test_multiple_failed_batches_are_reported_after_all_batches_run) ... [BATCH 04] [FAILED] Reason: malformed_data | Type: batch_data_failure | Error: batch 04 malformed data | Action: Batch skipped
+[BATCH 06] [FAILED] Reason: malformed_data | Type: batch_data_failure | Error: batch 06 malformed data | Action: Batch skipped
+Weekly synchronization completed with 2 batch-level failure(s).
+ok
+Weekly sync 2026-W49 starting (new run)
+Execution ID: 2026-12-01_151536_222204; worker count: 1; batches: 01, 02, 03, 04, 05, 06, 07, 08, 09, 10
+[BACKUP] Starting weekly pre-sync snapshot
+[BACKUP] Source: C:\Users\nguye\AppData\Local\Temp\tmpra42z_qq\masters
+[BACKUP] Found 2 master CSV files
+[BACKUP] Snapshot created: C:\Users\nguye\AppData\Local\Temp\tmpra42z_qq\backups\weekly\2026-W49\2026-12-01_151536_222204
+[BACKUP] Weekly pre-sync snapshot complete
+[BATCH 01] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 01] [STATE] PENDING -> RUNNING
+[BATCH 01] Starting attempt 1/3 (execution 1)
+[BATCH 01] channel output
+[BATCH 01] [STATE] RUNNING -> COMPLETE
+[BATCH 01] Complete; channels: 2 succeeded, 0 failed
+[BATCH 02] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 02] [STATE] PENDING -> RUNNING
+[BATCH 02] Starting attempt 1/3 (execution 1)
+[BATCH 02] channel output
+[BATCH 02] [STATE] RUNNING -> COMPLETE
+[BATCH 02] Complete; channels: 2 succeeded, 0 failed
+[BATCH 03] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 03] [STATE] PENDING -> RUNNING
+[BATCH 03] Starting attempt 1/3 (execution 1)
+[BATCH 03] channel output
+[BATCH 03] [STATE] RUNNING -> COMPLETE
+[BATCH 03] Complete; channels: 2 succeeded, 0 failed
+[BATCH 04] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 04] [STATE] PENDING -> RUNNING
+[BATCH 04] Starting attempt 1/3 (execution 1)
+[BATCH 04] channel output
+[BATCH 04] [STATE] RUNNING -> FAILED
+[BATCH 04] [NEXT] Continuing to the next batch after failure
+[BATCH 05] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 05] [STATE] PENDING -> RUNNING
+[BATCH 05] Starting attempt 1/3 (execution 1)
+[BATCH 05] channel output
+[BATCH 05] [STATE] RUNNING -> COMPLETE
+[BATCH 05] Complete; channels: 2 succeeded, 0 failed
+[BATCH 06] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 06] [STATE] PENDING -> RUNNING
+[BATCH 06] Starting attempt 1/3 (execution 1)
+[BATCH 06] channel output
+[BATCH 06] [STATE] RUNNING -> FAILED
+[BATCH 06] [NEXT] Continuing to the next batch after failure
+[BATCH 07] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 07] [STATE] PENDING -> RUNNING
+[BATCH 07] Starting attempt 1/3 (execution 1)
+[BATCH 07] channel output
+[BATCH 07] [STATE] RUNNING -> COMPLETE
+[BATCH 07] Complete; channels: 2 succeeded, 0 failed
+[BATCH 08] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 08] [STATE] PENDING -> RUNNING
+[BATCH 08] Starting attempt 1/3 (execution 1)
+[BATCH 08] channel output
+[BATCH 08] [STATE] RUNNING -> COMPLETE
+[BATCH 08] Complete; channels: 2 succeeded, 0 failed
+[BATCH 09] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 09] [STATE] PENDING -> RUNNING
+[BATCH 09] Starting attempt 1/3 (execution 1)
+[BATCH 09] channel output
+[BATCH 09] [STATE] RUNNING -> COMPLETE
+[BATCH 09] Complete; channels: 2 succeeded, 0 failed
+[BATCH 10] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 10] [STATE] PENDING -> RUNNING
+[BATCH 10] Starting attempt 1/3 (execution 1)
+[BATCH 10] channel output
+[BATCH 10] [STATE] RUNNING -> COMPLETE
+[BATCH 10] Complete; channels: 2 succeeded, 0 failed
+[PROVENANCE] Handoff ineligible: batch 01 attempt 1 has no journal; batch 01 attempt 1 has unknown child outcome; batch 02 attempt 1 has no journal; batch 02 attempt 1 has unknown child outcome; batch 03 attempt 1 has no journal; batch 03 attempt 1 has unknown child outcome; batch 04 attempt 1 has no journal; batch 04 attempt 1 has unknown child outcome; batch 05 attempt 1 has no journal; batch 05 attempt 1 has unknown child outcome; batch 06 attempt 1 has no journal; batch 06 attempt 1 has unknown child outcome; batch 07 attempt 1 has no journal; batch 07 attempt 1 has unknown child outcome; batch 08 attempt 1 has no journal; batch 08 attempt 1 has unknown child outcome; batch 09 attempt 1 has no journal; batch 09 attempt 1 has unknown child outcome; batch 10 attempt 1 has no journal; batch 10 attempt 1 has unknown child outcome; channel failures are nonzero or unknown; not all ten batches are complete; sync exit code is nonzero; weekly checkpoint is not complete
+==================================================
+FANRYVAL WEEKLY YOUTUBE SYNC
+==================================================
+Weekly Run: 2026-W49
+Pre-sync backup: COMPLETE
+C:\Users\nguye\AppData\Local\Temp\tmpra42z_qq\backups\weekly\2026-W49\2026-12-01_151536_222204
+Batch 01     COMPLETE
+Batch 02     COMPLETE
+Batch 03     COMPLETE
+Batch 04     FAILED
+Batch 05     COMPLETE
+Batch 06     FAILED
+Batch 07     COMPLETE
+Batch 08     COMPLETE
+Batch 09     COMPLETE
+Batch 10     COMPLETE
+Batches: 8 / 10 complete
+Failed/skipped batches: 2
+Artist failures: 0
+Failed batches:
+- Batch 04 | batch_data_failure: batch 04 malformed data
+- Batch 06 | batch_data_failure: batch 06 malformed data
+Weekly Status: COMPLETE_WITH_FAILURES
+Normal log: C:\Users\nguye\AppData\Local\Temp\tmpra42z_qq\sync_logs\2026-12-01_151536_222204\sync.log
+Error log: C:\Users\nguye\AppData\Local\Temp\tmpra42z_qq\sync_logs\2026-12-01_151536_222204\error.log
+==================================================
+test_no_uploads_playlist_records_artist_failure_and_completes_batch (test_weekly_sync.WeeklySyncTests.test_no_uploads_playlist_records_artist_failure_and_completes_batch) ... Batch: 07 | Artist: artist-seven | Operation: sync | Attempt: 1 | Type: artist_failure | Error: YouTube Data API returned no uploads playlist for this channel
+ok
+test_parse_args_normalizes_single_batch_values (test_weekly_sync.WeeklySyncTests.test_parse_args_normalizes_single_batch_values) ... ok
+test_parse_args_rejects_invalid_single_batch_values_before_running (test_weekly_sync.WeeklySyncTests.test_parse_args_rejects_invalid_single_batch_values_before_running) ... usage: weekly_sync.py [-h] [--workers WORKERS]
+                      [--status | --status-json | --launch-json | --recover-claim SHA256]
+                      [--confirm-quiesced] [--recovery-reason RECOVERY_REASON]
+                      [--batch NUMBER]
+weekly_sync.py: error: argument --batch: batch must be a number from 1 through 10
+usage: weekly_sync.py [-h] [--workers WORKERS]
+                      [--status | --status-json | --launch-json | --recover-claim SHA256]
+                      [--confirm-quiesced] [--recovery-reason RECOVERY_REASON]
+                      [--batch NUMBER]
+weekly_sync.py: error: argument --batch: batch must be a number from 1 through 10
+usage: weekly_sync.py [-h] [--workers WORKERS]
+                      [--status | --status-json | --launch-json | --recover-claim SHA256]
+                      [--confirm-quiesced] [--recovery-reason RECOVERY_REASON]
+                      [--batch NUMBER]
+weekly_sync.py: error: argument --batch: batch must be a number from 1 through 10
+ok
+Weekly sync 2026-W49 starting (new run)
+Execution ID: 2026-12-01_151536_548417; worker count: 1; batches: 01, 02, 03, 04, 05, 06, 07, 08, 09, 10
+[BACKUP] Starting weekly pre-sync snapshot
+[BACKUP] Source: C:\Users\nguye\AppData\Local\Temp\tmpk_u9p1yb\masters
+[BACKUP] Found 2 master CSV files
+[BACKUP] Snapshot created: C:\Users\nguye\AppData\Local\Temp\tmpk_u9p1yb\backups\weekly\2026-W49\2026-12-01_151536_548417
+[BACKUP] Weekly pre-sync snapshot complete
+[BATCH 01] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 01] [STATE] PENDING -> RUNNING
+[BATCH 01] Starting attempt 1/3 (execution 1)
+[BATCH 01] channel output
+[BATCH 01] [STATE] RUNNING -> COMPLETE
+[BATCH 01] Complete; channels: 2 succeeded, 0 failed
+[BATCH 02] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 02] [STATE] PENDING -> RUNNING
+[BATCH 02] Starting attempt 1/3 (execution 1)
+[BATCH 02] channel output
+[BATCH 02] [STATE] RUNNING -> COMPLETE
+[BATCH 02] Complete; channels: 2 succeeded, 0 failed
+[BATCH 03] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 03] [STATE] PENDING -> RUNNING
+[BATCH 03] Starting attempt 1/3 (execution 1)
+[BATCH 03] channel output
+[BATCH 03] [STATE] RUNNING -> COMPLETE
+[BATCH 03] Complete; channels: 2 succeeded, 0 failed
+[BATCH 04] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 04] [STATE] PENDING -> RUNNING
+[BATCH 04] Starting attempt 1/3 (execution 1)
+[BATCH 04] channel output
+[BATCH 04] [STATE] RUNNING -> COMPLETE
+[BATCH 04] Complete; channels: 2 succeeded, 0 failed
+[BATCH 05] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 05] [STATE] PENDING -> RUNNING
+[BATCH 05] Starting attempt 1/3 (execution 1)
+[BATCH 05] channel output
+[BATCH 05] [STATE] RUNNING -> COMPLETE
+[BATCH 05] Complete; channels: 2 succeeded, 0 failed
+[BATCH 06] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 06] [STATE] PENDING -> RUNNING
+[BATCH 06] Starting attempt 1/3 (execution 1)
+[BATCH 06] channel output
+[BATCH 06] [STATE] RUNNING -> COMPLETE
+[BATCH 06] Complete; channels: 2 succeeded, 0 failed
+[BATCH 07] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 07] [STATE] PENDING -> RUNNING
+[BATCH 07] Starting attempt 1/3 (execution 1)
+[BATCH 07] channel output
+[BATCH 07] [STATE] RUNNING -> COMPLETE
+[BATCH 07] Complete; channels: 1 succeeded, 1 failed
+[BATCH 08] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 08] [STATE] PENDING -> RUNNING
+[BATCH 08] Starting attempt 1/3 (execution 1)
+[BATCH 08] channel output
+[BATCH 08] [STATE] RUNNING -> COMPLETE
+[BATCH 08] Complete; channels: 2 succeeded, 0 failed
+[BATCH 09] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 09] [STATE] PENDING -> RUNNING
+[BATCH 09] Starting attempt 1/3 (execution 1)
+[BATCH 09] channel output
+[BATCH 09] [STATE] RUNNING -> COMPLETE
+[BATCH 09] Complete; channels: 2 succeeded, 0 failed
+[BATCH 10] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 10] [STATE] PENDING -> RUNNING
+[BATCH 10] Starting attempt 1/3 (execution 1)
+[BATCH 10] channel output
+[BATCH 10] [STATE] RUNNING -> COMPLETE
+[BATCH 10] Complete; channels: 2 succeeded, 0 failed
+Weekly sync complete in 0.2 seconds
+[PROVENANCE] Handoff ineligible: batch 01 attempt 1 has no journal; batch 01 attempt 1 has unknown child outcome; batch 02 attempt 1 has no journal; batch 02 attempt 1 has unknown child outcome; batch 03 attempt 1 has no journal; batch 03 attempt 1 has unknown child outcome; batch 04 attempt 1 has no journal; batch 04 attempt 1 has unknown child outcome; batch 05 attempt 1 has no journal; batch 05 attempt 1 has unknown child outcome; batch 06 attempt 1 has no journal; batch 06 attempt 1 has unknown child outcome; batch 07 attempt 1 has no journal; batch 07 attempt 1 has unknown child outcome; batch 08 attempt 1 has no journal; batch 08 attempt 1 has unknown child outcome; batch 09 attempt 1 has no journal; batch 09 attempt 1 has unknown child outcome; batch 10 attempt 1 has no journal; batch 10 attempt 1 has unknown child outcome; channel failures are nonzero or unknown
+==================================================
+FANRYVAL WEEKLY YOUTUBE SYNC
+==================================================
+Weekly Run: 2026-W49
+Pre-sync backup: COMPLETE
+C:\Users\nguye\AppData\Local\Temp\tmpk_u9p1yb\backups\weekly\2026-W49\2026-12-01_151536_548417
+Batch 01     COMPLETE
+Batch 02     COMPLETE
+Batch 03     COMPLETE
+Batch 04     COMPLETE
+Batch 05     COMPLETE
+Batch 06     COMPLETE
+Batch 07     COMPLETE
+Batch 08     COMPLETE
+Batch 09     COMPLETE
+Batch 10     COMPLETE
+Batches: 10 / 10 complete
+Failed/skipped batches: 0
+Artist failures: 1
+Weekly Status: COMPLETE
+Normal log: C:\Users\nguye\AppData\Local\Temp\tmpk_u9p1yb\sync_logs\2026-12-01_151536_548417\sync.log
+Error log: C:\Users\nguye\AppData\Local\Temp\tmpk_u9p1yb\sync_logs\2026-12-01_151536_548417\error.log
+==================================================
+test_partial_snapshot_is_not_completed (test_weekly_sync.WeeklySyncTests.test_partial_snapshot_is_not_completed) ... Type: weekly_backup_failure | Operation: pre-sync snapshot | Error: disk full | Action: Weekly synchronization stopped before Batch 01
+ok
+Weekly sync 2026-W49 starting (new run)
+Execution ID: 2026-12-01_151536_927775; worker count: 1; batches: 01, 02, 03, 04, 05, 06, 07, 08, 09, 10
+[BACKUP] Starting weekly pre-sync snapshot
+[BACKUP] Source: C:\Users\nguye\AppData\Local\Temp\tmpads_fd4e\masters
+[BACKUP] Found 2 master CSV files
+[PROVENANCE] Handoff ineligible: channel failures are nonzero or unknown; not all ten batches are complete; sync exit code is nonzero; weekly backup is not complete; weekly checkpoint is not complete
+==================================================
+FANRYVAL WEEKLY YOUTUBE SYNC
+==================================================
+Weekly Run: 2026-W49
+Pre-sync backup: FAILED
+Batch 01     PENDING
+Batch 02     PENDING
+Batch 03     PENDING
+Batch 04     PENDING
+Batch 05     PENDING
+Batch 06     PENDING
+Batch 07     PENDING
+Batch 08     PENDING
+Batch 09     PENDING
+Batch 10     PENDING
+Batches: 0 / 10 complete
+Failed/skipped batches: 0
+Artist failures: 0
+Weekly Status: INCOMPLETE
+Normal log: C:\Users\nguye\AppData\Local\Temp\tmpads_fd4e\sync_logs\2026-12-01_151536_927775\sync.log
+Error log: C:\Users\nguye\AppData\Local\Temp\tmpads_fd4e\sync_logs\2026-12-01_151536_927775\error.log
+==================================================
+Weekly sync 2026-W49 starting (new run)
+Execution ID: 2026-12-01_151537_093816; worker count: 1; batches: 01, 02, 03, 04, 05, 06, 07, 08, 09, 10
+[BACKUP] Starting weekly pre-sync snapshot
+[BACKUP] Source: C:\Users\nguye\AppData\Local\Temp\tmpeikxbuai\masters
+[BACKUP] Found 2 master CSV files
+[BACKUP] Snapshot created: C:\Users\nguye\AppData\Local\Temp\tmpeikxbuai\backups\weekly\2026-W49\2026-12-01_151537_093816
+[BACKUP] Weekly pre-sync snapshot complete
+[BATCH 01] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 01] [STATE] PENDING -> RUNNING
+[BATCH 01] Starting attempt 1/3 (execution 1)
+[BATCH 01] channel output
+[BATCH 01] [STATE] RUNNING -> COMPLETE
+[BATCH 01] Complete; channels: 2 succeeded, 0 failed
+[BATCH 02] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 02] [STATE] PENDING -> RUNNING
+[BATCH 02] Starting attempt 1/3 (execution 1)
+[BATCH 02] channel output
+[BATCH 02] [STATE] RUNNING -> COMPLETE
+[BATCH 02] Complete; channels: 2 succeeded, 0 failed
+[BATCH 03] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 03] [STATE] PENDING -> RUNNING
+[BATCH 03] Starting attempt 1/3 (execution 1)
+[BATCH 03] channel output
+[BATCH 03] [STATE] RUNNING -> COMPLETE
+[BATCH 03] Complete; channels: 2 succeeded, 0 failed
+[BATCH 04] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 04] [STATE] PENDING -> RUNNING
+[BATCH 04] Starting attempt 1/3 (execution 1)
+[BATCH 04] channel output
+[BATCH 04] [STATE] RUNNING -> COMPLETE
+[BATCH 04] Complete; channels: 2 succeeded, 0 failed
+[BATCH 05] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 05] [STATE] PENDING -> RUNNING
+[BATCH 05] Starting attempt 1/3 (execution 1)
+[BATCH 05] channel output
+[BATCH 05] [STATE] RUNNING -> COMPLETE
+[BATCH 05] Complete; channels: 2 succeeded, 0 failed
+[BATCH 06] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 06] [STATE] PENDING -> RUNNING
+[BATCH 06] Starting attempt 1/3 (execution 1)
+[BATCH 06] channel output
+[BATCH 06] [STATE] RUNNING -> COMPLETE
+[BATCH 06] Complete; channels: 2 succeeded, 0 failed
+[BATCH 07] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 07] [STATE] PENDING -> RUNNING
+[BATCH 07] Starting attempt 1/3 (execution 1)
+[BATCH 07] channel output
+[BATCH 07] [STATE] RUNNING -> COMPLETE
+[BATCH 07] Complete; channels: 2 succeeded, 0 failed
+[BATCH 08] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 08] [STATE] PENDING -> RUNNING
+[BATCH 08] Starting attempt 1/3 (execution 1)
+[BATCH 08] channel output
+[BATCH 08] [STATE] RUNNING -> COMPLETE
+[BATCH 08] Complete; channels: 2 succeeded, 0 failed
+[BATCH 09] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 09] [STATE] PENDING -> RUNNING
+[BATCH 09] Starting attempt 1/3 (execution 1)
+[BATCH 09] channel output
+[BATCH 09] [STATE] RUNNING -> COMPLETE
+[BATCH 09] Complete; channels: 2 succeeded, 0 failed
+[BATCH 10] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 10] [STATE] PENDING -> RUNNING
+[BATCH 10] Starting attempt 1/3 (execution 1)
+[BATCH 10] channel output
+[BATCH 10] [STATE] RUNNING -> COMPLETE
+[BATCH 10] Complete; channels: 2 succeeded, 0 failed
+Weekly sync complete in 0.2 seconds
+[PROVENANCE] Handoff ineligible: batch 01 attempt 1 has no journal; batch 01 attempt 1 has unknown child outcome; batch 02 attempt 1 has no journal; batch 02 attempt 1 has unknown child outcome; batch 03 attempt 1 has no journal; batch 03 attempt 1 has unknown child outcome; batch 04 attempt 1 has no journal; batch 04 attempt 1 has unknown child outcome; batch 05 attempt 1 has no journal; batch 05 attempt 1 has unknown child outcome; batch 06 attempt 1 has no journal; batch 06 attempt 1 has unknown child outcome; batch 07 attempt 1 has no journal; batch 07 attempt 1 has unknown child outcome; batch 08 attempt 1 has no journal; batch 08 attempt 1 has unknown child outcome; batch 09 attempt 1 has no journal; batch 09 attempt 1 has unknown child outcome; batch 10 attempt 1 has no journal; batch 10 attempt 1 has unknown child outcome
+==================================================
+FANRYVAL WEEKLY YOUTUBE SYNC
+==================================================
+Weekly Run: 2026-W49
+Pre-sync backup: COMPLETE
+C:\Users\nguye\AppData\Local\Temp\tmpeikxbuai\backups\weekly\2026-W49\2026-12-01_151537_093816
+Batch 01     COMPLETE
+Batch 02     COMPLETE
+Batch 03     COMPLETE
+Batch 04     COMPLETE
+Batch 05     COMPLETE
+Batch 06     COMPLETE
+Batch 07     COMPLETE
+Batch 08     COMPLETE
+Batch 09     COMPLETE
+Batch 10     COMPLETE
+Batches: 10 / 10 complete
+Failed/skipped batches: 0
+Artist failures: 0
+Weekly Status: COMPLETE
+Normal log: C:\Users\nguye\AppData\Local\Temp\tmpeikxbuai\sync_logs\2026-12-01_151537_093816\sync.log
+Error log: C:\Users\nguye\AppData\Local\Temp\tmpeikxbuai\sync_logs\2026-12-01_151537_093816\error.log
+==================================================
+test_resume_reuses_existing_snapshot (test_weekly_sync.WeeklySyncTests.test_resume_reuses_existing_snapshot) ... ok
+Weekly sync 2026-W49 starting (resume)
+Execution ID: 2026-12-01_151537_352669; worker count: 1; batches: 01, 02, 03, 04, 05, 06, 07, 08, 09, 10
+[BACKUP] Weekly snapshot already complete; reusing C:\Users\nguye\AppData\Local\Temp\tmpeikxbuai\backups\weekly\2026-W49\2026-12-01_151537_093816
+[BATCH 01] Already complete; skipping
+[BATCH 02] Already complete; skipping
+[BATCH 03] Already complete; skipping
+[BATCH 04] Already complete; skipping
+[BATCH 05] Already complete; skipping
+[BATCH 06] Already complete; skipping
+[BATCH 07] Already complete; skipping
+[BATCH 08] Already complete; skipping
+[BATCH 09] Already complete; skipping
+[BATCH 10] [EXECUTION] Starting new execution | previous_status=FAILED | previous_attempts=1 | previous_system_failure_attempts=0 | system_failure_attempts=0/3
+[BATCH 10] [STATE] FAILED -> RUNNING
+[BATCH 10] Starting attempt 1/3 (execution 2)
+[BATCH 10] channel output
+[BATCH 10] [STATE] RUNNING -> COMPLETE
+[BATCH 10] Complete; channels: 2 succeeded, 0 failed
+Weekly sync complete in 0.0 seconds
+[PROVENANCE] Handoff ineligible: batch 01 attempt 1 has no journal; batch 01 attempt 1 has unknown child outcome; batch 02 attempt 1 has no journal; batch 02 attempt 1 has unknown child outcome; batch 03 attempt 1 has no journal; batch 03 attempt 1 has unknown child outcome; batch 04 attempt 1 has no journal; batch 04 attempt 1 has unknown child outcome; batch 05 attempt 1 has no journal; batch 05 attempt 1 has unknown child outcome; batch 06 attempt 1 has no journal; batch 06 attempt 1 has unknown child outcome; batch 07 attempt 1 has no journal; batch 07 attempt 1 has unknown child outcome; batch 08 attempt 1 has no journal; batch 08 attempt 1 has unknown child outcome; batch 09 attempt 1 has no journal; batch 09 attempt 1 has unknown child outcome; batch 10 attempt 1 has no journal; batch 10 attempt 1 has unknown child outcome; batch 10 attempt 2 has no journal; batch 10 attempt 2 has unknown child outcome
+==================================================
+FANRYVAL WEEKLY YOUTUBE SYNC
+==================================================
+Weekly Run: 2026-W49
+Pre-sync backup: COMPLETE
+C:\Users\nguye\AppData\Local\Temp\tmpeikxbuai\backups\weekly\2026-W49\2026-12-01_151537_093816
+Batch 01     COMPLETE
+Batch 02     COMPLETE
+Batch 03     COMPLETE
+Batch 04     COMPLETE
+Batch 05     COMPLETE
+Batch 06     COMPLETE
+Batch 07     COMPLETE
+Batch 08     COMPLETE
+Batch 09     COMPLETE
+Batch 10     COMPLETE
+Batches: 10 / 10 complete
+Failed/skipped batches: 0
+Artist failures: 0
+Weekly Status: COMPLETE
+Normal log: C:\Users\nguye\AppData\Local\Temp\tmpeikxbuai\sync_logs\2026-12-01_151537_352669\sync.log
+Error log: C:\Users\nguye\AppData\Local\Temp\tmpeikxbuai\sync_logs\2026-12-01_151537_352669\error.log
+==================================================
+test_resume_skips_completed_batches (test_weekly_sync.WeeklySyncTests.test_resume_skips_completed_batches) ... ok
+Weekly sync 2026-W49 starting (resume)
+Execution ID: 2026-12-01_151537_464679; worker count: 1; batches: 01, 02, 03, 04, 05, 06, 07, 08, 09, 10
+[BACKUP] Starting weekly pre-sync snapshot
+[BACKUP] Source: C:\Users\nguye\AppData\Local\Temp\tmppfyjy757\masters
+[BACKUP] Found 2 master CSV files
+[BACKUP] Snapshot created: C:\Users\nguye\AppData\Local\Temp\tmppfyjy757\backups\weekly\2026-W49\2026-12-01_151537_464679
+[BACKUP] Weekly pre-sync snapshot complete
+[BATCH 01] Already complete; skipping
+[BATCH 02] Already complete; skipping
+[BATCH 03] [EXECUTION] Starting new execution | previous_status=FAILED | previous_attempts=1 | previous_system_failure_attempts=1 | system_failure_attempts=0/3
+[BATCH 03] [STATE] FAILED -> RUNNING
+[BATCH 03] Starting attempt 1/3 (execution 2)
+[BATCH 03] channel output
+[BATCH 03] [STATE] RUNNING -> COMPLETE
+[BATCH 03] Complete; channels: 2 succeeded, 0 failed
+[BATCH 04] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 04] [STATE] PENDING -> RUNNING
+[BATCH 04] Starting attempt 1/3 (execution 1)
+[BATCH 04] channel output
+[BATCH 04] [STATE] RUNNING -> COMPLETE
+[BATCH 04] Complete; channels: 2 succeeded, 0 failed
+[BATCH 05] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 05] [STATE] PENDING -> RUNNING
+[BATCH 05] Starting attempt 1/3 (execution 1)
+[BATCH 05] channel output
+[BATCH 05] [STATE] RUNNING -> COMPLETE
+[BATCH 05] Complete; channels: 2 succeeded, 0 failed
+[BATCH 06] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 06] [STATE] PENDING -> RUNNING
+[BATCH 06] Starting attempt 1/3 (execution 1)
+[BATCH 06] channel output
+[BATCH 06] [STATE] RUNNING -> COMPLETE
+[BATCH 06] Complete; channels: 2 succeeded, 0 failed
+[BATCH 07] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 07] [STATE] PENDING -> RUNNING
+[BATCH 07] Starting attempt 1/3 (execution 1)
+[BATCH 07] channel output
+[BATCH 07] [STATE] RUNNING -> COMPLETE
+[BATCH 07] Complete; channels: 2 succeeded, 0 failed
+[BATCH 08] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 08] [STATE] PENDING -> RUNNING
+[BATCH 08] Starting attempt 1/3 (execution 1)
+[BATCH 08] channel output
+[BATCH 08] [STATE] RUNNING -> COMPLETE
+[BATCH 08] Complete; channels: 2 succeeded, 0 failed
+[BATCH 09] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 09] [STATE] PENDING -> RUNNING
+[BATCH 09] Starting attempt 1/3 (execution 1)
+[BATCH 09] channel output
+[BATCH 09] [STATE] RUNNING -> COMPLETE
+[BATCH 09] Complete; channels: 2 succeeded, 0 failed
+[BATCH 10] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 10] [STATE] PENDING -> RUNNING
+[BATCH 10] Starting attempt 1/3 (execution 1)
+[BATCH 10] channel output
+[BATCH 10] [STATE] RUNNING -> COMPLETE
+[BATCH 10] Complete; channels: 2 succeeded, 0 failed
+Weekly sync complete in 0.2 seconds
+[PROVENANCE] Handoff ineligible: batch 01 channel failure count unknown; batch 01 result details unknown or inconsistent; batch 02 channel failure count unknown; batch 02 result details unknown or inconsistent; batch 03 attempt 2 has no journal; batch 03 attempt 2 has unknown child outcome; batch 04 attempt 1 has no journal; batch 04 attempt 1 has unknown child outcome; batch 05 attempt 1 has no journal; batch 05 attempt 1 has unknown child outcome; batch 06 attempt 1 has no journal; batch 06 attempt 1 has unknown child outcome; batch 07 attempt 1 has no journal; batch 07 attempt 1 has unknown child outcome; batch 08 attempt 1 has no journal; batch 08 attempt 1 has unknown child outcome; batch 09 attempt 1 has no journal; batch 09 attempt 1 has unknown child outcome; batch 10 attempt 1 has no journal; batch 10 attempt 1 has unknown child outcome; channel failures are nonzero or unknown; legacy checkpoint has no complete weekly provenance
+==================================================
+FANRYVAL WEEKLY YOUTUBE SYNC
+==================================================
+Weekly Run: 2026-W49
+Pre-sync backup: COMPLETE
+C:\Users\nguye\AppData\Local\Temp\tmppfyjy757\backups\weekly\2026-W49\2026-12-01_151537_464679
+Batch 01     COMPLETE
+Batch 02     COMPLETE
+Batch 03     COMPLETE
+Batch 04     COMPLETE
+Batch 05     COMPLETE
+Batch 06     COMPLETE
+Batch 07     COMPLETE
+Batch 08     COMPLETE
+Batch 09     COMPLETE
+Batch 10     COMPLETE
+Batches: 10 / 10 complete
+Failed/skipped batches: 0
+Artist failures: 0
+Weekly Status: COMPLETE
+Normal log: C:\Users\nguye\AppData\Local\Temp\tmppfyjy757\sync_logs\2026-12-01_151537_464679\sync.log
+Error log: C:\Users\nguye\AppData\Local\Temp\tmppfyjy757\sync_logs\2026-12-01_151537_464679\error.log
+==================================================
+test_retries_system_failure_then_completes (test_weekly_sync.WeeklySyncTests.test_retries_system_failure_then_completes) ... Batch: 01 | Attempt: 1 | Type: batch_failure | Error: temporary quota error | Action: retrying in 60 seconds
+ok
+Weekly sync 2026-W49 starting (new run)
+Execution ID: 2026-12-01_151537_668822; worker count: 1; batches: 01, 02, 03, 04, 05, 06, 07, 08, 09, 10
+[BACKUP] Starting weekly pre-sync snapshot
+[BACKUP] Source: C:\Users\nguye\AppData\Local\Temp\tmpk6srf_1z\masters
+[BACKUP] Found 2 master CSV files
+[BACKUP] Snapshot created: C:\Users\nguye\AppData\Local\Temp\tmpk6srf_1z\backups\weekly\2026-W49\2026-12-01_151537_668822
+[BACKUP] Weekly pre-sync snapshot complete
+[BATCH 01] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 01] [STATE] PENDING -> RUNNING
+[BATCH 01] Starting attempt 1/3 (execution 1)
+[BATCH 01] channel output
+[BATCH 01] [STATE] RUNNING -> PENDING
+[BATCH 01] [STATE] PENDING -> RUNNING
+[BATCH 01] Starting attempt 2/3 (execution 2)
+[BATCH 01] channel output
+[BATCH 01] [STATE] RUNNING -> COMPLETE
+[BATCH 01] Complete; channels: 2 succeeded, 0 failed
+[BATCH 02] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 02] [STATE] PENDING -> RUNNING
+[BATCH 02] Starting attempt 1/3 (execution 1)
+[BATCH 02] channel output
+[BATCH 02] [STATE] RUNNING -> COMPLETE
+[BATCH 02] Complete; channels: 2 succeeded, 0 failed
+[BATCH 03] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 03] [STATE] PENDING -> RUNNING
+[BATCH 03] Starting attempt 1/3 (execution 1)
+[BATCH 03] channel output
+[BATCH 03] [STATE] RUNNING -> COMPLETE
+[BATCH 03] Complete; channels: 2 succeeded, 0 failed
+[BATCH 04] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 04] [STATE] PENDING -> RUNNING
+[BATCH 04] Starting attempt 1/3 (execution 1)
+[BATCH 04] channel output
+[BATCH 04] [STATE] RUNNING -> COMPLETE
+[BATCH 04] Complete; channels: 2 succeeded, 0 failed
+[BATCH 05] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 05] [STATE] PENDING -> RUNNING
+[BATCH 05] Starting attempt 1/3 (execution 1)
+[BATCH 05] channel output
+[BATCH 05] [STATE] RUNNING -> COMPLETE
+[BATCH 05] Complete; channels: 2 succeeded, 0 failed
+[BATCH 06] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 06] [STATE] PENDING -> RUNNING
+[BATCH 06] Starting attempt 1/3 (execution 1)
+[BATCH 06] channel output
+[BATCH 06] [STATE] RUNNING -> COMPLETE
+[BATCH 06] Complete; channels: 2 succeeded, 0 failed
+[BATCH 07] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 07] [STATE] PENDING -> RUNNING
+[BATCH 07] Starting attempt 1/3 (execution 1)
+[BATCH 07] channel output
+[BATCH 07] [STATE] RUNNING -> COMPLETE
+[BATCH 07] Complete; channels: 2 succeeded, 0 failed
+[BATCH 08] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 08] [STATE] PENDING -> RUNNING
+[BATCH 08] Starting attempt 1/3 (execution 1)
+[BATCH 08] channel output
+[BATCH 08] [STATE] RUNNING -> COMPLETE
+[BATCH 08] Complete; channels: 2 succeeded, 0 failed
+[BATCH 09] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 09] [STATE] PENDING -> RUNNING
+[BATCH 09] Starting attempt 1/3 (execution 1)
+[BATCH 09] channel output
+[BATCH 09] [STATE] RUNNING -> COMPLETE
+[BATCH 09] Complete; channels: 2 succeeded, 0 failed
+[BATCH 10] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 10] [STATE] PENDING -> RUNNING
+[BATCH 10] Starting attempt 1/3 (execution 1)
+[BATCH 10] channel output
+[BATCH 10] [STATE] RUNNING -> COMPLETE
+[BATCH 10] Complete; channels: 2 succeeded, 0 failed
+Weekly sync complete in 0.2 seconds
+[PROVENANCE] Handoff ineligible: batch 01 attempt 1 has no journal; batch 01 attempt 1 has unknown child outcome; batch 01 attempt 2 has no journal; batch 01 attempt 2 has unknown child outcome; batch 02 attempt 1 has no journal; batch 02 attempt 1 has unknown child outcome; batch 03 attempt 1 has no journal; batch 03 attempt 1 has unknown child outcome; batch 04 attempt 1 has no journal; batch 04 attempt 1 has unknown child outcome; batch 05 attempt 1 has no journal; batch 05 attempt 1 has unknown child outcome; batch 06 attempt 1 has no journal; batch 06 attempt 1 has unknown child outcome; batch 07 attempt 1 has no journal; batch 07 attempt 1 has unknown child outcome; batch 08 attempt 1 has no journal; batch 08 attempt 1 has unknown child outcome; batch 09 attempt 1 has no journal; batch 09 attempt 1 has unknown child outcome; batch 10 attempt 1 has no journal; batch 10 attempt 1 has unknown child outcome
+==================================================
+FANRYVAL WEEKLY YOUTUBE SYNC
+==================================================
+Weekly Run: 2026-W49
+Pre-sync backup: COMPLETE
+C:\Users\nguye\AppData\Local\Temp\tmpk6srf_1z\backups\weekly\2026-W49\2026-12-01_151537_668822
+Batch 01     COMPLETE
+Batch 02     COMPLETE
+Batch 03     COMPLETE
+Batch 04     COMPLETE
+Batch 05     COMPLETE
+Batch 06     COMPLETE
+Batch 07     COMPLETE
+Batch 08     COMPLETE
+Batch 09     COMPLETE
+Batch 10     COMPLETE
+Batches: 10 / 10 complete
+Failed/skipped batches: 0
+Artist failures: 0
+Weekly Status: COMPLETE
+Normal log: C:\Users\nguye\AppData\Local\Temp\tmpk6srf_1z\sync_logs\2026-12-01_151537_668822\sync.log
+Error log: C:\Users\nguye\AppData\Local\Temp\tmpk6srf_1z\sync_logs\2026-12-01_151537_668822\error.log
+==================================================
+test_retry_exhaustion_marks_batch_failed_and_continues (test_weekly_sync.WeeklySyncTests.test_retry_exhaustion_marks_batch_failed_and_continues) ... Batch: 01 | Attempt: 1 | Type: batch_failure | Error: quota exhausted | Action: retrying in 60 seconds
+Batch: 01 | Attempt: 2 | Type: batch_failure | Error: quota exhausted | Action: retrying in 300 seconds
+[BATCH 01] [FAILED] Type: batch_failure | Error: quota exhausted | Action: Batch skipped
+Weekly synchronization completed with 1 batch-level failure(s).
+ok
+Weekly sync 2026-W49 starting (new run)
+Execution ID: 2026-12-01_151537_985347; worker count: 1; batches: 01, 02, 03, 04, 05, 06, 07, 08, 09, 10
+[BACKUP] Starting weekly pre-sync snapshot
+[BACKUP] Source: C:\Users\nguye\AppData\Local\Temp\tmp38c3foxc\masters
+[BACKUP] Found 2 master CSV files
+[BACKUP] Snapshot created: C:\Users\nguye\AppData\Local\Temp\tmp38c3foxc\backups\weekly\2026-W49\2026-12-01_151537_985347
+[BACKUP] Weekly pre-sync snapshot complete
+[BATCH 01] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 01] [STATE] PENDING -> RUNNING
+[BATCH 01] Starting attempt 1/3 (execution 1)
+[BATCH 01] channel output
+[BATCH 01] [STATE] RUNNING -> PENDING
+[BATCH 01] [STATE] PENDING -> RUNNING
+[BATCH 01] Starting attempt 2/3 (execution 2)
+[BATCH 01] channel output
+[BATCH 01] [STATE] RUNNING -> PENDING
+[BATCH 01] [STATE] PENDING -> RUNNING
+[BATCH 01] Starting attempt 3/3 (execution 3)
+[BATCH 01] channel output
+[BATCH 01] [STATE] RUNNING -> FAILED
+[BATCH 01] [NEXT] Continuing to the next batch after failure
+[BATCH 02] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 02] [STATE] PENDING -> RUNNING
+[BATCH 02] Starting attempt 1/3 (execution 1)
+[BATCH 02] channel output
+[BATCH 02] [STATE] RUNNING -> COMPLETE
+[BATCH 02] Complete; channels: 2 succeeded, 0 failed
+[BATCH 03] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 03] [STATE] PENDING -> RUNNING
+[BATCH 03] Starting attempt 1/3 (execution 1)
+[BATCH 03] channel output
+[BATCH 03] [STATE] RUNNING -> COMPLETE
+[BATCH 03] Complete; channels: 2 succeeded, 0 failed
+[BATCH 04] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 04] [STATE] PENDING -> RUNNING
+[BATCH 04] Starting attempt 1/3 (execution 1)
+[BATCH 04] channel output
+[BATCH 04] [STATE] RUNNING -> COMPLETE
+[BATCH 04] Complete; channels: 2 succeeded, 0 failed
+[BATCH 05] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 05] [STATE] PENDING -> RUNNING
+[BATCH 05] Starting attempt 1/3 (execution 1)
+[BATCH 05] channel output
+[BATCH 05] [STATE] RUNNING -> COMPLETE
+[BATCH 05] Complete; channels: 2 succeeded, 0 failed
+[BATCH 06] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 06] [STATE] PENDING -> RUNNING
+[BATCH 06] Starting attempt 1/3 (execution 1)
+[BATCH 06] channel output
+[BATCH 06] [STATE] RUNNING -> COMPLETE
+[BATCH 06] Complete; channels: 2 succeeded, 0 failed
+[BATCH 07] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 07] [STATE] PENDING -> RUNNING
+[BATCH 07] Starting attempt 1/3 (execution 1)
+[BATCH 07] channel output
+[BATCH 07] [STATE] RUNNING -> COMPLETE
+[BATCH 07] Complete; channels: 2 succeeded, 0 failed
+[BATCH 08] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 08] [STATE] PENDING -> RUNNING
+[BATCH 08] Starting attempt 1/3 (execution 1)
+[BATCH 08] channel output
+[BATCH 08] [STATE] RUNNING -> COMPLETE
+[BATCH 08] Complete; channels: 2 succeeded, 0 failed
+[BATCH 09] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 09] [STATE] PENDING -> RUNNING
+[BATCH 09] Starting attempt 1/3 (execution 1)
+[BATCH 09] channel output
+[BATCH 09] [STATE] RUNNING -> COMPLETE
+[BATCH 09] Complete; channels: 2 succeeded, 0 failed
+[BATCH 10] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 10] [STATE] PENDING -> RUNNING
+[BATCH 10] Starting attempt 1/3 (execution 1)
+[BATCH 10] channel output
+[BATCH 10] [STATE] RUNNING -> COMPLETE
+[BATCH 10] Complete; channels: 2 succeeded, 0 failed
+[PROVENANCE] Handoff ineligible: batch 01 attempt 1 has no journal; batch 01 attempt 1 has unknown child outcome; batch 01 attempt 2 has no journal; batch 01 attempt 2 has unknown child outcome; batch 01 attempt 3 has no journal; batch 01 attempt 3 has unknown child outcome; batch 02 attempt 1 has no journal; batch 02 attempt 1 has unknown child outcome; batch 03 attempt 1 has no journal; batch 03 attempt 1 has unknown child outcome; batch 04 attempt 1 has no journal; batch 04 attempt 1 has unknown child outcome; batch 05 attempt 1 has no journal; batch 05 attempt 1 has unknown child outcome; batch 06 attempt 1 has no journal; batch 06 attempt 1 has unknown child outcome; batch 07 attempt 1 has no journal; batch 07 attempt 1 has unknown child outcome; batch 08 attempt 1 has no journal; batch 08 attempt 1 has unknown child outcome; batch 09 attempt 1 has no journal; batch 09 attempt 1 has unknown child outcome; batch 10 attempt 1 has no journal; batch 10 attempt 1 has unknown child outcome; channel failures are nonzero or unknown; not all ten batches are complete; sync exit code is nonzero; weekly checkpoint is not complete
+==================================================
+FANRYVAL WEEKLY YOUTUBE SYNC
+==================================================
+Weekly Run: 2026-W49
+Pre-sync backup: COMPLETE
+C:\Users\nguye\AppData\Local\Temp\tmp38c3foxc\backups\weekly\2026-W49\2026-12-01_151537_985347
+Batch 01     FAILED
+Batch 02     COMPLETE
+Batch 03     COMPLETE
+Batch 04     COMPLETE
+Batch 05     COMPLETE
+Batch 06     COMPLETE
+Batch 07     COMPLETE
+Batch 08     COMPLETE
+Batch 09     COMPLETE
+Batch 10     COMPLETE
+Batches: 9 / 10 complete
+Failed/skipped batches: 1
+Artist failures: 0
+Failed batches:
+- Batch 01 | batch_failure: quota exhausted
+Weekly Status: COMPLETE_WITH_FAILURES
+Normal log: C:\Users\nguye\AppData\Local\Temp\tmp38c3foxc\sync_logs\2026-12-01_151537_985347\sync.log
+Error log: C:\Users\nguye\AppData\Local\Temp\tmp38c3foxc\sync_logs\2026-12-01_151537_985347\error.log
+==================================================
+test_single_batch_failure_returns_without_starting_later_batches (test_weekly_sync.WeeklySyncTests.test_single_batch_failure_returns_without_starting_later_batches) ... [BATCH 07] [FAILED] Type: batch_failure | Error: no uploads playlist | Action: Batch skipped
+ok
+Weekly sync 2026-W49 starting (new run)
+Execution ID: 2026-12-01_151538_387616; worker count: 1; batches: 07
+[BACKUP] Starting weekly pre-sync snapshot
+[BACKUP] Source: C:\Users\nguye\AppData\Local\Temp\tmpi4m4tghd\masters
+[BACKUP] Found 2 master CSV files
+[BACKUP] Snapshot created: C:\Users\nguye\AppData\Local\Temp\tmpi4m4tghd\backups\weekly\2026-W49\2026-12-01_151538_387616
+[BACKUP] Weekly pre-sync snapshot complete
+[BATCH 07] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 07] [STATE] PENDING -> RUNNING
+[BATCH 07] Starting attempt 1/3 (execution 1)
+[BATCH 07] channel output
+[BATCH 07] [STATE] RUNNING -> FAILED
+[PROVENANCE] Handoff ineligible: batch 07 attempt 1 has no journal; batch 07 attempt 1 has unknown child outcome; channel failures are nonzero or unknown; not all ten batches are complete; sync exit code is nonzero; weekly checkpoint is not complete
+==================================================
+FANRYVAL WEEKLY YOUTUBE SYNC
+==================================================
+Weekly Run: 2026-W49
+Pre-sync backup: COMPLETE
+C:\Users\nguye\AppData\Local\Temp\tmpi4m4tghd\backups\weekly\2026-W49\2026-12-01_151538_387616
+Batch 01     PENDING
+Batch 02     PENDING
+Batch 03     PENDING
+Batch 04     PENDING
+Batch 05     PENDING
+Batch 06     PENDING
+Batch 07     FAILED
+Batch 08     PENDING
+Batch 09     PENDING
+Batch 10     PENDING
+Batches: 0 / 10 complete
+Failed/skipped batches: 1
+Artist failures: 0
+Failed batches:
+- Batch 07 | batch_failure: no uploads playlist
+Weekly Status: INCOMPLETE
+Normal log: C:\Users\nguye\AppData\Local\Temp\tmpi4m4tghd\sync_logs\2026-12-01_151538_387616\sync.log
+Error log: C:\Users\nguye\AppData\Local\Temp\tmpi4m4tghd\sync_logs\2026-12-01_151538_387616\error.log
+==================================================
+test_single_batch_keeps_normal_system_failure_retry_handling (test_weekly_sync.WeeklySyncTests.test_single_batch_keeps_normal_system_failure_retry_handling) ... Batch: 01 | Attempt: 1 | Type: batch_failure | Error: temporary quota error | Action: retrying in 60 seconds
+ok
+Weekly sync 2026-W49 starting (new run)
+Execution ID: 2026-12-01_151538_491676; worker count: 1; batches: 01
+[BACKUP] Starting weekly pre-sync snapshot
+[BACKUP] Source: C:\Users\nguye\AppData\Local\Temp\tmpkcz4_nso\masters
+[BACKUP] Found 2 master CSV files
+[BACKUP] Snapshot created: C:\Users\nguye\AppData\Local\Temp\tmpkcz4_nso\backups\weekly\2026-W49\2026-12-01_151538_491676
+[BACKUP] Weekly pre-sync snapshot complete
+[BATCH 01] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 01] [STATE] PENDING -> RUNNING
+[BATCH 01] Starting attempt 1/3 (execution 1)
+[BATCH 01] channel output
+[BATCH 01] [STATE] RUNNING -> PENDING
+[BATCH 01] [STATE] PENDING -> RUNNING
+[BATCH 01] Starting attempt 2/3 (execution 2)
+[BATCH 01] channel output
+[BATCH 01] [STATE] RUNNING -> COMPLETE
+[BATCH 01] Complete; channels: 2 succeeded, 0 failed
+Single-batch sync for Batch 01 complete in 0.0 seconds; weekly run remains incomplete
+[PROVENANCE] Handoff ineligible: batch 01 attempt 1 has no journal; batch 01 attempt 1 has unknown child outcome; batch 01 attempt 2 has no journal; batch 01 attempt 2 has unknown child outcome; channel failures are nonzero or unknown; not all ten batches are complete; weekly checkpoint is not complete
+==================================================
+FANRYVAL WEEKLY YOUTUBE SYNC
+==================================================
+Weekly Run: 2026-W49
+Pre-sync backup: COMPLETE
+C:\Users\nguye\AppData\Local\Temp\tmpkcz4_nso\backups\weekly\2026-W49\2026-12-01_151538_491676
+Batch 01     COMPLETE
+Batch 02     PENDING
+Batch 03     PENDING
+Batch 04     PENDING
+Batch 05     PENDING
+Batch 06     PENDING
+Batch 07     PENDING
+Batch 08     PENDING
+Batch 09     PENDING
+Batch 10     PENDING
+Batches: 1 / 10 complete
+Failed/skipped batches: 0
+Artist failures: 0
+Weekly Status: INCOMPLETE
+Normal log: C:\Users\nguye\AppData\Local\Temp\tmpkcz4_nso\sync_logs\2026-12-01_151538_491676\sync.log
+Error log: C:\Users\nguye\AppData\Local\Temp\tmpkcz4_nso\sync_logs\2026-12-01_151538_491676\error.log
+==================================================
+test_single_batch_runs_only_selected_batch_and_preserves_weekly_checkpoint (test_weekly_sync.WeeklySyncTests.test_single_batch_runs_only_selected_batch_and_preserves_weekly_checkpoint) ... ok
+Weekly sync 2026-W49 starting (new run)
+Execution ID: 2026-12-01_151538_602694; worker count: 1; batches: 01
+[BACKUP] Starting weekly pre-sync snapshot
+[BACKUP] Source: C:\Users\nguye\AppData\Local\Temp\tmpuqhfi8kl\masters
+[BACKUP] Found 2 master CSV files
+[BACKUP] Snapshot created: C:\Users\nguye\AppData\Local\Temp\tmpuqhfi8kl\backups\weekly\2026-W49\2026-12-01_151538_602694
+[BACKUP] Weekly pre-sync snapshot complete
+[BATCH 01] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 01] [STATE] PENDING -> RUNNING
+[BATCH 01] Starting attempt 1/3 (execution 1)
+[BATCH 01] channel output
+[BATCH 01] [STATE] RUNNING -> COMPLETE
+[BATCH 01] Complete; channels: 2 succeeded, 0 failed
+Single-batch sync for Batch 01 complete in 0.0 seconds; weekly run remains incomplete
+[PROVENANCE] Handoff ineligible: batch 01 attempt 1 has no journal; batch 01 attempt 1 has unknown child outcome; channel failures are nonzero or unknown; not all ten batches are complete; weekly checkpoint is not complete
+==================================================
+FANRYVAL WEEKLY YOUTUBE SYNC
+==================================================
+Weekly Run: 2026-W49
+Pre-sync backup: COMPLETE
+C:\Users\nguye\AppData\Local\Temp\tmpuqhfi8kl\backups\weekly\2026-W49\2026-12-01_151538_602694
+Batch 01     COMPLETE
+Batch 02     PENDING
+Batch 03     PENDING
+Batch 04     PENDING
+Batch 05     PENDING
+Batch 06     PENDING
+Batch 07     PENDING
+Batch 08     PENDING
+Batch 09     PENDING
+Batch 10     PENDING
+Batches: 1 / 10 complete
+Failed/skipped batches: 0
+Artist failures: 0
+Weekly Status: INCOMPLETE
+Normal log: C:\Users\nguye\AppData\Local\Temp\tmpuqhfi8kl\sync_logs\2026-12-01_151538_602694\sync.log
+Error log: C:\Users\nguye\AppData\Local\Temp\tmpuqhfi8kl\sync_logs\2026-12-01_151538_602694\error.log
+==================================================
+test_snapshot_failure_stops_before_batch_and_can_retry (test_weekly_sync.WeeklySyncTests.test_snapshot_failure_stops_before_batch_and_can_retry) ... Type: weekly_backup_failure | Operation: pre-sync snapshot | Error: [WinError 183] Cannot create a file when that file already exists: 'C:\\Users\\nguye\\AppData\\Local\\Temp\\tmpbo9fwrcs\\not-a-directory' | Action: Weekly synchronization stopped before Batch 01
+Weekly sync 2026-W49 starting (new run)
+Execution ID: 2026-12-01_151538_709659; worker count: 1; batches: 01, 02, 03, 04, 05, 06, 07, 08, 09, 10
+[BACKUP] Starting weekly pre-sync snapshot
+[BACKUP] Source: C:\Users\nguye\AppData\Local\Temp\tmpbo9fwrcs\masters
+[BACKUP] Found 2 master CSV files
+[PROVENANCE] Handoff ineligible: channel failures are nonzero or unknown; not all ten batches are complete; sync exit code is nonzero; weekly backup is not complete; weekly checkpoint is not complete
+==================================================
+FANRYVAL WEEKLY YOUTUBE SYNC
+==================================================
+Weekly Run: 2026-W49
+Pre-sync backup: FAILED
+Batch 01     PENDING
+Batch 02     PENDING
+Batch 03     PENDING
+Batch 04     PENDING
+Batch 05     PENDING
+Batch 06     PENDING
+Batch 07     PENDING
+Batch 08     PENDING
+Batch 09     PENDING
+Batch 10     PENDING
+Batches: 0 / 10 complete
+Failed/skipped batches: 0
+Artist failures: 0
+Weekly Status: INCOMPLETE
+Normal log: C:\Users\nguye\AppData\Local\Temp\tmpbo9fwrcs\sync_logs\2026-12-01_151538_709659\sync.log
+Error log: C:\Users\nguye\AppData\Local\Temp\tmpbo9fwrcs\sync_logs\2026-12-01_151538_709659\error.log
+==================================================
+ok
+Weekly sync 2026-W49 starting (resume)
+Execution ID: 2026-12-01_151538_767912; worker count: 1; batches: 01, 02, 03, 04, 05, 06, 07, 08, 09, 10
+[BACKUP] Starting weekly pre-sync snapshot
+[BACKUP] Source: C:\Users\nguye\AppData\Local\Temp\tmpbo9fwrcs\masters
+[BACKUP] Found 2 master CSV files
+[BACKUP] Snapshot created: C:\Users\nguye\AppData\Local\Temp\tmpbo9fwrcs\backups\weekly\2026-W49\2026-12-01_151538_767912
+[BACKUP] Weekly pre-sync snapshot complete
+[BATCH 01] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 01] [STATE] PENDING -> RUNNING
+[BATCH 01] Starting attempt 1/3 (execution 1)
+[BATCH 01] channel output
+[BATCH 01] [STATE] RUNNING -> COMPLETE
+[BATCH 01] Complete; channels: 2 succeeded, 0 failed
+[BATCH 02] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 02] [STATE] PENDING -> RUNNING
+[BATCH 02] Starting attempt 1/3 (execution 1)
+[BATCH 02] channel output
+[BATCH 02] [STATE] RUNNING -> COMPLETE
+[BATCH 02] Complete; channels: 2 succeeded, 0 failed
+[BATCH 03] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 03] [STATE] PENDING -> RUNNING
+[BATCH 03] Starting attempt 1/3 (execution 1)
+[BATCH 03] channel output
+[BATCH 03] [STATE] RUNNING -> COMPLETE
+[BATCH 03] Complete; channels: 2 succeeded, 0 failed
+[BATCH 04] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 04] [STATE] PENDING -> RUNNING
+[BATCH 04] Starting attempt 1/3 (execution 1)
+[BATCH 04] channel output
+[BATCH 04] [STATE] RUNNING -> COMPLETE
+[BATCH 04] Complete; channels: 2 succeeded, 0 failed
+[BATCH 05] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 05] [STATE] PENDING -> RUNNING
+[BATCH 05] Starting attempt 1/3 (execution 1)
+[BATCH 05] channel output
+[BATCH 05] [STATE] RUNNING -> COMPLETE
+[BATCH 05] Complete; channels: 2 succeeded, 0 failed
+[BATCH 06] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 06] [STATE] PENDING -> RUNNING
+[BATCH 06] Starting attempt 1/3 (execution 1)
+[BATCH 06] channel output
+[BATCH 06] [STATE] RUNNING -> COMPLETE
+[BATCH 06] Complete; channels: 2 succeeded, 0 failed
+[BATCH 07] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 07] [STATE] PENDING -> RUNNING
+[BATCH 07] Starting attempt 1/3 (execution 1)
+[BATCH 07] channel output
+[BATCH 07] [STATE] RUNNING -> COMPLETE
+[BATCH 07] Complete; channels: 2 succeeded, 0 failed
+[BATCH 08] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 08] [STATE] PENDING -> RUNNING
+[BATCH 08] Starting attempt 1/3 (execution 1)
+[BATCH 08] channel output
+[BATCH 08] [STATE] RUNNING -> COMPLETE
+[BATCH 08] Complete; channels: 2 succeeded, 0 failed
+[BATCH 09] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 09] [STATE] PENDING -> RUNNING
+[BATCH 09] Starting attempt 1/3 (execution 1)
+[BATCH 09] channel output
+[BATCH 09] [STATE] RUNNING -> COMPLETE
+[BATCH 09] Complete; channels: 2 succeeded, 0 failed
+[BATCH 10] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 10] [STATE] PENDING -> RUNNING
+[BATCH 10] Starting attempt 1/3 (execution 1)
+[BATCH 10] channel output
+[BATCH 10] [STATE] RUNNING -> COMPLETE
+[BATCH 10] Complete; channels: 2 succeeded, 0 failed
+Weekly sync complete in 0.2 seconds
+[PROVENANCE] Handoff ineligible: batch 01 attempt 1 has no journal; batch 01 attempt 1 has unknown child outcome; batch 02 attempt 1 has no journal; batch 02 attempt 1 has unknown child outcome; batch 03 attempt 1 has no journal; batch 03 attempt 1 has unknown child outcome; batch 04 attempt 1 has no journal; batch 04 attempt 1 has unknown child outcome; batch 05 attempt 1 has no journal; batch 05 attempt 1 has unknown child outcome; batch 06 attempt 1 has no journal; batch 06 attempt 1 has unknown child outcome; batch 07 attempt 1 has no journal; batch 07 attempt 1 has unknown child outcome; batch 08 attempt 1 has no journal; batch 08 attempt 1 has unknown child outcome; batch 09 attempt 1 has no journal; batch 09 attempt 1 has unknown child outcome; batch 10 attempt 1 has no journal; batch 10 attempt 1 has unknown child outcome
+==================================================
+FANRYVAL WEEKLY YOUTUBE SYNC
+==================================================
+Weekly Run: 2026-W49
+Pre-sync backup: COMPLETE
+C:\Users\nguye\AppData\Local\Temp\tmpbo9fwrcs\backups\weekly\2026-W49\2026-12-01_151538_767912
+Batch 01     COMPLETE
+Batch 02     COMPLETE
+Batch 03     COMPLETE
+Batch 04     COMPLETE
+Batch 05     COMPLETE
+Batch 06     COMPLETE
+Batch 07     COMPLETE
+Batch 08     COMPLETE
+Batch 09     COMPLETE
+Batch 10     COMPLETE
+Batches: 10 / 10 complete
+Failed/skipped batches: 0
+Artist failures: 0
+Weekly Status: COMPLETE
+Normal log: C:\Users\nguye\AppData\Local\Temp\tmpbo9fwrcs\sync_logs\2026-12-01_151538_767912\sync.log
+Error log: C:\Users\nguye\AppData\Local\Temp\tmpbo9fwrcs\sync_logs\2026-12-01_151538_767912\error.log
+==================================================
+test_spawn_failure_preserves_bounded_retries (test_weekly_sync.WeeklySyncTests.test_spawn_failure_preserves_bounded_retries) ... Batch: 07 | Attempt: 1 | Type: unexpected_batch_failure | Error: Unexpected OSError: Synthetic spawn failure | Action: retrying in 60 seconds
+Batch: 07 | Attempt: 2 | Type: unexpected_batch_failure | Error: Unexpected OSError: Synthetic spawn failure | Action: retrying in 300 seconds
+[BATCH 07] [FAILED] Reason: OSError | Type: unexpected_batch_failure | Error: Unexpected OSError: Synthetic spawn failure | Action: Batch skipped
+ok
+Weekly sync 2026-W49 starting (new run)
+Execution ID: 2026-12-01_151539_016873; worker count: 1; batches: 07
+[BACKUP] Starting weekly pre-sync snapshot
+[BACKUP] Source: C:\Users\nguye\AppData\Local\Temp\tmpmbwthej4\masters
+[BACKUP] Found 2 master CSV files
+[BACKUP] Snapshot created: C:\Users\nguye\AppData\Local\Temp\tmpmbwthej4\backups\weekly\2026-W49\2026-12-01_151539_016873
+[BACKUP] Weekly pre-sync snapshot complete
+[BATCH 07] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 07] [STATE] PENDING -> RUNNING
+[BATCH 07] Starting attempt 1/3 (execution 1)
+[BATCH 07] [STATE] RUNNING -> PENDING
+[BATCH 07] [STATE] PENDING -> RUNNING
+[BATCH 07] Starting attempt 2/3 (execution 2)
+[BATCH 07] [STATE] RUNNING -> PENDING
+[BATCH 07] [STATE] PENDING -> RUNNING
+[BATCH 07] Starting attempt 3/3 (execution 3)
+[BATCH 07] [STATE] RUNNING -> FAILED
+[PROVENANCE] Handoff ineligible: batch 07 attempt 1 has no journal; batch 07 attempt 1 has unknown child outcome; batch 07 attempt 2 has no journal; batch 07 attempt 2 has unknown child outcome; batch 07 attempt 3 has no journal; batch 07 attempt 3 has unknown child outcome; channel failures are nonzero or unknown; not all ten batches are complete; sync exit code is nonzero; weekly checkpoint is not complete
+==================================================
+FANRYVAL WEEKLY YOUTUBE SYNC
+==================================================
+Weekly Run: 2026-W49
+Pre-sync backup: COMPLETE
+C:\Users\nguye\AppData\Local\Temp\tmpmbwthej4\backups\weekly\2026-W49\2026-12-01_151539_016873
+Batch 01     PENDING
+Batch 02     PENDING
+Batch 03     PENDING
+Batch 04     PENDING
+Batch 05     PENDING
+Batch 06     PENDING
+Batch 07     FAILED
+Batch 08     PENDING
+Batch 09     PENDING
+Batch 10     PENDING
+Batches: 0 / 10 complete
+Failed/skipped batches: 1
+Artist failures: 0
+Failed batches:
+- Batch 07 | unexpected_batch_failure: Unexpected OSError: Synthetic spawn failure
+Weekly Status: INCOMPLETE
+Normal log: C:\Users\nguye\AppData\Local\Temp\tmpmbwthej4\sync_logs\2026-12-01_151539_016873\sync.log
+Error log: C:\Users\nguye\AppData\Local\Temp\tmpmbwthej4\sync_logs\2026-12-01_151539_016873\error.log
+==================================================
+test_stale_lock_requires_explicit_recovery (test_weekly_sync.WeeklySyncTests.test_stale_lock_requires_explicit_recovery) ... ok
+Weekly sync 2026-W49 starting (new run)
+Execution ID: 2026-12-01_151539_375094; worker count: 1; batches: 01, 02, 03, 04, 05, 06, 07, 08, 09, 10
+[BACKUP] Starting weekly pre-sync snapshot
+[BACKUP] Source: C:\Users\nguye\AppData\Local\Temp\tmpp72foc4l\masters
+[BACKUP] Found 2 master CSV files
+[BACKUP] Snapshot created: C:\Users\nguye\AppData\Local\Temp\tmpp72foc4l\backups\weekly\2026-W49\2026-12-01_151539_375094
+[BACKUP] Weekly pre-sync snapshot complete
+[BATCH 01] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 01] [STATE] PENDING -> RUNNING
+[BATCH 01] Starting attempt 1/3 (execution 1)
+[BATCH 01] channel output
+[BATCH 01] [STATE] RUNNING -> COMPLETE
+[BATCH 01] Complete; channels: 2 succeeded, 0 failed
+[BATCH 02] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 02] [STATE] PENDING -> RUNNING
+[BATCH 02] Starting attempt 1/3 (execution 1)
+[BATCH 02] channel output
+[BATCH 02] [STATE] RUNNING -> COMPLETE
+[BATCH 02] Complete; channels: 2 succeeded, 0 failed
+[BATCH 03] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 03] [STATE] PENDING -> RUNNING
+[BATCH 03] Starting attempt 1/3 (execution 1)
+[BATCH 03] channel output
+[BATCH 03] [STATE] RUNNING -> COMPLETE
+[BATCH 03] Complete; channels: 2 succeeded, 0 failed
+[BATCH 04] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 04] [STATE] PENDING -> RUNNING
+[BATCH 04] Starting attempt 1/3 (execution 1)
+[BATCH 04] channel output
+[BATCH 04] [STATE] RUNNING -> COMPLETE
+[BATCH 04] Complete; channels: 2 succeeded, 0 failed
+[BATCH 05] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 05] [STATE] PENDING -> RUNNING
+[BATCH 05] Starting attempt 1/3 (execution 1)
+[BATCH 05] channel output
+[BATCH 05] [STATE] RUNNING -> COMPLETE
+[BATCH 05] Complete; channels: 2 succeeded, 0 failed
+[BATCH 06] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 06] [STATE] PENDING -> RUNNING
+[BATCH 06] Starting attempt 1/3 (execution 1)
+[BATCH 06] channel output
+[BATCH 06] [STATE] RUNNING -> COMPLETE
+[BATCH 06] Complete; channels: 2 succeeded, 0 failed
+[BATCH 07] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 07] [STATE] PENDING -> RUNNING
+[BATCH 07] Starting attempt 1/3 (execution 1)
+[BATCH 07] channel output
+[BATCH 07] [STATE] RUNNING -> COMPLETE
+[BATCH 07] Complete; channels: 2 succeeded, 0 failed
+[BATCH 08] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 08] [STATE] PENDING -> RUNNING
+[BATCH 08] Starting attempt 1/3 (execution 1)
+[BATCH 08] channel output
+[BATCH 08] [STATE] RUNNING -> COMPLETE
+[BATCH 08] Complete; channels: 2 succeeded, 0 failed
+[BATCH 09] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 09] [STATE] PENDING -> RUNNING
+[BATCH 09] Starting attempt 1/3 (execution 1)
+[BATCH 09] channel output
+[BATCH 09] [STATE] RUNNING -> COMPLETE
+[BATCH 09] Complete; channels: 2 succeeded, 0 failed
+[BATCH 10] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 10] [STATE] PENDING -> RUNNING
+[BATCH 10] Starting attempt 1/3 (execution 1)
+[BATCH 10] channel output
+[BATCH 10] [STATE] RUNNING -> COMPLETE
+[BATCH 10] Complete; channels: 2 succeeded, 0 failed
+Weekly sync complete in 0.2 seconds
+[PROVENANCE] Handoff ineligible: batch 01 attempt 1 has no journal; batch 01 attempt 1 has unknown child outcome; batch 02 attempt 1 has no journal; batch 02 attempt 1 has unknown child outcome; batch 03 attempt 1 has no journal; batch 03 attempt 1 has unknown child outcome; batch 04 attempt 1 has no journal; batch 04 attempt 1 has unknown child outcome; batch 05 attempt 1 has no journal; batch 05 attempt 1 has unknown child outcome; batch 06 attempt 1 has no journal; batch 06 attempt 1 has unknown child outcome; batch 07 attempt 1 has no journal; batch 07 attempt 1 has unknown child outcome; batch 08 attempt 1 has no journal; batch 08 attempt 1 has unknown child outcome; batch 09 attempt 1 has no journal; batch 09 attempt 1 has unknown child outcome; batch 10 attempt 1 has no journal; batch 10 attempt 1 has unknown child outcome
+==================================================
+FANRYVAL WEEKLY YOUTUBE SYNC
+==================================================
+Weekly Run: 2026-W49
+Pre-sync backup: COMPLETE
+C:\Users\nguye\AppData\Local\Temp\tmpp72foc4l\backups\weekly\2026-W49\2026-12-01_151539_375094
+Batch 01     COMPLETE
+Batch 02     COMPLETE
+Batch 03     COMPLETE
+Batch 04     COMPLETE
+Batch 05     COMPLETE
+Batch 06     COMPLETE
+Batch 07     COMPLETE
+Batch 08     COMPLETE
+Batch 09     COMPLETE
+Batch 10     COMPLETE
+Batches: 10 / 10 complete
+Failed/skipped batches: 0
+Artist failures: 0
+Weekly Status: COMPLETE
+Normal log: C:\Users\nguye\AppData\Local\Temp\tmpp72foc4l\sync_logs\2026-12-01_151539_375094\sync.log
+Error log: C:\Users\nguye\AppData\Local\Temp\tmpp72foc4l\sync_logs\2026-12-01_151539_375094\error.log
+==================================================
+test_stale_running_batch_is_interrupted_logged_and_retried_without_spending_retry_budget (test_weekly_sync.WeeklySyncTests.test_stale_running_batch_is_interrupted_logged_and_retried_without_spending_retry_budget) ... [RECOVERY] Previous execution ended unexpectedly | Type: abnormal_previous_termination | Batch: 01 | Previous execution: dead-execution | Previous status: running | Result: missing | Action: ownership cleared; batch will be retried
+ok
+Weekly sync 2026-W49 starting (resume)
+Execution ID: 2026-12-01_151539_646746; worker count: 1; batches: 01, 02, 03, 04, 05, 06, 07, 08, 09, 10
+[RECOVERY] Retrying Batch 01
+[BACKUP] Weekly snapshot already complete; reusing C:\Users\nguye\AppData\Local\Temp\tmpr24vmc75\backups\weekly\2026-W49\original-snapshot
+[BATCH 01] [EXECUTION] Starting new execution | previous_status=INTERRUPTED | previous_attempts=1 | previous_system_failure_attempts=1 | system_failure_attempts=0/3
+[BATCH 01] [STATE] INTERRUPTED -> RUNNING
+[BATCH 01] Starting attempt 1/3 (execution 2)
+[BATCH 01] channel output
+[BATCH 01] [STATE] RUNNING -> COMPLETE
+[BATCH 01] Complete; channels: 2 succeeded, 0 failed
+[BATCH 02] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 02] [STATE] PENDING -> RUNNING
+[BATCH 02] Starting attempt 1/3 (execution 1)
+[BATCH 02] channel output
+[BATCH 02] [STATE] RUNNING -> COMPLETE
+[BATCH 02] Complete; channels: 2 succeeded, 0 failed
+[BATCH 03] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 03] [STATE] PENDING -> RUNNING
+[BATCH 03] Starting attempt 1/3 (execution 1)
+[BATCH 03] channel output
+[BATCH 03] [STATE] RUNNING -> COMPLETE
+[BATCH 03] Complete; channels: 2 succeeded, 0 failed
+[BATCH 04] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 04] [STATE] PENDING -> RUNNING
+[BATCH 04] Starting attempt 1/3 (execution 1)
+[BATCH 04] channel output
+[BATCH 04] [STATE] RUNNING -> COMPLETE
+[BATCH 04] Complete; channels: 2 succeeded, 0 failed
+[BATCH 05] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 05] [STATE] PENDING -> RUNNING
+[BATCH 05] Starting attempt 1/3 (execution 1)
+[BATCH 05] channel output
+[BATCH 05] [STATE] RUNNING -> COMPLETE
+[BATCH 05] Complete; channels: 2 succeeded, 0 failed
+[BATCH 06] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 06] [STATE] PENDING -> RUNNING
+[BATCH 06] Starting attempt 1/3 (execution 1)
+[BATCH 06] channel output
+[BATCH 06] [STATE] RUNNING -> COMPLETE
+[BATCH 06] Complete; channels: 2 succeeded, 0 failed
+[BATCH 07] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 07] [STATE] PENDING -> RUNNING
+[BATCH 07] Starting attempt 1/3 (execution 1)
+[BATCH 07] channel output
+[BATCH 07] [STATE] RUNNING -> COMPLETE
+[BATCH 07] Complete; channels: 2 succeeded, 0 failed
+[BATCH 08] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 08] [STATE] PENDING -> RUNNING
+[BATCH 08] Starting attempt 1/3 (execution 1)
+[BATCH 08] channel output
+[BATCH 08] [STATE] RUNNING -> COMPLETE
+[BATCH 08] Complete; channels: 2 succeeded, 0 failed
+[BATCH 09] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 09] [STATE] PENDING -> RUNNING
+[BATCH 09] Starting attempt 1/3 (execution 1)
+[BATCH 09] channel output
+[BATCH 09] [STATE] RUNNING -> COMPLETE
+[BATCH 09] Complete; channels: 2 succeeded, 0 failed
+[BATCH 10] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 10] [STATE] PENDING -> RUNNING
+[BATCH 10] Starting attempt 1/3 (execution 1)
+[BATCH 10] channel output
+[BATCH 10] [STATE] RUNNING -> COMPLETE
+[BATCH 10] Complete; channels: 2 succeeded, 0 failed
+Weekly sync complete in 0.2 seconds
+[PROVENANCE] Handoff ineligible: batch 01 attempt 2 has no journal; batch 01 attempt 2 has unknown child outcome; batch 02 attempt 1 has no journal; batch 02 attempt 1 has unknown child outcome; batch 03 attempt 1 has no journal; batch 03 attempt 1 has unknown child outcome; batch 04 attempt 1 has no journal; batch 04 attempt 1 has unknown child outcome; batch 05 attempt 1 has no journal; batch 05 attempt 1 has unknown child outcome; batch 06 attempt 1 has no journal; batch 06 attempt 1 has unknown child outcome; batch 07 attempt 1 has no journal; batch 07 attempt 1 has unknown child outcome; batch 08 attempt 1 has no journal; batch 08 attempt 1 has unknown child outcome; batch 09 attempt 1 has no journal; batch 09 attempt 1 has unknown child outcome; batch 10 attempt 1 has no journal; batch 10 attempt 1 has unknown child outcome; legacy checkpoint has no complete weekly provenance
+==================================================
+FANRYVAL WEEKLY YOUTUBE SYNC
+==================================================
+Weekly Run: 2026-W49
+Pre-sync backup: COMPLETE
+C:\Users\nguye\AppData\Local\Temp\tmpr24vmc75\backups\weekly\2026-W49\original-snapshot
+Batch 01     COMPLETE
+Batch 02     COMPLETE
+Batch 03     COMPLETE
+Batch 04     COMPLETE
+Batch 05     COMPLETE
+Batch 06     COMPLETE
+Batch 07     COMPLETE
+Batch 08     COMPLETE
+Batch 09     COMPLETE
+Batch 10     COMPLETE
+Batches: 10 / 10 complete
+Failed/skipped batches: 0
+Artist failures: 0
+Weekly Status: COMPLETE
+Normal log: C:\Users\nguye\AppData\Local\Temp\tmpr24vmc75\sync_logs\2026-12-01_151539_646746\sync.log
+Error log: C:\Users\nguye\AppData\Local\Temp\tmpr24vmc75\sync_logs\2026-12-01_151539_646746\error.log
+==================================================
+test_status_is_read_only_for_stale_running_state (test_weekly_sync.WeeklySyncTests.test_status_is_read_only_for_stale_running_state) ... ok
+==================================================
+FANRYVAL WEEKLY YOUTUBE SYNC
+==================================================
+Weekly Run: 2026-W49
+Pre-sync backup: COMPLETE
+C:\Users\nguye\AppData\Local\Temp\tmp3bqqdwiq\backups\weekly\2026-W49\original-snapshot
+Batch 01     RUNNING
+Batch 02     PENDING
+Batch 03     PENDING
+Batch 04     PENDING
+Batch 05     PENDING
+Batch 06     PENDING
+Batch 07     PENDING
+Batch 08     PENDING
+Batch 09     PENDING
+Batch 10     PENDING
+Batches: 0 / 10 complete
+Failed/skipped batches: 0
+Artist failures: 0
+Weekly Status: RUNNING
+==================================================
+test_supervised_unicode_output_uses_utf8_child_and_log_handling (test_weekly_sync.WeeklySyncTests.test_supervised_unicode_output_uses_utf8_child_and_log_handling) ... [BATCH 01] subprocess: [WARN] Lỗi có ký tự ạ
+ok
+Weekly sync 2026-W49 starting (new run)
+Execution ID: 2026-12-01_151539_952209; worker count: 1; batches: 01
+[BACKUP] Starting weekly pre-sync snapshot
+[BACKUP] Source: C:\Users\nguye\AppData\Local\Temp\tmpvz5l3y3r\masters
+[BACKUP] Found 2 master CSV files
+[BACKUP] Snapshot created: C:\Users\nguye\AppData\Local\Temp\tmpvz5l3y3r\backups\weekly\2026-W49\2026-12-01_151539_952209
+[BACKUP] Weekly pre-sync snapshot complete
+[BATCH 01] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 01] [STATE] PENDING -> RUNNING
+[BATCH 01] Starting attempt 1/3 (execution 1)
+[BATCH 01] [NEW] video-id - Một Bài Hát Mới
+[BATCH 01] [STATE] RUNNING -> COMPLETE
+[BATCH 01] Complete; channels: 2 succeeded, 0 failed
+Single-batch sync for Batch 01 complete in 0.1 seconds; weekly run remains incomplete
+[PROVENANCE] Handoff ineligible: batch 01 attempt 1 has no journal; batch 01 attempt 1 has unknown child outcome; channel failures are nonzero or unknown; not all ten batches are complete; weekly checkpoint is not complete
+==================================================
+FANRYVAL WEEKLY YOUTUBE SYNC
+==================================================
+Weekly Run: 2026-W49
+Pre-sync backup: COMPLETE
+C:\Users\nguye\AppData\Local\Temp\tmpvz5l3y3r\backups\weekly\2026-W49\2026-12-01_151539_952209
+Batch 01     COMPLETE
+Batch 02     PENDING
+Batch 03     PENDING
+Batch 04     PENDING
+Batch 05     PENDING
+Batch 06     PENDING
+Batch 07     PENDING
+Batch 08     PENDING
+Batch 09     PENDING
+Batch 10     PENDING
+Batches: 1 / 10 complete
+Failed/skipped batches: 0
+Artist failures: 0
+Weekly Status: INCOMPLETE
+Normal log: C:\Users\nguye\AppData\Local\Temp\tmpvz5l3y3r\sync_logs\2026-12-01_151539_952209\sync.log
+Error log: C:\Users\nguye\AppData\Local\Temp\tmpvz5l3y3r\sync_logs\2026-12-01_151539_952209\error.log
+==================================================
+test_supervisor_streams_stdout_and_stderr_to_logs_while_batch_runs (test_weekly_sync.WeeklySyncTests.test_supervisor_streams_stdout_and_stderr_to_logs_while_batch_runs) ... [BATCH 01] subprocess: [WARN] Lỗi có ký tự ạ
+ok
+Weekly sync 2026-W49 starting (new run)
+Execution ID: 2026-12-01_151540_157279; worker count: 1; batches: 01
+[BACKUP] Starting weekly pre-sync snapshot
+[BACKUP] Source: C:\Users\nguye\AppData\Local\Temp\tmp53fo5a2e\masters
+[BACKUP] Found 2 master CSV files
+[BACKUP] Snapshot created: C:\Users\nguye\AppData\Local\Temp\tmp53fo5a2e\backups\weekly\2026-W49\2026-12-01_151540_157279
+[BACKUP] Weekly pre-sync snapshot complete
+[BATCH 01] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 01] [STATE] PENDING -> RUNNING
+[BATCH 01] Starting attempt 1/3 (execution 1)
+[BATCH 01] [NEW] video-id - Một Bài Hát Mới
+[BATCH 01] [STATE] RUNNING -> COMPLETE
+[BATCH 01] Complete; channels: 2 succeeded, 0 failed
+Single-batch sync for Batch 01 complete in 0.0 seconds; weekly run remains incomplete
+[PROVENANCE] Handoff ineligible: batch 01 attempt 1 has no journal; batch 01 attempt 1 has unknown child outcome; channel failures are nonzero or unknown; not all ten batches are complete; weekly checkpoint is not complete
+==================================================
+FANRYVAL WEEKLY YOUTUBE SYNC
+==================================================
+Weekly Run: 2026-W49
+Pre-sync backup: COMPLETE
+C:\Users\nguye\AppData\Local\Temp\tmp53fo5a2e\backups\weekly\2026-W49\2026-12-01_151540_157279
+Batch 01     COMPLETE
+Batch 02     PENDING
+Batch 03     PENDING
+Batch 04     PENDING
+Batch 05     PENDING
+Batch 06     PENDING
+Batch 07     PENDING
+Batch 08     PENDING
+Batch 09     PENDING
+Batch 10     PENDING
+Batches: 1 / 10 complete
+Failed/skipped batches: 0
+Artist failures: 0
+Weekly Status: INCOMPLETE
+Normal log: C:\Users\nguye\AppData\Local\Temp\tmp53fo5a2e\sync_logs\2026-12-01_151540_157279\sync.log
+Error log: C:\Users\nguye\AppData\Local\Temp\tmp53fo5a2e\sync_logs\2026-12-01_151540_157279\error.log
+==================================================
+test_true_global_child_failure_stops_before_later_batches (test_weekly_sync.WeeklySyncTests.test_true_global_child_failure_stops_before_later_batches) ... [BATCH 01] [FAILED] Type: weekly_sync_error | Error: missing API credentials
+ok
+Weekly sync 2026-W49 starting (new run)
+Execution ID: 2026-12-01_151540_392641; worker count: 1; batches: 01, 02, 03, 04, 05, 06, 07, 08, 09, 10
+[BACKUP] Starting weekly pre-sync snapshot
+[BACKUP] Source: C:\Users\nguye\AppData\Local\Temp\tmp4jberqna\masters
+[BACKUP] Found 2 master CSV files
+[BACKUP] Snapshot created: C:\Users\nguye\AppData\Local\Temp\tmp4jberqna\backups\weekly\2026-W49\2026-12-01_151540_392641
+[BACKUP] Weekly pre-sync snapshot complete
+[BATCH 01] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 01] [STATE] PENDING -> RUNNING
+[BATCH 01] Starting attempt 1/3 (execution 1)
+[BATCH 01] channel output
+[BATCH 01] [STATE] RUNNING -> FAILED
+[PROVENANCE] Handoff ineligible: batch 01 attempt 1 has no journal; batch 01 attempt 1 has unknown child outcome; channel failures are nonzero or unknown; not all ten batches are complete; sync exit code is nonzero; weekly checkpoint is not complete
+==================================================
+FANRYVAL WEEKLY YOUTUBE SYNC
+==================================================
+Weekly Run: 2026-W49
+Pre-sync backup: COMPLETE
+C:\Users\nguye\AppData\Local\Temp\tmp4jberqna\backups\weekly\2026-W49\2026-12-01_151540_392641
+Batch 01     FAILED
+Batch 02     PENDING
+Batch 03     PENDING
+Batch 04     PENDING
+Batch 05     PENDING
+Batch 06     PENDING
+Batch 07     PENDING
+Batch 08     PENDING
+Batch 09     PENDING
+Batch 10     PENDING
+Batches: 0 / 10 complete
+Failed/skipped batches: 1
+Artist failures: 0
+Failed batches:
+- Batch 01 | weekly_sync_error: missing API credentials
+Weekly Status: INCOMPLETE
+Normal log: C:\Users\nguye\AppData\Local\Temp\tmp4jberqna\sync_logs\2026-12-01_151540_392641\sync.log
+Error log: C:\Users\nguye\AppData\Local\Temp\tmp4jberqna\sync_logs\2026-12-01_151540_392641\error.log
+==================================================
+test_uncertain_child_completion_blocks_retry_and_retains_claim (test_weekly_sync.WeeklySyncTests.test_uncertain_child_completion_blocks_retry_and_retains_claim) ... [BATCH 01] [FAILED] Type: weekly_sync_error | Error: Child completion is uncertain; recovery required before retry
+ok
+Weekly sync 2026-W49 starting (new run)
+Execution ID: 2026-12-01_151540_808128; worker count: 1; batches: 01, 02, 03, 04, 05, 06, 07, 08, 09, 10
+[BACKUP] Starting weekly pre-sync snapshot
+[BACKUP] Source: C:\Users\nguye\AppData\Local\Temp\tmplfry1e7g\masters
+[BACKUP] Found 2 master CSV files
+[BACKUP] Snapshot created: C:\Users\nguye\AppData\Local\Temp\tmplfry1e7g\backups\weekly\2026-W49\2026-12-01_151540_808128
+[BACKUP] Weekly pre-sync snapshot complete
+[BATCH 01] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 01] [STATE] PENDING -> RUNNING
+[BATCH 01] Starting attempt 1/3 (execution 1)
+[BATCH 01] [STATE] RUNNING -> FAILED
+[PROVENANCE] Handoff ineligible: batch 01 attempt 1 has no journal; batch 01 attempt 1 has unknown child outcome; channel failures are nonzero or unknown; not all ten batches are complete; sync exit code is nonzero; weekly checkpoint is not complete
+==================================================
+FANRYVAL WEEKLY YOUTUBE SYNC
+==================================================
+Weekly Run: 2026-W49
+Pre-sync backup: COMPLETE
+C:\Users\nguye\AppData\Local\Temp\tmplfry1e7g\backups\weekly\2026-W49\2026-12-01_151540_808128
+Batch 01     FAILED
+Batch 02     PENDING
+Batch 03     PENDING
+Batch 04     PENDING
+Batch 05     PENDING
+Batch 06     PENDING
+Batch 07     PENDING
+Batch 08     PENDING
+Batch 09     PENDING
+Batch 10     PENDING
+Batches: 0 / 10 complete
+Failed/skipped batches: 1
+Artist failures: 0
+Failed batches:
+- Batch 01 | weekly_sync_error: Child completion is uncertain; recovery required before retry
+Weekly Status: INCOMPLETE
+Normal log: C:\Users\nguye\AppData\Local\Temp\tmplfry1e7g\sync_logs\2026-12-01_151540_808128\sync.log
+Error log: C:\Users\nguye\AppData\Local\Temp\tmplfry1e7g\sync_logs\2026-12-01_151540_808128\error.log
+==================================================
+test_unexpected_batch_exception_is_isolated_from_later_batches (test_weekly_sync.WeeklySyncTests.test_unexpected_batch_exception_is_isolated_from_later_batches) ... Batch: 07 | Attempt: 1 | Type: unexpected_batch_failure | Error: Unexpected RuntimeError: malformed channel data | Action: retrying in 60 seconds
+Batch: 07 | Attempt: 2 | Type: unexpected_batch_failure | Error: Unexpected RuntimeError: malformed channel data | Action: retrying in 300 seconds
+[BATCH 07] [FAILED] Reason: RuntimeError | Type: unexpected_batch_failure | Error: Unexpected RuntimeError: malformed channel data | Action: Batch skipped
+Weekly synchronization completed with 1 batch-level failure(s).
+ok
+test_utf8_stdio_configuration_preserves_unicode_console_output (test_weekly_sync.WeeklySyncTests.test_utf8_stdio_configuration_preserves_unicode_console_output) ... ok
+
+----------------------------------------------------------------------
+Ran 112 tests in 18.330s
+
+OK
+Weekly sync 2026-W49 starting (new run)
+Execution ID: 2026-12-01_151540_975402; worker count: 1; batches: 01, 02, 03, 04, 05, 06, 07, 08, 09, 10
+[BACKUP] Starting weekly pre-sync snapshot
+[BACKUP] Source: C:\Users\nguye\AppData\Local\Temp\tmp2vq75kpm\masters
+[BACKUP] Found 2 master CSV files
+[BACKUP] Snapshot created: C:\Users\nguye\AppData\Local\Temp\tmp2vq75kpm\backups\weekly\2026-W49\2026-12-01_151540_975402
+[BACKUP] Weekly pre-sync snapshot complete
+[BATCH 01] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 01] [STATE] PENDING -> RUNNING
+[BATCH 01] Starting attempt 1/3 (execution 1)
+[BATCH 01] channel output
+[BATCH 01] [STATE] RUNNING -> COMPLETE
+[BATCH 01] Complete; channels: 2 succeeded, 0 failed
+[BATCH 02] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 02] [STATE] PENDING -> RUNNING
+[BATCH 02] Starting attempt 1/3 (execution 1)
+[BATCH 02] channel output
+[BATCH 02] [STATE] RUNNING -> COMPLETE
+[BATCH 02] Complete; channels: 2 succeeded, 0 failed
+[BATCH 03] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 03] [STATE] PENDING -> RUNNING
+[BATCH 03] Starting attempt 1/3 (execution 1)
+[BATCH 03] channel output
+[BATCH 03] [STATE] RUNNING -> COMPLETE
+[BATCH 03] Complete; channels: 2 succeeded, 0 failed
+[BATCH 04] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 04] [STATE] PENDING -> RUNNING
+[BATCH 04] Starting attempt 1/3 (execution 1)
+[BATCH 04] channel output
+[BATCH 04] [STATE] RUNNING -> COMPLETE
+[BATCH 04] Complete; channels: 2 succeeded, 0 failed
+[BATCH 05] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 05] [STATE] PENDING -> RUNNING
+[BATCH 05] Starting attempt 1/3 (execution 1)
+[BATCH 05] channel output
+[BATCH 05] [STATE] RUNNING -> COMPLETE
+[BATCH 05] Complete; channels: 2 succeeded, 0 failed
+[BATCH 06] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 06] [STATE] PENDING -> RUNNING
+[BATCH 06] Starting attempt 1/3 (execution 1)
+[BATCH 06] channel output
+[BATCH 06] [STATE] RUNNING -> COMPLETE
+[BATCH 06] Complete; channels: 2 succeeded, 0 failed
+[BATCH 07] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 07] [STATE] PENDING -> RUNNING
+[BATCH 07] Starting attempt 1/3 (execution 1)
+[BATCH 07] [STATE] RUNNING -> PENDING
+[BATCH 07] [STATE] PENDING -> RUNNING
+[BATCH 07] Starting attempt 2/3 (execution 2)
+[BATCH 07] [STATE] RUNNING -> PENDING
+[BATCH 07] [STATE] PENDING -> RUNNING
+[BATCH 07] Starting attempt 3/3 (execution 3)
+[BATCH 07] [STATE] RUNNING -> FAILED
+[BATCH 07] [NEXT] Continuing to the next batch after failure
+[BATCH 08] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 08] [STATE] PENDING -> RUNNING
+[BATCH 08] Starting attempt 1/3 (execution 1)
+[BATCH 08] channel output
+[BATCH 08] [STATE] RUNNING -> COMPLETE
+[BATCH 08] Complete; channels: 2 succeeded, 0 failed
+[BATCH 09] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 09] [STATE] PENDING -> RUNNING
+[BATCH 09] Starting attempt 1/3 (execution 1)
+[BATCH 09] channel output
+[BATCH 09] [STATE] RUNNING -> COMPLETE
+[BATCH 09] Complete; channels: 2 succeeded, 0 failed
+[BATCH 10] [EXECUTION] Starting execution | previous_status=PENDING | system_failure_attempts=0/3
+[BATCH 10] [STATE] PENDING -> RUNNING
+[BATCH 10] Starting attempt 1/3 (execution 1)
+[BATCH 10] channel output
+[BATCH 10] [STATE] RUNNING -> COMPLETE
+[BATCH 10] Complete; channels: 2 succeeded, 0 failed
+[PROVENANCE] Handoff ineligible: batch 01 attempt 1 has no journal; batch 01 attempt 1 has unknown child outcome; batch 02 attempt 1 has no journal; batch 02 attempt 1 has unknown child outcome; batch 03 attempt 1 has no journal; batch 03 attempt 1 has unknown child outcome; batch 04 attempt 1 has no journal; batch 04 attempt 1 has unknown child outcome; batch 05 attempt 1 has no journal; batch 05 attempt 1 has unknown child outcome; batch 06 attempt 1 has no journal; batch 06 attempt 1 has unknown child outcome; batch 07 attempt 1 has no journal; batch 07 attempt 1 has unknown child outcome; batch 07 attempt 2 has no journal; batch 07 attempt 2 has unknown child outcome; batch 07 attempt 3 has no journal; batch 07 attempt 3 has unknown child outcome; batch 08 attempt 1 has no journal; batch 08 attempt 1 has unknown child outcome; batch 09 attempt 1 has no journal; batch 09 attempt 1 has unknown child outcome; batch 10 attempt 1 has no journal; batch 10 attempt 1 has unknown child outcome; channel failures are nonzero or unknown; not all ten batches are complete; sync exit code is nonzero; weekly checkpoint is not complete
+==================================================
+FANRYVAL WEEKLY YOUTUBE SYNC
+==================================================
+Weekly Run: 2026-W49
+Pre-sync backup: COMPLETE
+C:\Users\nguye\AppData\Local\Temp\tmp2vq75kpm\backups\weekly\2026-W49\2026-12-01_151540_975402
+Batch 01     COMPLETE
+Batch 02     COMPLETE
+Batch 03     COMPLETE
+Batch 04     COMPLETE
+Batch 05     COMPLETE
+Batch 06     COMPLETE
+Batch 07     FAILED
+Batch 08     COMPLETE
+Batch 09     COMPLETE
+Batch 10     COMPLETE
+Batches: 9 / 10 complete
+Failed/skipped batches: 1
+Artist failures: 0
+Failed batches:
+- Batch 07 | unexpected_batch_failure: Unexpected RuntimeError: malformed channel data
+Weekly Status: COMPLETE_WITH_FAILURES
+Normal log: C:\Users\nguye\AppData\Local\Temp\tmp2vq75kpm\sync_logs\2026-12-01_151540_975402\sync.log
+Error log: C:\Users\nguye\AppData\Local\Temp\tmp2vq75kpm\sync_logs\2026-12-01_151540_975402\error.log
+==================================================

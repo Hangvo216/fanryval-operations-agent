@@ -1,0 +1,147 @@
+{
+  "createdAt": "2026-12-01T22:06:08.802Z",
+  "configurationRoot": "C:\\Users\\nguye\\.fanryval\\local-import-runtime",
+  "targets": [
+    {
+      "project": "music-history",
+      "status": "configured-and-preview-verified",
+      "servicePolicy": {
+        "origin": "http://127.0.0.1:54321",
+        "authImage": "public.ecr.aws/supabase/gotrue:v2.196.0",
+        "restImage": "public.ecr.aws/supabase/postgrest:v14.5",
+        "sessionTimeboxSeconds": 0,
+        "sessionInactivitySeconds": 0,
+        "singleSession": false,
+        "transactionEnd": "commit (installed-version default)",
+        "timeoutHoisting": "statement_timeout (installed-version default)",
+        "evidence": "actual service environment plus versioned defaults and real gateway commit probe; no cancellation stress test"
+      },
+      "migrations": [
+        {
+          "version": "20261201165113",
+          "alreadyApplied": false,
+          "sha256": "4b522e63f276f0828a224922d075094bf73732a8634e31b11d704807056e89f1"
+        }
+      ],
+      "authenticatedPreview": true,
+      "ordinaryUserDenied": true,
+      "changedPinDeniedBeforeNetwork": true,
+      "publicGuardsAndLegacyImporterUnchanged": true,
+      "gatewayCommitObserved": true,
+      "importMutationCalls": 0,
+      "before": {
+        "queue": {
+          "count": 11995,
+          "fingerprint": "216134949d74e7808ded59bdda6eca7a"
+        },
+        "songs": {
+          "count": 10536,
+          "fingerprint": "196c40a2780b0e82d290e14b046d3f3f"
+        },
+        "artists": {
+          "count": 216,
+          "fingerprint": "380d79add46e8bbc0e5dd787eb571afb"
+        }
+      },
+      "after": {
+        "queue": {
+          "count": 11995,
+          "fingerprint": "216134949d74e7808ded59bdda6eca7a"
+        },
+        "songs": {
+          "count": 10536,
+          "fingerprint": "196c40a2780b0e82d290e14b046d3f3f"
+        },
+        "artists": {
+          "count": 216,
+          "fingerprint": "380d79add46e8bbc0e5dd787eb571afb"
+        }
+      },
+      "cleanup": {
+        "artists": 0,
+        "users": 0,
+        "sessions": 0
+      }
+    },
+    {
+      "project": "music-history-playwright",
+      "status": "configured-and-preview-verified",
+      "servicePolicy": {
+        "origin": "http://127.0.0.1:57421",
+        "authImage": "public.ecr.aws/supabase/gotrue:v2.197.0",
+        "restImage": "public.ecr.aws/supabase/postgrest:v16.4",
+        "sessionTimeboxSeconds": 0,
+        "sessionInactivitySeconds": 0,
+        "singleSession": false,
+        "transactionEnd": "commit (installed-version default)",
+        "timeoutHoisting": "statement_timeout (installed-version default)",
+        "evidence": "actual service environment plus versioned defaults and real gateway commit probe; no cancellation stress test"
+      },
+      "migrations": [
+        {
+          "version": "20261130193238",
+          "alreadyApplied": false,
+          "sha256": "c6f590b3b2605280737b7fdf67b288735d3ff8f8584d917cd1f1042cc43e5476"
+        },
+        {
+          "version": "20261201165113",
+          "alreadyApplied": false,
+          "sha256": "4b522e63f276f0828a224922d075094bf73732a8634e31b11d704807056e89f1"
+        }
+      ],
+      "authenticatedPreview": true,
+      "ordinaryUserDenied": true,
+      "changedPinDeniedBeforeNetwork": true,
+      "publicGuardsAndLegacyImporterUnchanged": true,
+      "gatewayCommitObserved": true,
+      "importMutationCalls": 0,
+      "before": {
+        "queue": {
+          "count": 0,
+          "fingerprint": "d41d8cd98f00b204e9800998ecf8427e"
+        },
+        "songs": {
+          "count": 87,
+          "fingerprint": "57d1f9e4c05dda5ead9e5ea7351ae9f4"
+        },
+        "artists": {
+          "count": 16,
+          "fingerprint": "ee71564c30babd2fbb0b93e8b1728ce6"
+        }
+      },
+      "after": {
+        "queue": {
+          "count": 0,
+          "fingerprint": "d41d8cd98f00b204e9800998ecf8427e"
+        },
+        "songs": {
+          "count": 87,
+          "fingerprint": "57d1f9e4c05dda5ead9e5ea7351ae9f4"
+        },
+        "artists": {
+          "count": 16,
+          "fingerprint": "ee71564c30babd2fbb0b93e8b1728ce6"
+        }
+      },
+      "cleanup": {
+        "artists": 0,
+        "users": 0,
+        "sessions": 0
+      }
+    }
+  ],
+  "csvImportsExecuted": 0,
+  "importApproval": null,
+  "ownerChecks": {
+    "passed": 51,
+    "failed": 0,
+    "skipped": 1
+  },
+  "agentChecks": {
+    "passed": 34,
+    "failed": 0
+  },
+  "typecheck": "PASS",
+  "build": "PASS",
+  "securityBaseline": "FAIL_SOURCE_DRIFT"
+}

@@ -1,0 +1,9 @@
+test_api_failure_is_propagated_not_classified (test_youtube_verifier.YouTubeVerifierTests.test_api_failure_is_propagated_not_classified) ... ok
+test_channel_name_parsing (test_youtube_verifier.YouTubeVerifierTests.test_channel_name_parsing) ... ok
+test_processing_updates_backfill_values_in_source_file (test_youtube_verifier.YouTubeVerifierTests.test_processing_updates_backfill_values_in_source_file) ... ok
+test_topic_channel_is_kept_and_reported_for_approval (test_youtube_verifier.YouTubeVerifierTests.test_topic_channel_is_kept_and_reported_for_approval) ... ok
+
+----------------------------------------------------------------------
+Ran 4 tests in 0.041s
+
+OK

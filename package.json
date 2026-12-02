@@ -1,0 +1,22 @@
+{
+  "name": "fanryval-operations-agent",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24.14.0"
+  },
+  "scripts": {
+    "config:init": "node backend/cli.ts config:init",
+    "preflight": "node backend/cli.ts preflight",
+    "operations:normal": "node backend/cli.ts operations:normal",
+    "operations:test": "node backend/cli.ts operations:test",
+    "operations:watch": "node backend/cli.ts operations:watch",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test tests/*.test.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^5.9.3"
+  }
+}

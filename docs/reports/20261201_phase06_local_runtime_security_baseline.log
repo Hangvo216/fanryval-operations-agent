@@ -1,0 +1,178 @@
+
+> temp@0.0.0 security:baseline
+> node scripts/security-baseline.js check
+
+DRIFT CHANGED .gitignore
+DRIFT CHANGED scripts/__tests__/security-baseline.test.js
+DRIFT CHANGED scripts/security-baseline.js
+DRIFT CHANGED security/baseline/README.md
+DRIFT CHANGED security/baseline/catalog_inventory.sql
+DRIFT CHANGED security/baseline/catalog_inventory_hosted_20261123.json
+DRIFT CHANGED security/baseline/sec_infra_002_remediation_plan.md
+DRIFT CHANGED security/baseline/security_audit_template.md
+DRIFT CHANGED src/App.jsx
+DRIFT CHANGED src/admin/AdminPortal.css
+DRIFT CHANGED src/admin/AdminPortal.jsx
+DRIFT CHANGED src/admin/AdminShieldsManager.jsx
+DRIFT CHANGED src/admin/CsvImporter.jsx
+DRIFT CHANGED src/admin/CsvImporter.test.jsx
+DRIFT CHANGED src/admin/GuestBlindSongCurator.jsx
+DRIFT CHANGED src/admin/GuestBlindSongCurator.test.jsx
+DRIFT CHANGED src/admin/GuestMiniQuizCurator.jsx
+DRIFT CHANGED src/admin/GuestMiniQuizCurator.test.jsx
+DRIFT CHANGED src/admin/MarketingLinksManager.css
+DRIFT CHANGED src/admin/MarketingLinksManager.jsx
+DRIFT CHANGED src/admin/MarketingLinksManager.test.jsx
+DRIFT ADDED src/admin/csvImportPreparation.js
+DRIFT CHANGED src/admin/csvImportUtils.js
+DRIFT CHANGED src/admin/csvImportUtils.test.js
+DRIFT CHANGED src/components/ArtistMosaicHeroGraphic.jsx
+DRIFT CHANGED src/components/BadgeDrawerModal.jsx
+DRIFT CHANGED src/components/BadgeDrawerModal.test.jsx
+DRIFT CHANGED src/components/FanCardCanvas.jsx
+DRIFT CHANGED src/components/FanCardModal.jsx
+DRIFT CHANGED src/components/FanProgressionSection.jsx
+DRIFT CHANGED src/components/GameLeaderboardSection.jsx
+DRIFT CHANGED src/components/GameLeaderboardSection.test.jsx
+DRIFT CHANGED src/components/GameMasteryDetailModal.jsx
+DRIFT CHANGED src/components/GuestAchievementSection.jsx
+DRIFT CHANGED src/components/GuestFanProgression.jsx
+DRIFT CHANGED src/components/GuestSignupBanner.jsx
+DRIFT CHANGED src/components/LazyFeature.jsx
+DRIFT CHANGED src/components/LazyFeature.test.jsx
+DRIFT CHANGED src/components/MarketingAttributionTracker.jsx
+DRIFT CHANGED src/components/MarketingAttributionTracker.test.jsx
+DRIFT CHANGED src/components/OnboardingModal.jsx
+DRIFT CHANGED src/components/OnboardingModal.test.jsx
+DRIFT CHANGED src/components/PlayByArtistSection.jsx
+DRIFT CHANGED src/components/PlayByArtistSection.test.jsx
+DRIFT CHANGED src/components/ShieldModals.jsx
+DRIFT CHANGED src/components/SignedInExplorerQuickPlay.test.jsx
+DRIFT CHANGED src/components/UserProfileFandomSection.jsx
+DRIFT CHANGED src/components/UserShieldAvatar.jsx
+DRIFT CHANGED src/components/achievements/AchievementCollectionSection.css
+DRIFT CHANGED src/components/achievements/AchievementCollectionSection.jsx
+DRIFT CHANGED src/components/achievements/AchievementCollectionSection.test.jsx
+DRIFT CHANGED src/components/achievements/ClosestGoalSection.jsx
+DRIFT CHANGED src/components/achievements/FandomBadgesSection.jsx
+DRIFT CHANGED src/components/achievements/GameStatsDetailModal.jsx
+DRIFT CHANGED src/components/achievements/GameStatsDetailModal.test.jsx
+DRIFT CHANGED src/components/achievements/ShowcaseBadgesSection.jsx
+DRIFT CHANGED src/components/artists/BrowseCollectionsSection.jsx
+DRIFT CHANGED src/components/artists/EditorialArtistSpotlight.jsx
+DRIFT CHANGED src/components/artists/PersonalizedArtistSpotlight.jsx
+DRIFT CHANGED src/components/artists/PersonalizedFanHero.jsx
+DRIFT CHANGED src/components/badges/BadgeArtwork.jsx
+DRIFT CHANGED src/components/badges/GameBadgeUnlockBanner.jsx
+DRIFT CHANGED src/components/badges/GameBadgeUnlockBanner.test.jsx
+DRIFT CHANGED src/components/common/DeferredImage.jsx
+DRIFT CHANGED src/components/fanCardFonts.js
+DRIFT CHANGED src/components/fanCardLayoutEngine.js
+DRIFT CHANGED src/components/fanCardLayoutEngine.test.js
+DRIFT CHANGED src/components/multiplayer/QuickMatchModal.css
+DRIFT CHANGED src/components/share/GameShareAction.jsx
+DRIFT CHANGED src/components/share/index.js
+DRIFT CHANGED src/context/BadgeContext.jsx
+DRIFT CHANGED src/context/PlayerContext.jsx
+DRIFT CHANGED src/context/PlayerContext.test.jsx
+DRIFT CHANGED src/context/ShieldContext.jsx
+DRIFT CHANGED src/context/ShieldContext.test.jsx
+DRIFT CHANGED src/hooks/useGameLeaderboardData.js
+DRIFT CHANGED src/hooks/useMediaQuery.js
+DRIFT CHANGED src/hooks/usePlayByArtistData.js
+DRIFT CHANGED src/lib/analytics/index.js
+DRIFT CHANGED src/lib/analytics/index.test.js
+DRIFT CHANGED src/lib/analytics/telemetryPolicy.js
+DRIFT CHANGED src/lib/marketingAttribution.js
+DRIFT CHANGED src/lib/marketingAttribution.test.js
+DRIFT CHANGED src/pages/ExplorerPage.jsx
+DRIFT CHANGED src/pages/SharedGamePage.css
+DRIFT CHANGED src/pages/SharedGamePage.jsx
+DRIFT CHANGED src/pages/SharedGamePage.test.jsx
+DRIFT CHANGED src/services/artistPersonalizationService.js
+DRIFT CHANGED src/services/gameLeaderboardService.js
+DRIFT CHANGED src/services/gameLeaderboardService.test.js
+DRIFT CHANGED src/services/gamesPageDataService.js
+DRIFT CHANGED src/services/gamesPageDataService.test.js
+DRIFT CHANGED src/services/marketingAttributionService.js
+DRIFT CHANGED src/services/marketingAttributionService.test.js
+DRIFT CHANGED src/services/quickMatchService.test.js
+DRIFT CHANGED src/utils/fandomService.test.js
+DRIFT CHANGED src/utils/overallXpProgression.test.js
+DRIFT CHANGED src/utils/playByArtistEndpoint.js
+DRIFT CHANGED src/utils/playByArtistEndpoint.test.js
+DRIFT CHANGED src/utils/progressionConfig.js
+DRIFT CHANGED src/utils/youtubeIframeApi.js
+DRIFT CHANGED supabase/config.toml
+DRIFT CHANGED supabase/functions/guest-game/rate-limit.test.ts
+DRIFT CHANGED supabase/functions/guest-game/rate-limit.ts
+DRIFT CHANGED supabase/migrations/20261007000329_harden_multiplayer_session_reliability.sql
+DRIFT CHANGED supabase/migrations/20261009192416_fix_pitch_song_completion_reward_path.sql
+DRIFT CHANGED supabase/migrations/20261010171942_add_shared_game_challenge_links.sql
+DRIFT CHANGED supabase/migrations/20261010202541_harden_shared_game_challenges.sql
+DRIFT CHANGED supabase/migrations/20261011013052_revise_shared_game_challenges_v3.sql
+DRIFT CHANGED supabase/migrations/20261011181444_add_onboarding_top_artists_rpc.sql
+DRIFT CHANGED supabase/migrations/20261019004544_marketing_attribution.sql
+DRIFT CHANGED supabase/migrations/20261112040625_bind_marketing_signup_to_first_session_20261112_040624.sql
+DRIFT CHANGED supabase/migrations/20261115052031_fanryval_pulse_schema_20261115_000000.sql
+DRIFT CHANGED supabase/migrations/20261115154314_fanryval_pulse_release_corrections_20261115_154314.sql
+DRIFT CHANGED supabase/migrations/20261115202752_fanryval_pulse_stale_import_conflict_20261115_202751.sql
+DRIFT CHANGED supabase/migrations/20261119032813_quick_match_lean_mvp.sql
+DRIFT CHANGED supabase/migrations/20261120004628_quick_match_distinct_fallback.sql
+DRIFT CHANGED supabase/migrations/20261120233943_quick_match_security_room_details_compatibility.sql
+DRIFT CHANGED supabase/migrations/20261123115400_optimize_progress_badges_indexes_and_explore_rpc_20261123_115400.sql
+DRIFT CHANGED supabase/migrations/20261123145000_optimize_indexes_rls_and_views_20261123_145000.sql
+DRIFT CHANGED supabase/migrations/20261123152721_restore_my_artist_progress_security_barrier_20261123_152721.sql
+DRIFT CHANGED supabase/migrations/20261123160500_p2_performance_views_and_aggregates_20261123_160500.sql
+DRIFT CHANGED supabase/migrations/20261123234841_harden_mutable_search_path_warnings.sql
+DRIFT CHANGED supabase/migrations/20261124185625_quick_match_bot_fallback.sql
+DRIFT CHANGED supabase/migrations/20261124191502_quick_match_realtime_invalidation.sql
+DRIFT CHANGED supabase/migrations/20261124195348_localize_quick_match_bot_names.sql
+DRIFT CHANGED supabase/migrations/20261124195947_expand_quick_match_bot_name_pool.sql
+DRIFT CHANGED supabase/migrations/20261125104300_quick_match_admission_setting.sql
+DRIFT CHANGED supabase/migrations/20261128143431_progression_v2_config.sql
+DRIFT CHANGED supabase/migrations/20261128143500_progression_v2_economy_and_resync.sql
+DRIFT CHANGED supabase/migrations/20261128151000_progression_v2_daily_challenge_and_untimed_fix.sql
+DRIFT CHANGED supabase/migrations/20261128195000_game_badge_progression_v2.sql
+DRIFT CHANGED supabase/migrations/20261130124100_game_badge_image_keys_v2.sql
+DRIFT CHANGED supabase/migrations/20261130134024_restore_multiplayer_finish_wrapper_for_game_badges_v2.sql
+DRIFT CHANGED supabase/migrations/20261130143930_phase5c_multiplayer_earned_badges_and_overall_reconcile.sql
+DRIFT ADDED supabase/migrations/20261130193238_guarded_song_import_artist_v1.sql
+DRIFT CHANGED supabase/tests/game_badge_progression_v2_test.sql
+DRIFT CHANGED supabase/tests/onboarding_top_artists_test.sql
+DRIFT CHANGED supabase/tests/progression_v2_test.sql
+DRIFT CHANGED tests/integration/gameChallengeService.integration.test.js
+DRIFT CHANGED tests/integration/progressionConfigParity.integration.test.js
+FAIL SEC-BASE-001 — Verified for captured revision only; source drift check
+UNVERIFIED SEC-DB-001 — Partial; legacy private backup RLS off, direct browser access denied; this command does not execute the referenced test or database probe
+UNVERIFIED SEC-DB-002 — Partial; this command does not execute the referenced test or database probe
+UNVERIFIED SEC-DB-003 — Partial; this command does not execute the referenced test or database probe
+UNVERIFIED SEC-DB-004 — Partial; public-profile definer exception tested narrowly; this command does not execute the referenced test or database probe
+UNVERIFIED SEC-DB-005 — Partial; this command does not execute the referenced test or database probe
+UNVERIFIED SEC-DB-006 — Partial; this command does not execute the referenced test or database probe
+UNVERIFIED SEC-DB-007 — Partial; this command does not execute the referenced test or database probe
+UNVERIFIED SEC-DB-008 — Partial; this command does not execute the referenced test or database probe
+UNVERIFIED SEC-RPC-001 — Partial; Step D's 13 mutable invoker paths now pinned and behaviorally verified locally; this command does not execute the referenced test or database probe
+UNVERIFIED SEC-RPC-002 — Partial; this command does not execute the referenced test or database probe
+UNVERIFIED SEC-RPC-003 — Partial; this command does not execute the referenced test or database probe
+UNVERIFIED SEC-AUTH-001 — Partial; this command does not execute the referenced test or database probe
+UNVERIFIED SEC-AUTH-002 — Partial; this command does not execute the referenced test or database probe
+UNVERIFIED SEC-APP-001 — Partial; this command does not execute the referenced test or database probe
+UNVERIFIED SEC-APP-002 — Partial; this command does not execute the referenced test or database probe
+UNVERIFIED SEC-APP-003 — Partial; this command does not execute the referenced test or database probe
+UNVERIFIED SEC-APP-004 — Partial; this command does not execute the referenced test or database probe
+UNVERIFIED SEC-APP-005 — Verified for current lockfile and audit feed; this command does not execute the referenced test or database probe
+UNVERIFIED SEC-APP-006 — Partial; this command does not execute the referenced test or database probe
+UNVERIFIED SEC-GAME-001 — Partial; this command does not execute the referenced test or database probe
+UNVERIFIED SEC-GAME-002 — Partial; this command does not execute the referenced test or database probe
+UNVERIFIED SEC-GAME-003 — Partial; this command does not execute the referenced test or database probe
+UNVERIFIED SEC-GAME-004 — Partial; this command does not execute the referenced test or database probe
+UNVERIFIED SEC-GAME-005 — Partial; this command does not execute the referenced test or database probe
+UNVERIFIED SEC-GAME-006 — Partial; this command does not execute the referenced test or database probe
+UNVERIFIED SEC-GAME-007 — Partial; this command does not execute the referenced test or database probe
+UNVERIFIED SEC-GAME-008 — Partial; this command does not execute the referenced test or database probe
+UNVERIFIED SEC-INFRA-001 — Partial; this command does not execute the referenced test or database probe
+UNVERIFIED SEC-INFRA-002 — Failed; this command does not execute the referenced test or database probe
+UNVERIFIED SEC-INFRA-003 — Not Tested at current revision; this command does not execute the referenced test or database probe
+UNVERIFIED SEC-INFRA-004 — Partial; this command does not execute the referenced test or database probe
+RESULT FAIL source drift; 31 controls require separate verification

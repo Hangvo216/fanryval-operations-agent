@@ -1,0 +1,81 @@
+✔ dashboard renders planning lifecycle, disabled execution, exact effect review and unavailable metrics (189.0058ms)
+✔ copied authoritative planner persists real sealed plans and exact owner approval; source changes invalidate approval (26903.6607ms)
+✔ copied planner supports complete zero-file weeks without invented removals or target verification (10643.0757ms)
+✔ owner reinspection invalidates changed sealed-plan (14168.2818ms)
+✔ owner reinspection invalidates changed staging (15070.4684ms)
+✔ owner reinspection invalidates changed markdown (15058.3184ms)
+✔ owner reinspection invalidates changed planner-source (11712.1186ms)
+✔ owner reinspection invalidates changed snapshot-inputs (11612.7695ms)
+✔ owner canonical history rejects duplicate overlapping work from a separate agent record (14874.8946ms)
+✔ lost response after real owner persistence stays unknown after reload and duplicate request (10994.5818ms)
+✔ actual worker refuses missing fixture marker and operational roots (326.4869ms)
+✔ real subprocess timeout and malformed output retain diagnostics without raw sensitive logs (759.1141ms)
+✔ normal planning and review reject before persistence or transport (54.0434ms)
+✔ asynchronous planning releases writer, excludes duplicate dispatch and preserves unrelated reads/writes (709.1454ms)
+✔ planning eligibility rejects no-supervisor without dispatch (307.7891ms)
+✔ planning eligibility rejects partial-week without dispatch (292.5651ms)
+✔ planning eligibility rejects unknown without dispatch (319.3201ms)
+✔ planning eligibility rejects pending-supervisor without dispatch (316.3308ms)
+✔ fresh authoritative verification rejects partial-manifest (463.1821ms)
+✔ fresh authoritative verification rejects missing-manifest (311.3456ms)
+✔ fresh authoritative verification rejects execution-id (446.4042ms)
+✔ fresh authoritative verification rejects csv (461.5128ms)
+✔ fresh authoritative verification rejects checkpoint (483.1001ms)
+✔ fresh authoritative verification rejects missing-provenance (695.734ms)
+✔ fresh authoritative verification rejects journal (469.2999ms)
+✔ fresh authoritative verification rejects manifest-hash (497.8634ms)
+✔ fresh authoritative verification rejects batch-result (484.454ms)
+✔ fresh authoritative verification rejects ownership-lock (505.8044ms)
+✔ current supervisor observation rejects terminal-execution (489.4093ms)
+✔ current supervisor observation rejects checkpoint-week (523.3482ms)
+✔ current supervisor observation rejects recovery-required (484.9806ms)
+✔ planner transport unsupported preserves a sanitized unknown hold (531.6311ms)
+✔ planner transport malformed preserves a sanitized unknown hold (628.6983ms)
+✔ planner transport timeout preserves a sanitized unknown hold (549.2543ms)
+✔ planner transport nonzero preserves a sanitized unknown hold (493.7339ms)
+✔ planner transport signal preserves a sanitized unknown hold (511.1557ms)
+✔ planner transport oversize preserves a sanitized unknown hold (512.383ms)
+✔ deterministic planner rejection records failed planning without replay (498.8304ms)
+✖ source changes during planning invalidate the generated result (678.468ms)
+✔ restart and inspection of pending intent never replay or accept a late result (684.3392ms)
+✔ persisted plan summary tampering fails integrity validation (662.1125ms)
+✔ review rejects mismatched identity without owner dispatch (730.8106ms)
+✔ review rejects mismatched content without owner dispatch (703.441ms)
+✔ review rejects mismatched phrase without owner dispatch (782.4222ms)
+✔ review and rejection remain non-executable and bound to exact content (1443.8187ms)
+✔ operator rejection preserves the immutable plan and prevents rebuilding (1303.5503ms)
+✔ concurrent review requests dispatch owner approval once and cannot overwrite the bound decision (1773.297ms)
+✔ review revalidates current source and cannot approve stale evidence (984.3559ms)
+✔ dashboard projects planning states, exact effects, absent removal metrics and review expiry (1104.1262ms)
+✔ planning API activation routes remain absent and scheduling/execution remain disabled (367.0912ms)
+✔ strict summary contract strips extra properties and rejects unavailable/fabricated metrics (703.9239ms)
+ℹ tests 51
+ℹ suites 0
+ℹ pass 50
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 132304.106
+
+✖ failing tests:
+
+test at tests\planning.test.ts:136:1
+✖ source changes during planning invalidate the generated result (678.468ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + 'failed'
+  - 'invalidated'
+  
+      at TestContext.<anonymous> (file:///A:/CODING/fanryval-operations-agent/tests/planning.test.ts:140:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1125:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:787:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'failed',
+    expected: 'invalidated',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

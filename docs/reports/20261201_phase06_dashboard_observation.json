@@ -1,0 +1,180 @@
+{
+  "observedAt": "2026-12-01T21:13:20.725Z",
+  "url": "http://127.0.0.1:4781",
+  "httpStatus": 200,
+  "pageStatus": 200,
+  "status": {
+    "phase": "05C",
+    "observedAt": "2026-12-01T21:13:20.708Z",
+    "currentWeek": "2026-W49",
+    "status": "read-only-orchestration",
+    "currentRun": null,
+    "history": null,
+    "pendingReview": [],
+    "lastSuccessfulCompletion": null,
+    "controls": {
+      "start": {
+        "available": false,
+        "reason": "SYNC_START_REQUIRES_SEPARATE_AUTHORIZATION"
+      },
+      "stop": {
+        "available": false,
+        "reason": "No agent-owned live process or safe stop contract is available. Stop would not imply rollback."
+      },
+      "refresh": {
+        "available": true,
+        "reason": "Read-only artifact observation; never approves or executes an import."
+      }
+    },
+    "blockers": [
+      "Live sync remains disabled; the Phase 05A supervisor contract is integrated for isolated verification.",
+      "Operational planning is disabled; the authoritative bridge supports isolated synthetic fixtures only.",
+      "Guarded execution remains disabled.",
+      "Scheduling evaluation is dry-run only; no task registered or activated by this agent."
+    ],
+    "runObservation": "Agent run summaries only; unobserved external runs are not enumerated. Running records are conservatively shown as unknown until inspected.",
+    "execution": {
+      "enabled": false,
+      "status": "disabled",
+      "reason": "Normal guarded import execution has no activation authorization."
+    },
+    "scheduling": {
+      "mode": "dry-run",
+      "evaluatedAt": "2026-12-01T21:13:20.709Z",
+      "configuration": {
+        "enabled": false,
+        "dayOfWeek": null,
+        "localTime": null,
+        "timeZone": null,
+        "missedPolicy": "manual-review"
+      },
+      "enabled": false,
+      "preferenceEnabled": false,
+      "registeredByAgent": false,
+      "activation": "disabled",
+      "executable": false,
+      "eligible": false,
+      "dueByCalendar": false,
+      "timing": "not-configured",
+      "missedPolicy": "manual-review",
+      "previousSlot": null,
+      "nextPlannedExecution": null,
+      "lastObservedScheduledExecution": null,
+      "lastObservedSimulation": null,
+      "blockers": [
+        {
+          "code": "SCHEDULE_PREFERENCE_DISABLED",
+          "detail": "The configured preference is disabled. Preferences never activate an operating-system task."
+        },
+        {
+          "code": "SCHEDULE_NOT_CONFIGURED",
+          "detail": "No explicit weekly day/time/timezone has been configured. No operational calendar is selected by the agent."
+        },
+        {
+          "code": "WORKFLOW_STATE_MISSING",
+          "detail": "Agent workflow storage has not been observed. Simulation does not create or initialize it."
+        },
+        {
+          "code": "IMPORTER_LOCK_REQUIRES_INVESTIGATION",
+          "detail": "Importer lock availability is unknown."
+        },
+        {
+          "code": "SCHEDULE_NOT_DUE",
+          "detail": "No calendar occurrence is due in this one-minute evaluation window. Nonexistent local times are skipped."
+        },
+        {
+          "code": "LIVE_SCHEDULING_DISABLED",
+          "detail": "No scheduler is activated or registered by this agent. This evaluation cannot launch a workflow."
+        },
+        {
+          "code": "INTEGRATION_CONTRACTS_UNAVAILABLE",
+          "detail": "Supervisor integration is available for isolated verification; live launch and authoritative importer planning remain disabled. Only the supervisor claim excludes concurrent supervisor executions."
+        }
+      ],
+      "limitations": "Calendar calculations and agent observations only. A missed calculated slot is not proof of a missed external scheduler execution. No approval, start, import, lock release or OS registration occurs."
+    },
+    "preflight": {
+      "configurationReady": true,
+      "scope": "static-filesystem-only",
+      "checks": [
+        {
+          "id": "agent-node",
+          "status": "passed",
+          "detail": "Node 24.14 or later supports the TypeScript CLI."
+        },
+        {
+          "id": "sync-checkout",
+          "status": "passed",
+          "detail": "Checkout directory and Git metadata exist."
+        },
+        {
+          "id": "sync-executable",
+          "status": "passed",
+          "detail": "Configured executable exists; it has not been invoked."
+        },
+        {
+          "id": "importer-checkout",
+          "status": "passed",
+          "detail": "Checkout directory and Git metadata exist."
+        },
+        {
+          "id": "importer-executable",
+          "status": "passed",
+          "detail": "Configured executable exists; it has not been invoked."
+        },
+        {
+          "id": "distinct-checkouts",
+          "status": "passed",
+          "detail": "Sync and importer are separate directories."
+        },
+        {
+          "id": "sync-supervisor",
+          "status": "passed",
+          "detail": "Expected source file is present; SHA-256 recorded."
+        },
+        {
+          "id": "sync-provenance",
+          "status": "passed",
+          "detail": "Expected source file is present; SHA-256 recorded."
+        },
+        {
+          "id": "csv-preparation",
+          "status": "passed",
+          "detail": "Expected source file is present; SHA-256 recorded."
+        },
+        {
+          "id": "weekly-review",
+          "status": "passed",
+          "detail": "Expected source file is present; SHA-256 recorded."
+        },
+        {
+          "id": "guarded-runtime",
+          "status": "passed",
+          "detail": "Expected source file is present; SHA-256 recorded."
+        },
+        {
+          "id": "runtime-gate",
+          "status": "passed",
+          "detail": "Source declares normal guarded runtime disabled; no runtime probe performed."
+        },
+        {
+          "id": "agent-storage",
+          "status": "passed",
+          "detail": "State and log paths are separate and confined to this project runtime directory."
+        }
+      ],
+      "fingerprints": {
+        "sync-supervisor": "4223ae335af420a5cffe6b8957a09600df1555edcbfd6c7ec4d8ed9131454c1b",
+        "sync-provenance": "3877d788aab580a0561fcb21ce9f0e837ae14c4b0c9e6acd4ced6b8efd8528a2",
+        "csv-preparation": "677dd50a7039d568f521718ea8dacd587c7b5327d38b085ea024cb948264ee39",
+        "weekly-review": "8ed29e8f63204a810cf60b8041bf73bb77ba4f04c0047abfee06804897eb1093",
+        "guarded-runtime": "c3573264286d989f17941a177eb1b7bac83ff45d75d80e3ac7c65010b5c0144f"
+      },
+      "limitations": [
+        "Executable versions, Python dependencies, credentials and database availability have not been probed.",
+        "The authoritative planner is integrated for injected isolated fixtures; operational planning remains disabled.",
+        "Review remains in the trusted importer terminal. No execution CLI is available."
+      ]
+    }
+  }
+}

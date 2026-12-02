@@ -1,0 +1,210 @@
+{
+  "recordedAt": "2026-12-01T15:21:46.1382338-05:00",
+  "verificationClosedAt": "2026-12-01T15:20:00-05:00",
+  "status": "complete-isolated-disabled-live-scope",
+  "authorization": "Operator replied yes to four specified test commands",
+  "environment": {
+    "node": "24.14.1",
+    "python": "3.11.9",
+    "windows": "10.0.26300"
+  },
+  "initialFocusedRun": {
+    "command": "node --test tests/planning.test.ts tests/planning-owner.test.ts tests/planning-dashboard.test.ts",
+    "passed": 50,
+    "failed": 1,
+    "total": 51,
+    "exitCode": 1,
+    "testRunnerSeconds": 132.304106,
+    "wallSeconds": 132.4184249,
+    "failure": "Source changed during planning classified as failed instead of invalidated",
+    "resolution": "Owner verification and revalidation errors normalized to PLANNING_EVIDENCE_CHANGED; regression assertions strengthened; corrected case passed in full suite"
+  },
+  "finalRuns": [
+    {
+      "command": "npm test",
+      "directory": "A:/CODING/fanryval-operations-agent",
+      "passed": 163,
+      "failed": 0,
+      "skipped": 0,
+      "cancelled": 0,
+      "exitCode": 0,
+      "testRunnerSeconds": 132.5069267,
+      "wallSeconds": 133.0905844
+    },
+    {
+      "command": "py -3 -B -m unittest discover -s tests -v",
+      "directory": "A:/CODING/music-history-youtube-channel-import",
+      "passed": 112,
+      "failed": 0,
+      "skipped": 0,
+      "exitCode": 0,
+      "testRunnerSeconds": 18.33,
+      "wallSeconds": 18.8136705
+    },
+    {
+      "command": "py -3 -B -m unittest test_youtube_verifier -v",
+      "directory": "A:/CODING/music-history-youtube-channel-import",
+      "passed": 4,
+      "failed": 0,
+      "skipped": 0,
+      "exitCode": 0,
+      "testRunnerSeconds": 0.024,
+      "wallSeconds": 0.3718313
+    }
+  ],
+  "finalDistinctTestsPassed": 279,
+  "agentDistinctTests": 163,
+  "phase05cDistinctTests": 51,
+  "phase05cCaseGroups": {
+    "workflowContractTransport": 39,
+    "copiedOwnerIntegration": 11,
+    "dashboardRendering": 1
+  },
+  "counting": "51 focused cases overlap with the full agent suite and count once; original failure resolved in final suite",
+  "typecheck": "passed-after-fix",
+  "build": "passed-after-fix",
+  "finalStaticWallSeconds": 5.9050343,
+  "syntaxChecks": "passed for worker and strengthened regression test after fix",
+  "files": [
+    {
+      "file": "backend/planning-contract.ts",
+      "sha256": "3dee1705d0a52ca14d9bb0f4692fe3f1a40242767644cb0e4534f4f0ba6c8967"
+    },
+    {
+      "file": "backend/planning.ts",
+      "sha256": "a049d61f1116b42b8b87dbed8c64486a3d9fb7caed0561bde3ddf21d41383169"
+    },
+    {
+      "file": "backend/planning-worker.ts",
+      "sha256": "1e4f72840163b2e967d0a95b66ba788f8623764ea29354bca447339308d21495"
+    },
+    {
+      "file": "backend/planning-workflow.ts",
+      "sha256": "f09dbcad0f5eb38ee958b46d092752e0d47bb3dd7a964d77052b5bf605413a26"
+    },
+    {
+      "file": "backend/planning-panel.ts",
+      "sha256": "02ac7562a8561b7b0cfa0ddc73dcacbc321830f4873d7aefaab017e42ea3ee3b"
+    },
+    {
+      "file": "backend/runs.ts",
+      "sha256": "7aa843286d1f9f700cc34c6047c7b228a2b2211410fd6082166b74333d8ccc3b"
+    },
+    {
+      "file": "backend/workflow.ts",
+      "sha256": "989f98df762bce26aada83f6f1db135a48f65382027f6feb7c9bdaa3f6ab6ccd"
+    },
+    {
+      "file": "backend/supervisor-process.ts",
+      "sha256": "7b324f66795743b2d358a2fa9a02defcc3de8637313c4605f49a24d5dab4d019"
+    },
+    {
+      "file": "backend/dashboard.ts",
+      "sha256": "d79ee17d455e66e37095d27863d153734392bd239290f67b2f5af625d30ed806"
+    },
+    {
+      "file": "backend/preflight.ts",
+      "sha256": "7b0294c8257fafb7fffaf0f7d6b3e16247ffeb79e0e2a2322cb00c24972af61f"
+    },
+    {
+      "file": "backend/cli.ts",
+      "sha256": "9d7f519f18b2f77ed8a24f2561f1c752981b719670daa39ff5bc48c4bb5849ac"
+    },
+    {
+      "file": "backend/review.ts",
+      "sha256": "9bdbedbb13b75a86ec7dc2097b55ef5f1d34b0e0461f4293c5ddd9c57cdd77ca"
+    },
+    {
+      "file": "frontend/planning.tsx",
+      "sha256": "dafa0fff5e4b0b9d8aa9030011adc5c077a536a8ee3b7171b581b592139deb0f"
+    },
+    {
+      "file": "frontend/main.tsx",
+      "sha256": "024eac8116f01eb97f10d57e00e34c24b12cfc049b8c68794f267d956414ef6c"
+    },
+    {
+      "file": "tests/planning.test.ts",
+      "sha256": "3d447014e77d39bac507fe77ba2b5423c76b90b3600e9e489c818e110d448d35"
+    },
+    {
+      "file": "tests/planning-owner.test.ts",
+      "sha256": "2bed5cd3273368d657c1e15fa662c72ff88319a4578ef0ccbaae165fae2cd99d"
+    },
+    {
+      "file": "tests/planning-dashboard.test.ts",
+      "sha256": "2a2ba0ed50ff6517a83b538f20019f643c3dbb9b2234fbdbc9f008ef6a768b25"
+    },
+    {
+      "file": "tests/fixtures/planning-fixture.ts",
+      "sha256": "5faf81c55a96ee0112a8ebcac2fe77e6101689cb861068827dd697f8c10b2661"
+    },
+    {
+      "file": "tests/dashboard.test.ts",
+      "sha256": "2a45dd76b4a3ca3040548d3459a50fa4343a7b0ca8fa4cb297e50465cebfbc47"
+    },
+    {
+      "file": "README.md",
+      "sha256": "60768c67bc82cffb24530574e0bcf2d21de48a8d6e3c2c66569bb32037c8f586"
+    },
+    {
+      "file": "docs/reports/20261201_1508_fanryval_operations_agent_phase05c_implementation_report.md",
+      "sha256": "a417c2ea6cc01eefce330be1d08fc20c9a03a3177e4d9be714b29a234d8fe572"
+    }
+  ],
+  "logs": [
+    {
+      "file": "20261201_phase05c_agent_full_suite.log",
+      "sha256": "cd1b69e2f4ce766463e53f216dc9ab42f8c3b13318ae04cdbfec2fc1482743de"
+    },
+    {
+      "file": "20261201_phase05c_planning_focused.log",
+      "sha256": "1fda8f212330504021fc0632354da161fb211be5078bcc83dac30896a147d212"
+    },
+    {
+      "file": "20261201_phase05c_root_verifier.log",
+      "sha256": "17ae6109abc06bef9412741f753aa0fdfe5f0525c849782d027b68f41de38341"
+    },
+    {
+      "file": "20261201_phase05c_supervisor_regression.log",
+      "sha256": "1eafbbe3f675af0f7392c81c9082cce23370d4d23954c67a84b9db59ac90480d"
+    },
+    {
+      "file": "20261201_phase05c_verification_static.log",
+      "sha256": "9b36cf32b6e6134529f099177931becd6e0dbb269edc809aebacd56f78a66839"
+    }
+  ],
+  "ownerFiles": [
+    {
+      "file": "A:\\CODING\\music-history-youtube-channel-import\\weekly_sync.py",
+      "sha256": "4223ae335af420a5cffe6b8957a09600df1555edcbfd6c7ec4d8ed9131454c1b",
+      "matchesBeforeVerification": true
+    },
+    {
+      "file": "A:\\CODING\\music-history-youtube-channel-import\\supervisor_claim.py",
+      "sha256": "15c6b4b4c344a9a222f22129fba6bed825d66efd3a157baeaa8698dbcb07b473",
+      "matchesBeforeVerification": true
+    },
+    {
+      "file": "A:\\CODING\\music-history-youtube-channel-import\\sync_provenance.py",
+      "sha256": "3877d788aab580a0561fcb21ce9f0e837ae14c4b0c9e6acd4ced6b8efd8528a2",
+      "matchesBeforeVerification": true
+    },
+    {
+      "file": "A:\\CODING\\music-history-codex\\scripts\\lib\\weekly-import-plan.js",
+      "sha256": "6ebe02c3851d8c6484d121d2ce7d8eacffc0b7c7af8f0f3bf05fbece8130e0d2",
+      "matchesBeforeVerification": true
+    }
+  ],
+  "importerGitStatus": "clean-before-and-after",
+  "syncGitStatus": "unchanged-before-and-after-including-existing-staged-fan-card-additions",
+  "phase05cTemporaryDirectoriesRemaining": [],
+  "livePlanningEnabled": false,
+  "liveSupervisorLaunchEnabled": false,
+  "databaseExecutionEnabled": false,
+  "schedulingEnabled": false,
+  "automaticRecoveryEnabled": false,
+  "productionReady": false,
+  "browserViewportVerified": false,
+  "gitInitialized": false,
+  "committed": false
+}

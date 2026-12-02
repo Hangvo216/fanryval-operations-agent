@@ -1,0 +1,7 @@
+node_modules/
+dist/
+runtime/
+agent.config.json
+.env
+.env.*
+*.tsbuildinfo
