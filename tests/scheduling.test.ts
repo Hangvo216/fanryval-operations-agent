@@ -83,3 +83,28 @@ test('scheduledSlot matches within 60 seconds and runScheduledSlot dispatches on
   assert.equal(second.status, 'already-dispatched');
   assert.equal(calls, 1);
 });
+
+test('runScheduledSlot retries failed runs up to maxAttempts and stops at retry-exhausted', async t => {
+  const { root, config } = fixture(t);
+  let calls = 0;
+  const run = async (): Promise<Summary> => {
+    calls++;
+    return {
+      id: `run-${calls}`, mode: 'normal', target: 'local', status: calls < 2 ? 'failed' : 'completed',
+      syncExecutionId: null, expected: null, actual: null,
+      totalSteps: 1, code: calls < 2 ? 'TRANSIENT' : null, startedAt: at, finishedAt: at,
+    };
+  };
+
+  const first = await runScheduledSlot(config, run, now + 1000, root, 3);
+  assert.equal(first.status, 'dispatched');
+  assert.equal(calls, 1);
+
+  const second = await runScheduledSlot(config, run, now + 2000, root, 3);
+  assert.equal(second.status, 'dispatched');
+  assert.equal(calls, 2);
+
+  const third = await runScheduledSlot(config, run, now + 3000, root, 3);
+  assert.equal(third.status, 'already-dispatched');
+  assert.equal(calls, 2);
+});

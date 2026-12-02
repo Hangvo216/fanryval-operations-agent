@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { test } from 'node:test';
 import { executeAutonomously } from '../backend/autonomous.ts';
 import type { OperationsPort, Summary } from '../backend/autonomous.ts';
+import { ownerOperationsPort, resolveDatabaseUrl } from '../backend/autonomous-owner.ts';
+import type { AgentConfig } from '../backend/config.ts';
 import { main } from '../backend/cli.ts';
 
 function port() {
@@ -96,9 +101,9 @@ test('CLI rejects legacy manual/UI commands and invalid mode options', async () 
   for (const legacy of ['serve', 'run', 'refresh-run', 'local:plan', 'local:inspect', 'supervisor:launch']) {
     await assert.rejects(main([legacy]), /UNSUPPORTED_COMMAND/);
   }
-  await assert.rejects(main(['operations:normal', '--master', 'master.csv']), /UNSUPPORTED_OPTION/);
-  await assert.rejects(main(['operations:test', '--channel', 'yeolann', '--master', 'master.csv']), /INVALID_CHANNEL/);
-  await assert.rejects(main(['operations:normal', '--channel', '../bad']), /INVALID_CHANNEL/);
+  await assert.rejects(main(['weekly_sync_agent:normal', '--master', 'master.csv']), /UNSUPPORTED_OPTION/);
+  await assert.rejects(main(['weekly_sync_agent:test', '--channel', 'yeolann', '--master', 'master.csv']), /INVALID_CHANNEL/);
+  await assert.rejects(main(['weekly_sync_agent:normal', '--channel', '../bad']), /INVALID_CHANNEL/);
 });
 
 test('normal mode with channel runs targeted sync, imports, and records channel in summary', async () => {
@@ -113,4 +118,32 @@ test('normal mode with channel runs targeted sync, imports, and records channel 
   assert.equal(summary.channel, 'yeolann');
   assert.deepEqual(seen, { sync: 'yeolann', status: 'yeolann', prepare: 'yeolann' });
   await assert.rejects(executeAutonomously({ mode: 'test', selection: { master: 'm.csv' }, channel: 'yeolann' }, fixture.result), /CHANNEL_NOT_ALLOWED_IN_TEST/);
+});
+
+test('resolveDatabaseUrl loads production from .env.production.local and rejects loopback', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fanryval-prod-cfg-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const cfg: AgentConfig = {
+    schemaVersion: 1,
+    sync: { checkout: dir, executable: process.execPath, args: [], entryPoint: 'weekly_sync.py' },
+    importer: { checkout: dir, executable: process.execPath, args: [], prepareEntryPoint: 'scripts/prepare-song-csv.js', reviewEntryPoint: 'scripts/weekly-import-review.js' },
+    storage: { stateDirectory: 'runtime/state', logDirectory: 'runtime/logs' },
+    server: { port: 4781 },
+    scheduling: { enabled: false },
+  };
+  const prev = process.env.PRODUCTION_DATABASE_URL;
+  delete process.env.PRODUCTION_DATABASE_URL;
+  t.after(() => { if (prev !== undefined) process.env.PRODUCTION_DATABASE_URL = prev; else delete process.env.PRODUCTION_DATABASE_URL; });
+
+  assert.equal(resolveDatabaseUrl(cfg, 'production'), undefined);
+  assert.throws(() => ownerOperationsPort(cfg, { target: 'production' }), /PRODUCTION_TARGET_NOT_CONFIGURED/);
+
+  fs.writeFileSync(path.join(dir, '.env.production.local'), 'PRODUCTION_DATABASE_URL="postgresql://postgres:secret@127.0.0.1:54322/postgres"\n');
+  assert.throws(() => resolveDatabaseUrl(cfg, 'production'), /PRODUCTION_TARGET_NOT_CONFIGURED/);
+
+  fs.writeFileSync(path.join(dir, '.env.production.local'), 'PRODUCTION_DATABASE_URL="postgresql://postgres:secret@db.example.supabase.co:5432/postgres"\n');
+  assert.equal(resolveDatabaseUrl(cfg, 'production'), 'postgresql://postgres:secret@db.example.supabase.co:5432/postgres');
+  assert.ok(ownerOperationsPort(cfg, { target: 'production' }));
+  assert.match(resolveDatabaseUrl(cfg, 'local-test')!, /57422/);
+  assert.match(resolveDatabaseUrl(cfg, 'local')!, /54322/);
 });

@@ -7,7 +7,7 @@
     "entryPoint": "weekly_sync.py"
   },
   "importer": {
-    "checkout": "A:/CODING/music-history-codex",
+    "checkout": "A:/CODING/music-history",
     "executable": "C:/nvm4w/nodejs/node.exe",
     "args": [],
     "prepareEntryPoint": "scripts/prepare-song-csv.js",

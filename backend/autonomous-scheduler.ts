@@ -1,9 +1,20 @@
+import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { AgentConfig } from './config.ts';
 import { projectRoot, requireValue, storagePaths } from './config.ts';
 import { weeklyCalendar } from './scheduling.ts';
 import type { Summary } from './autonomous.ts';
+import { acquireScopeLock, atomicWriteFile } from './checkpoint.ts';
+
+interface ScheduledWeekMarker {
+  week: string;
+  scheduledFor: string;
+  startedAt: string;
+  lastAttemptAt: string;
+  attempts: number;
+  status: 'in_progress' | 'completed' | 'failed' | 'discrepancy';
+}
 
 export function scheduledSlot(config: AgentConfig, now = Date.now()) {
   requireValue(config.scheduling.enabled, 'SCHEDULE_NOT_ENABLED');
@@ -13,26 +24,63 @@ export function scheduledSlot(config: AgentConfig, now = Date.now()) {
   return now >= at && now < at + 60_000 ? slot : null;
 }
 
-/** A durable marker is written before dispatch. A crash leaves the week held. */
-export async function runScheduledSlot(config: AgentConfig, run: () => Promise<Summary>, now = Date.now(), root = projectRoot) {
+/** Checkpoint-aware weekly slot runner with bounded retries and concurrency locking. */
+export async function runScheduledSlot(
+  config: AgentConfig,
+  run: () => Promise<Summary>,
+  now = Date.now(),
+  root = projectRoot,
+  maxAttempts = 3,
+) {
   const slot = scheduledSlot(config, now);
   if (!slot) return { status: 'not-due' as const };
-  const { logDirectory } = storagePaths(config, root);
+  const { logDirectory, stateDirectory } = storagePaths(config, root);
   fs.mkdirSync(logDirectory, { recursive: true });
-  const marker = path.join(logDirectory, `scheduled_${slot.week}.json`);
-  let fd: number;
-  try { fd = fs.openSync(marker, 'wx', 0o600); }
-  catch (error: any) {
-    if (error?.code === 'EEXIST') return { status: 'already-dispatched' as const, week: slot.week };
-    throw error;
-  }
+
+  const lockPath = path.join(stateDirectory, 'weekly_sync_agent', slot.week, 'scheduler.lock.json');
+  const lock = acquireScopeLock(lockPath, randomUUID());
   try {
-    fs.writeFileSync(fd, `${JSON.stringify({ week: slot.week, scheduledFor: slot.at,
-      startedAt: new Date(now).toISOString(), status: 'dispatched' })}\n`);
-    fs.fsyncSync(fd);
-  } finally { fs.closeSync(fd); }
-  const summary = await run();
-  return { status: 'dispatched' as const, week: slot.week, summary };
+    const markerPath = path.join(logDirectory, `scheduled_${slot.week}.json`);
+    let marker: ScheduledWeekMarker;
+    if (fs.existsSync(markerPath)) {
+      marker = JSON.parse(fs.readFileSync(markerPath, 'utf8')) as ScheduledWeekMarker;
+      if (marker.status === 'completed') {
+        return { status: 'already-dispatched' as const, week: slot.week };
+      }
+      if (marker.attempts >= maxAttempts) {
+        return { status: 'retry-exhausted' as const, week: slot.week, attempts: marker.attempts };
+      }
+      marker.attempts += 1;
+      marker.lastAttemptAt = new Date(now).toISOString();
+      marker.status = 'in_progress';
+    } else {
+      const ts = new Date(now).toISOString();
+      marker = {
+        week: slot.week,
+        scheduledFor: slot.at ?? new Date(now).toISOString(),
+        startedAt: ts,
+        lastAttemptAt: ts,
+        attempts: 1,
+        status: 'in_progress',
+      };
+    }
+    atomicWriteFile(markerPath, `${JSON.stringify(marker, null, 2)}\n`);
+
+    try {
+      const summary = await run();
+      marker.status = summary.status;
+      marker.lastAttemptAt = new Date().toISOString();
+      atomicWriteFile(markerPath, `${JSON.stringify(marker, null, 2)}\n`);
+      return { status: 'dispatched' as const, week: slot.week, attempts: marker.attempts, summary };
+    } catch (error) {
+      marker.status = 'failed';
+      marker.lastAttemptAt = new Date().toISOString();
+      atomicWriteFile(markerPath, `${JSON.stringify(marker, null, 2)}\n`);
+      throw error;
+    }
+  } finally {
+    lock.release();
+  }
 }
 
 export function watchScheduledOperations(config: AgentConfig, run: () => Promise<Summary>,

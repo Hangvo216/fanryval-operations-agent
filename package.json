@@ -9,9 +9,10 @@
   "scripts": {
     "config:init": "node backend/cli.ts config:init",
     "preflight": "node backend/cli.ts preflight",
-    "operations:normal": "node backend/cli.ts operations:normal",
-    "operations:test": "node backend/cli.ts operations:test",
-    "operations:watch": "node backend/cli.ts operations:watch",
+    "weekly_sync_agent:normal": "node backend/cli.ts weekly_sync_agent:normal",
+    "weekly_sync_agent:test": "node backend/cli.ts weekly_sync_agent:test",
+    "weekly_sync_agent:status": "node backend/cli.ts weekly_sync_agent:status",
+    "weekly_sync_agent:watch": "node backend/cli.ts weekly_sync_agent:watch",
     "typecheck": "tsc --noEmit",
     "test": "node --test tests/*.test.ts"
   },
