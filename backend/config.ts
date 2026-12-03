@@ -39,6 +39,12 @@ export interface ResolvedMovementConfig {
   lockStaleMs: number;
 }
 
+export interface PulseImportConfig {
+  folderId: string;
+  productionOrigin?: string;
+  scheduling?: { enabled: boolean; intervalSeconds: number };
+}
+
 export interface AgentConfig {
   schemaVersion: 1;
   sync: { checkout: string; executable: string; args: string[]; entryPoint: 'weekly_sync.py' };
@@ -48,6 +54,7 @@ export interface AgentConfig {
   server: { port: number };
   scheduling: SchedulePreference | { enabled: false };
   movement?: MovementConfig;
+  pulseImport?: PulseImportConfig;
 }
 
 function object(value: unknown, keys: string[], optionalKeys: string[] = []): asserts value is Record<string, unknown> {
@@ -138,8 +145,25 @@ export function resolveMovementConfig(config: AgentConfig): ResolvedMovementConf
   };
 }
 
+function validatePulseImportConfig(value: unknown): void {
+  object(value, ['folderId'], ['productionOrigin', 'scheduling']);
+  requireValue(typeof value.folderId === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(value.folderId), 'INVALID_DRIVE_FOLDER_ID');
+  if (value.productionOrigin !== undefined) {
+    requireValue(typeof value.productionOrigin === 'string', 'INVALID_PULSE_PRODUCTION_ORIGIN');
+    const url = URL.parse(value.productionOrigin);
+    requireValue(url?.origin === value.productionOrigin && url.protocol === 'https:'
+      && !['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname), 'INVALID_PULSE_PRODUCTION_ORIGIN');
+  }
+  if (value.scheduling !== undefined) {
+    object(value.scheduling, ['enabled', 'intervalSeconds']);
+    const { enabled, intervalSeconds } = value.scheduling;
+    requireValue(typeof enabled === 'boolean' && typeof intervalSeconds === 'number'
+      && Number.isInteger(intervalSeconds) && intervalSeconds >= 30 && intervalSeconds <= 86_400, 'INVALID_PULSE_SCHEDULE');
+  }
+}
+
 export function validateConfig(value: unknown): AgentConfig {
-  object(value, ['schemaVersion', 'sync', 'importer', 'storage', 'server', 'scheduling'], ['movement']);
+  object(value, ['schemaVersion', 'sync', 'importer', 'storage', 'server', 'scheduling'], ['movement', 'pulseImport']);
   requireValue(value.schemaVersion === 1, 'UNSUPPORTED_CONFIG_VERSION');
   object(value.sync, ['checkout', 'executable', 'args', 'entryPoint']);
   object(value.importer, ['checkout', 'executable', 'args', 'prepareEntryPoint', 'reviewEntryPoint']);
@@ -165,6 +189,7 @@ export function validateConfig(value: unknown): AgentConfig {
   if (value.movement !== undefined) {
     validateMovementConfig(value.movement);
   }
+  if (value.pulseImport !== undefined) validatePulseImportConfig(value.pulseImport);
   return value as unknown as AgentConfig;
 }
 

@@ -21,6 +21,9 @@ import {
   getMovementSummary,
 } from './movement-agent.ts';
 import type { MovementTarget, WorkflowSelection } from './movement-types.ts';
+import { executePulseImport, getPulseStatus, watchPulseImports } from './pulse-agent.ts';
+
+const PULSE_COMMANDS = ['pulse_import_agent:run', 'pulse_import_agent:watch', 'pulse_import_agent:status'] as const;
 
 const COMMANDS = [
   'config:init',
@@ -36,6 +39,7 @@ const COMMANDS = [
   'moving_master_skipped_new_agent:history',
   'moving_master_skipped_new_agent:summary',
   'moving_master_skipped_new_agent:preflight',
+  ...PULSE_COMMANDS,
 ] as const;
 
 const RUN_COMMANDS = ['weekly_sync_agent:normal', 'weekly_sync_agent:test'] as const;
@@ -78,6 +82,8 @@ function isProductionMovementConfigured(checkout: string): boolean {
 
 export async function main(args: string[]) {
   const [command, ...options] = args;
+  const pulseCommand = PULSE_COMMANDS.includes(command as typeof PULSE_COMMANDS[number]);
+  const pulseRun = command === 'pulse_import_agent:run';
   let configFile = path.join(projectRoot, 'agent.config.json');
   let master: string[] = [], skipped: string[] = [];
   let channel: string | undefined;
@@ -139,13 +145,13 @@ export async function main(args: string[]) {
       const value = options[++i];
       requireValue(value === 'all' || value === 'move-to-master' || value === 'move-to-skipped-new', 'INVALID_WORKFLOW');
       movementWorkflow = value;
-    } else if (option === '--target' && command === 'moving_master_skipped_new_agent:run') {
+    } else if (option === '--target' && (command === 'moving_master_skipped_new_agent:run' || pulseCommand)) {
       const value = options[++i];
       requireValue(value && ['local-test', 'local', 'production'].includes(value), 'INVALID_OPERATIONS_TARGET');
       operationsTarget = value as MovementTarget;
-    } else if (option === '--retry-failed' && command === 'moving_master_skipped_new_agent:run') {
+    } else if (option === '--retry-failed' && (command === 'moving_master_skipped_new_agent:run' || pulseRun)) {
       retryFailed = true;
-    } else if (option === '--dry-run' && command === 'moving_master_skipped_new_agent:run') {
+    } else if (option === '--dry-run' && (command === 'moving_master_skipped_new_agent:run' || pulseRun)) {
       dryRun = true;
     } else if (option === '--execution-id' && [
       'moving_master_skipped_new_agent:run',
@@ -189,6 +195,24 @@ export async function main(args: string[]) {
     const result = preflight(config);
     if (!result.configurationReady) process.exitCode = 1;
     return result;
+  }
+
+  if (pulseCommand) {
+    const target = operationsTarget ?? 'local-test';
+    if (command === 'pulse_import_agent:status') return getPulseStatus(config, target);
+    requireValue(config.pulseImport, 'PULSE_IMPORT_NOT_CONFIGURED');
+    requireValue(target !== 'production' || config.pulseImport.productionOrigin, 'PULSE_PRODUCTION_NOT_CONFIGURED');
+    const pulseOptions = { config, target, dryRun, retryFailed };
+    if (command === 'pulse_import_agent:watch') {
+      const stop = watchPulseImports(pulseOptions, error => {
+        process.stderr.write(`${JSON.stringify({ event: 'pulse-watch-error', code: errorCode(error) })}\n`);
+      });
+      for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, stop);
+      return { status: 'watching', target, intervalSeconds: config.pulseImport.scheduling?.intervalSeconds };
+    }
+    const report = await executePulseImport(pulseOptions);
+    if (report.status === 'attention-required') process.exitCode = report.counts.successful ? 2 : 1;
+    return report;
   }
 
   if (MOVEMENT_COMMANDS.includes(command as typeof MOVEMENT_COMMANDS[number])) {

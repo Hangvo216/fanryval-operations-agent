@@ -33,6 +33,12 @@ npm run moving_master_skipped_new_agent:status
 npm run moving_master_skipped_new_agent:history
 npm run moving_master_skipped_new_agent:summary
 
+# Pulse CSV imports from Google Drive
+npm run pulse_import_agent:run -- --dry-run
+npm run pulse_import_agent:run
+npm run pulse_import_agent:status
+npm run pulse_import_agent:watch
+
 # Recovery & partial re-run examples (also supported on weekly_sync_agent:test)
 npm run weekly_sync_agent:normal -- --resume
 npm run weekly_sync_agent:normal -- --from prepare
@@ -55,3 +61,26 @@ npm run weekly_sync_agent:normal -- --skip-sync
 - **Test Mode:** Accepts `--master`, `--skipped`, or both, bypasses YouTube synchronization, defaults to the local test database (`local-test`), supports repeated idempotent executions, and records summaries to `runtime/logs/autonomous_test_<id>.json` with `mode: "test"`.
 - **Production targeting:** Run `npm run weekly_sync_agent:normal -- --target production` (or `node backend/cli.ts weekly_sync_agent:normal --target production`). It reuses `PRODUCTION_DATABASE_URL` from the environment or `music-history-codex/.env.production.local` and executes via the existing database import pipeline without separate production email/password/pin environment variables.
 - **Retries & notifications:** Recoverable transient failures in status/read/prepare steps are retried automatically; ambiguous mutations are never retried blindly. Operator notifications are emitted to `stderr` only on unrecoverable failures or unresolved count discrepancies.
+
+## Pulse CSV imports
+
+The Pulse agent polls one Google Drive folder and runs `scripts/pulse-import.js` from the configured `music-history` checkout. The command uses the same CSV validation, preview, and apply flow as the Pulse admin dialog. Each file is reviewed as a whole before applying it.
+
+Add this optional block to `agent.config.json` and replace the folder ID with the ID from its Drive URL.
+
+```json
+{
+  "pulseImport": {
+    "folderId": "YOUR_DRIVE_FOLDER_ID",
+    "scheduling": { "enabled": false, "intervalSeconds": 300 }
+  }
+}
+```
+
+Enable the Drive API for a service account, share the folder with that account as a Viewer, and set `GOOGLE_APPLICATION_CREDENTIALS` to its private JSON credentials file. Keep the file outside the repo. For the default `local-test` target, set `PULSE_LOCAL_TEST_SUPABASE_KEY` to the local test gateway's publishable or anon key and set `PULSE_LOCAL_TEST_ADMIN_EMAIL` and `PULSE_LOCAL_TEST_ADMIN_PASSWORD` to an existing admin account's credentials. The local-test gateway is `http://127.0.0.1:57421`. To use `--target local` on port `54321`, set the same variables with the `PULSE_LOCAL_` prefix. Production requires `--target production`, `pulseImport.productionOrigin` set to the intended HTTPS Supabase origin, and the same variables with the `PULSE_PRODUCTION_` prefix. Use credentials that satisfy the target's existing admin authentication requirements.
+
+Run `npm run pulse_import_agent:run -- --dry-run` to review files already in the folder. `npm run pulse_import_agent:run` then processes eligible `.csv` uploads directly inside that folder, oldest first. Files may be up to 2 MiB and must use UTF-8. Drive originals remain available in the folder. To poll automatically, enable `pulseImport.scheduling` and start `npm run pulse_import_agent:watch`. The watcher polls immediately, then at the configured interval while the process remains running. Windows Task Scheduler can also invoke the one-shot `run` command on an external schedule.
+
+The agent records successful and skipped Drive IDs and SHA-256 content hashes per target on the machine that runs it. Renames, edits to a processed Drive file, and byte-identical copies are skipped. Upload a corrected file under a fresh Drive ID for a new import. Include Pulse IDs in the CSV for updates to existing posts. Keep the same runtime state directory for all Pulse runs against a target so they share the ledger and lock.
+
+Run `npm run pulse_import_agent:status` to see the latest report and pending recoveries. Each run writes a JSON report and JSON Lines log under `runtime/logs/pulse_import_agent/`. The ledger under `runtime/state/pulse_import_agent/` retains reviewed row IDs and payloads while an apply is unresolved. Keep that directory private. Routine runs recover pending work and retry transient reads. `npm run pulse_import_agent:run -- --retry-failed` rechecks recorded validation failures and unresolved holds. A confirmed apply with mismatched readback remains on hold until the intended row state can be verified. The command exits `0` on completion, `1` if attention is required with zero successful imports, or `2` for mixed success.

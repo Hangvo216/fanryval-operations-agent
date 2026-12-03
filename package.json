@@ -19,11 +19,17 @@
     "moving_master_skipped_new_agent:status": "node backend/cli.ts moving_master_skipped_new_agent:status",
     "moving_master_skipped_new_agent:history": "node backend/cli.ts moving_master_skipped_new_agent:history",
     "moving_master_skipped_new_agent:summary": "node backend/cli.ts moving_master_skipped_new_agent:summary",
+    "pulse_import_agent:run": "node backend/cli.ts pulse_import_agent:run",
+    "pulse_import_agent:watch": "node backend/cli.ts pulse_import_agent:watch",
+    "pulse_import_agent:status": "node backend/cli.ts pulse_import_agent:status",
     "typecheck": "tsc --noEmit",
     "test": "node --test tests/*.test.ts"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",
     "typescript": "^5.9.3"
+  },
+  "dependencies": {
+    "google-auth-library": "11.3.4"
   }
 }
