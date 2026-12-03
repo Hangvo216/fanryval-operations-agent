@@ -5,7 +5,12 @@ import path from 'node:path';
 import test from 'node:test';
 import { executeAutonomously } from '../backend/autonomous.ts';
 import type { OperationsPort, Summary } from '../backend/autonomous.ts';
-import { acquireScopeLock, loadCheckpointDocument, scopeDirectory } from '../backend/checkpoint.ts';
+import {
+  acquireScopeLock,
+  formatCheckpointProgressLine,
+  loadCheckpointDocument,
+  scopeDirectory,
+} from '../backend/checkpoint.ts';
 import type { AgentConfig } from '../backend/config.ts';
 import { main } from '../backend/cli.ts';
 
@@ -262,4 +267,55 @@ test('normal mode with skipSync bypasses CP-01 and CP-02 and runs CP-03..CP-06',
   assert.equal(doc.checkpoints['CP-02'].status, 'skipped');
   assert.equal(doc.checkpoints['CP-03'].status, 'completed');
   assert.equal(doc.checkpoints['CP-06'].status, 'completed');
+});
+
+test('emits checkpoint progress events as each step completes, skips, or fails', async t => {
+  const { root, config } = makeFixture(t);
+  const { port } = makePort();
+
+  const completedEvents: string[] = [];
+  await executeAutonomously({
+    mode: 'normal',
+    config,
+    root,
+    now: week1Now,
+    retryDelayMs: 1,
+    onCheckpointProgress: entry => completedEvents.push(formatCheckpointProgressLine(entry)),
+  }, port);
+
+  assert.equal(completedEvents.length, 6);
+  assert.match(completedEvents[0]!, /^\[CP-01\] Sync dispatch: completed \(\d+ ms\) — Dispatched sync-100$/);
+  assert.match(completedEvents[5]!, /^\[CP-06\] Final report generation: completed \(\d+ ms\) — Summary recorded and report finalized$/);
+
+  const skippedEvents: string[] = [];
+  await executeAutonomously({
+    mode: 'normal',
+    skipSync: true,
+    config,
+    root,
+    now: week2Now,
+    retryDelayMs: 1,
+    onCheckpointProgress: entry => skippedEvents.push(formatCheckpointProgressLine(entry)),
+  }, port);
+
+  assert.equal(skippedEvents.length, 6);
+  assert.equal(skippedEvents[0], '[CP-01] Sync dispatch: skipped — Bypassed via --skip-sync');
+  assert.equal(skippedEvents[1], '[CP-02] Sync completion and verification: skipped — Bypassed via --skip-sync');
+
+  const failedEvents: string[] = [];
+  await executeAutonomously({
+    mode: 'normal',
+    channel: 'fail-step',
+    config,
+    root,
+    now: week1Now,
+    retryDelayMs: 1,
+    onCheckpointProgress: entry => failedEvents.push(formatCheckpointProgressLine(entry)),
+  }, {
+    ...port,
+    async readback() { return { created: 99, updated: 0 }; },
+  });
+
+  assert.equal(failedEvents.length, 5);
+  assert.equal(failedEvents[4], '[CP-05] Database readback: failed — IMPORT_COUNT_DISCREPANCY');
 });

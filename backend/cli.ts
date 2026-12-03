@@ -1,13 +1,26 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { errorCode, loadConfig, projectRoot, requireValue, storagePaths } from './config.ts';
-import { preflight, supportedCommands } from './preflight.ts';
+import { errorCode, loadConfig, projectRoot, requireValue, resolveMovementConfig, storagePaths } from './config.ts';
+import { movementPreflight, preflight, supportedCommands, supportedMovementCommands } from './preflight.ts';
 import { ownerOperationsPort, resolveDatabaseUrl } from './autonomous-owner.ts';
 import { executeAutonomously } from './autonomous.ts';
 import type { FromStep } from './autonomous.ts';
 import { watchScheduledOperations } from './autonomous-scheduler.ts';
-import { firstIncompleteCheckpoint, loadCheckpointDocument, scopeDirectory } from './checkpoint.ts';
+import {
+  firstIncompleteCheckpoint,
+  formatCheckpointProgressLine,
+  loadCheckpointDocument,
+  scopeDirectory,
+} from './checkpoint.ts';
+import { startDashboardServer } from './dashboard-server.ts';
+import {
+  executeMovementAgent,
+  getMovementHistory,
+  getMovementStatus,
+  getMovementSummary,
+} from './movement-agent.ts';
+import type { MovementTarget, WorkflowSelection } from './movement-types.ts';
 
 const COMMANDS = [
   'config:init',
@@ -17,10 +30,51 @@ const COMMANDS = [
   'weekly_sync_agent:test',
   'weekly_sync_agent:status',
   'weekly_sync_agent:watch',
+  'weekly_sync_agent:dashboard',
+  'moving_master_skipped_new_agent:run',
+  'moving_master_skipped_new_agent:status',
+  'moving_master_skipped_new_agent:history',
+  'moving_master_skipped_new_agent:summary',
+  'moving_master_skipped_new_agent:preflight',
 ] as const;
 
 const RUN_COMMANDS = ['weekly_sync_agent:normal', 'weekly_sync_agent:test'] as const;
 const TARGET_COMMANDS = [...RUN_COMMANDS, 'weekly_sync_agent:status', 'weekly_sync_agent:watch'] as const;
+const MOVEMENT_COMMANDS = [
+  'moving_master_skipped_new_agent:run',
+  'moving_master_skipped_new_agent:status',
+  'moving_master_skipped_new_agent:history',
+  'moving_master_skipped_new_agent:summary',
+  'moving_master_skipped_new_agent:preflight',
+] as const;
+
+function hasEnvFileKey(checkout: string, key: string): boolean {
+  for (const file of ['.env.development.local', '.env.production.local', '.env.local', '.env']) {
+    const filePath = path.join(checkout, file);
+    if (!fs.existsSync(filePath)) continue;
+    const content = fs.readFileSync(filePath, 'utf8');
+    if (new RegExp(`^${key}=.+$`, 'm').test(content)) return true;
+  }
+  return false;
+}
+
+function isProductionMovementConfigured(checkout: string): boolean {
+  const hasUrl = Boolean(
+    process.env.PROD_SUPABASE_URL?.trim() ||
+    process.env.SUPABASE_URL?.trim() ||
+    process.env.VITE_SUPABASE_URL?.trim() ||
+    hasEnvFileKey(checkout, 'PROD_SUPABASE_URL') ||
+    hasEnvFileKey(checkout, 'SUPABASE_URL') ||
+    hasEnvFileKey(checkout, 'VITE_SUPABASE_URL'),
+  );
+  const hasKey = Boolean(
+    process.env.PROD_SUPABASE_SERVICE_ROLE_KEY?.trim() ||
+    process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() ||
+    hasEnvFileKey(checkout, 'PROD_SUPABASE_SERVICE_ROLE_KEY') ||
+    hasEnvFileKey(checkout, 'SUPABASE_SERVICE_ROLE_KEY'),
+  );
+  return hasUrl && hasKey;
+}
 
 export async function main(args: string[]) {
   const [command, ...options] = args;
@@ -32,6 +86,12 @@ export async function main(args: string[]) {
   let restart = false;
   let skipSync = false;
   let from: FromStep | undefined;
+  let dashboardPort: number | undefined;
+  let movementWorkflow: WorkflowSelection = 'all';
+  let retryFailed = false;
+  let executionId: string | undefined;
+  let dryRun = false;
+  let historyLimit = 20;
   const seen = new Set<string>();
 
   for (let i = 0; i < options.length; i++) {
@@ -43,7 +103,7 @@ export async function main(args: string[]) {
     if (option === '--config') {
       requireValue(typeof options[i + 1] === 'string' && !options[i + 1]!.startsWith('--'), 'CONFIG_PATH_REQUIRED');
       configFile = path.resolve(options[++i]!);
-    } else if (option === '--resume' && RUN_COMMANDS.includes(command as any)) {
+    } else if (option === '--resume' && (RUN_COMMANDS.includes(command as any) || command === 'moving_master_skipped_new_agent:run')) {
       resume = true;
     } else if (option === '--restart' && RUN_COMMANDS.includes(command as any)) {
       restart = true;
@@ -70,6 +130,36 @@ export async function main(args: string[]) {
         requireValue(['local-test', 'local', 'production'].includes(value), 'INVALID_OPERATIONS_TARGET');
         operationsTarget = value as typeof operationsTarget;
       }
+    } else if (option === '--port' && command === 'weekly_sync_agent:dashboard') {
+      const value = options[++i];
+      const parsed = Number(value);
+      requireValue(value && Number.isInteger(parsed) && parsed >= 1024 && parsed <= 65535, 'INVALID_SERVER_PORT');
+      dashboardPort = parsed;
+    } else if (option === '--workflow' && command === 'moving_master_skipped_new_agent:run') {
+      const value = options[++i];
+      requireValue(value === 'all' || value === 'move-to-master' || value === 'move-to-skipped-new', 'INVALID_WORKFLOW');
+      movementWorkflow = value;
+    } else if (option === '--target' && command === 'moving_master_skipped_new_agent:run') {
+      const value = options[++i];
+      requireValue(value && ['local-test', 'local', 'production'].includes(value), 'INVALID_OPERATIONS_TARGET');
+      operationsTarget = value as MovementTarget;
+    } else if (option === '--retry-failed' && command === 'moving_master_skipped_new_agent:run') {
+      retryFailed = true;
+    } else if (option === '--dry-run' && command === 'moving_master_skipped_new_agent:run') {
+      dryRun = true;
+    } else if (option === '--execution-id' && [
+      'moving_master_skipped_new_agent:run',
+      'moving_master_skipped_new_agent:status',
+      'moving_master_skipped_new_agent:summary',
+    ].includes(command ?? '')) {
+      const value = options[++i];
+      requireValue(typeof value === 'string' && !value.startsWith('--') && value.length > 0, 'OPTION_VALUE_REQUIRED');
+      executionId = value;
+    } else if (option === '--limit' && command === 'moving_master_skipped_new_agent:history') {
+      const value = options[++i];
+      const parsed = Number(value);
+      requireValue(value && Number.isInteger(parsed) && parsed >= 1 && parsed <= 200, 'INVALID_HISTORY_LIMIT');
+      historyLimit = parsed;
     } else {
       requireValue(false, 'UNSUPPORTED_OPTION');
     }
@@ -88,11 +178,60 @@ export async function main(args: string[]) {
   }
 
   const config = loadConfig(configFile);
-  if (command === 'config:check') return { status: 'valid', storage: storagePaths(config), commands: supportedCommands(config) };
+  if (command === 'config:check') {
+    return {
+      status: 'valid',
+      storage: storagePaths(config),
+      commands: { ...supportedCommands(config), ...supportedMovementCommands(config) },
+    };
+  }
   if (command === 'preflight') {
     const result = preflight(config);
     if (!result.configurationReady) process.exitCode = 1;
     return result;
+  }
+
+  if (MOVEMENT_COMMANDS.includes(command as typeof MOVEMENT_COMMANDS[number])) {
+    if (command === 'moving_master_skipped_new_agent:preflight') {
+      const result = movementPreflight(config);
+      if (!result.configurationReady) process.exitCode = 1;
+      return result;
+    }
+    if (command === 'moving_master_skipped_new_agent:status') {
+      return getMovementStatus(config, executionId);
+    }
+    if (command === 'moving_master_skipped_new_agent:history') {
+      return getMovementHistory(config, historyLimit);
+    }
+    if (command === 'moving_master_skipped_new_agent:summary') {
+      return getMovementSummary(config, executionId);
+    }
+    const target: MovementTarget = operationsTarget ?? 'local';
+    const movementCfg = resolveMovementConfig(config);
+    requireValue(
+      target !== 'production' || isProductionMovementConfigured(movementCfg.exportCheckout),
+      'PRODUCTION_TARGET_NOT_CONFIGURED',
+    );
+    requireValue(movementPreflight(config).configurationReady, 'PREFLIGHT_BLOCKED');
+    const report = await executeMovementAgent({
+      config,
+      workflow: movementWorkflow,
+      target,
+      resume,
+      retryFailed,
+      executionId,
+      dryRun,
+    });
+    if (report.status === 'PARTIALLY_COMPLETED') process.exitCode = 2;
+    else if (report.status === 'FAILED' || report.status === 'INTERRUPTED') process.exitCode = 1;
+    return report;
+  }
+
+  if (command === 'weekly_sync_agent:dashboard') {
+    const running = await startDashboardServer(config, { port: dashboardPort });
+    const shutdown = () => { void running.close(); };
+    for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, shutdown);
+    return { status: 'listening', url: running.url, port: running.port };
   }
 
   if (command === 'weekly_sync_agent:status') {
@@ -134,6 +273,9 @@ export async function main(args: string[]) {
     from,
     restart,
     skipSync,
+    onCheckpointProgress: entry => {
+      process.stderr.write(`${formatCheckpointProgressLine(entry)}\n`);
+    },
     ...(channel ? { channel } : {}),
     ...(mode === 'test' ? { selection: {
       ...(master.length === 1 ? { master: master[0] } : master.length > 1 ? { master } : {}),

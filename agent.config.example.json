@@ -15,5 +15,9 @@
   },
   "storage": { "stateDirectory": "runtime/state", "logDirectory": "runtime/logs" },
   "server": { "port": 4781 },
-  "scheduling": { "enabled": false, "dayOfWeek": null, "localTime": null, "timeZone": null, "missedPolicy": "manual-review" }
+  "scheduling": { "enabled": false, "dayOfWeek": null, "localTime": null, "timeZone": null, "missedPolicy": "manual-review" },
+  "movement": {
+    "exportEntryPoint": "scripts/export-master-skipped-new.js",
+    "movementEntryPoint": "verified_movement.py"
+  }
 }

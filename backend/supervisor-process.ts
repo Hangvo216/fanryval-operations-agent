@@ -13,8 +13,14 @@ export interface SupervisorProcessResult { json: unknown; diagnostics: Superviso
 
 // Unlike the importer helper, nonzero exits may carry valid rejection/failure
 // JSON. Keep both. Never expose raw upstream output or arguments to consumers.
-export function runSupervisorProcess(command: CommandSpec, timeoutMs = 30_000, input?: unknown): Promise<SupervisorProcessResult> {
+export function runSupervisorProcess(
+  command: CommandSpec,
+  timeoutMs = 30_000,
+  input?: unknown,
+  maxStdoutBytes = 1024 * 1024,
+): Promise<SupervisorProcessResult> {
   requireValue(Number.isSafeInteger(timeoutMs) && timeoutMs > 0, 'INVALID_SUPERVISOR_TIMEOUT');
+  requireValue(Number.isSafeInteger(maxStdoutBytes) && maxStdoutBytes > 0, 'INVALID_SUPERVISOR_OUTPUT_LIMIT');
   return new Promise(resolve => {
     const digest = createHash('sha256');
     const diagnostics: SupervisorDiagnostics = { exitCode: null, signal: null, outcome: 'closed',
@@ -47,7 +53,7 @@ export function runSupervisorProcess(command: CommandSpec, timeoutMs = 30_000, i
     child.stdout.on('data', (bytes: Buffer) => {
       if (done) return;
       diagnostics.stdoutBytes += bytes.length;
-      if (diagnostics.stdoutBytes > 1024 * 1024) {
+      if (diagnostics.stdoutBytes > maxStdoutBytes) {
         diagnostics.outcome = 'output-limit'; child.kill(); finish();
       } else output.push(bytes);
     });

@@ -26,6 +26,13 @@ node backend/cli.ts weekly_sync_agent:watch
 # Check current week checkpoint and recovery status
 npm run weekly_sync_agent:status
 
+# Moving Master / Skipped New Agent (see docs/moving_master_skipped_new_agent.md)
+npm run moving_master_skipped_new_agent:preflight
+npm run moving_master_skipped_new_agent:run
+npm run moving_master_skipped_new_agent:status
+npm run moving_master_skipped_new_agent:history
+npm run moving_master_skipped_new_agent:summary
+
 # Recovery & partial re-run examples (also supported on weekly_sync_agent:test)
 npm run weekly_sync_agent:normal -- --resume
 npm run weekly_sync_agent:normal -- --from prepare

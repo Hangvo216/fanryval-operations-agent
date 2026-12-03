@@ -12,7 +12,16 @@ import {
   savePlanArtifact,
   scopeDirectory,
 } from './checkpoint.ts';
-import type { CheckpointDocument, CheckpointId, Counts, ExecutionHistoryEntry, FromStep, Mode, Selection } from './checkpoint.ts';
+import type {
+  CheckpointDocument,
+  CheckpointEntry,
+  CheckpointId,
+  Counts,
+  ExecutionHistoryEntry,
+  FromStep,
+  Mode,
+  Selection,
+} from './checkpoint.ts';
 import { isoWeek } from './week.ts';
 
 export type { Counts, FromStep, Mode, Selection };
@@ -59,6 +68,7 @@ export interface ExecuteOptions {
   restart?: boolean;
   skipSync?: boolean;
   retryDelayMs?: number;
+  onCheckpointProgress?: (entry: CheckpointEntry) => void;
 }
 
 const validCounts = (value: Counts) => [value.created, value.updated].every(n => Number.isSafeInteger(n) && n >= 0);
@@ -129,6 +139,7 @@ export async function executeAutonomously(input: ExecuteOptions, port: Operation
           doc.checkpoints[id].status = 'skipped';
           doc.checkpoints[id].error = null;
           doc.checkpoints[id].detail = 'Bypassed via --skip-sync';
+          input.onCheckpointProgress?.({ ...doc.checkpoints[id] });
         }
       }
     }
@@ -213,6 +224,7 @@ export async function executeAutonomously(input: ExecuteOptions, port: Operation
       cp.error = null;
       activeCheckpoint = null;
       save();
+      input.onCheckpointProgress?.({ ...cp });
     };
 
     const failActiveCp = (errCode: string) => {
@@ -222,6 +234,7 @@ export async function executeAutonomously(input: ExecuteOptions, port: Operation
       cp.finishedAt = new Date().toISOString();
       cp.error = errCode;
       activeCheckpoint = null;
+      input.onCheckpointProgress?.({ ...cp });
     };
 
     try {
@@ -357,6 +370,7 @@ export async function executeAutonomously(input: ExecuteOptions, port: Operation
           doc.checkpoints['CP-05'].finishedAt = new Date().toISOString();
           doc.checkpoints['CP-05'].error = code;
           activeCheckpoint = null;
+          input.onCheckpointProgress?.({ ...doc.checkpoints['CP-05'] });
         }
       } else {
         status = 'completed';

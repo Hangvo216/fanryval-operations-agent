@@ -15,6 +15,30 @@ export function requireValue(condition: unknown, code: string): asserts conditio
   if (!condition) throw new AgentError(code);
 }
 
+export interface MovementConfig {
+  exportCheckout?: string;
+  exportEntryPoint?: 'scripts/export-master-skipped-new.js';
+  movementCheckout?: string;
+  movementEntryPoint?: 'verified_movement.py';
+  musicRoot?: string | null;
+  subprocessTimeoutMs?: number;
+  maxRetries?: number;
+  retryDelayMs?: number;
+  lockStaleMs?: number;
+}
+
+export interface ResolvedMovementConfig {
+  exportCheckout: string;
+  exportEntryPoint: 'scripts/export-master-skipped-new.js';
+  movementCheckout: string;
+  movementEntryPoint: 'verified_movement.py';
+  musicRoot: string | null;
+  subprocessTimeoutMs: number;
+  maxRetries: number;
+  retryDelayMs: number;
+  lockStaleMs: number;
+}
+
 export interface AgentConfig {
   schemaVersion: 1;
   sync: { checkout: string; executable: string; args: string[]; entryPoint: 'weekly_sync.py' };
@@ -23,12 +47,17 @@ export interface AgentConfig {
   storage: { stateDirectory: string; logDirectory: string };
   server: { port: number };
   scheduling: SchedulePreference | { enabled: false };
+  movement?: MovementConfig;
 }
 
-function object(value: unknown, keys: string[]): asserts value is Record<string, unknown> {
+function object(value: unknown, keys: string[], optionalKeys: string[] = []): asserts value is Record<string, unknown> {
   requireValue(value !== null && typeof value === 'object' && !Array.isArray(value), 'INVALID_CONFIG');
   const actual = Object.keys(value);
-  requireValue(actual.length === keys.length && keys.every(key => Object.hasOwn(value, key)), 'UNSUPPORTED_CONFIG_FIELDS');
+  const allowed = new Set([...keys, ...optionalKeys]);
+  requireValue(
+    keys.every(key => Object.hasOwn(value, key)) && actual.every(key => allowed.has(key)),
+    'UNSUPPORTED_CONFIG_FIELDS',
+  );
 }
 
 function localPath(value: unknown): asserts value is string {
@@ -37,8 +66,80 @@ function localPath(value: unknown): asserts value is string {
     && !value.startsWith('\\\\') && !value.startsWith('//'), 'INVALID_LOCAL_PATH');
 }
 
+function validateMovementConfig(value: unknown): void {
+  const allowedKeys = [
+    'exportCheckout',
+    'exportEntryPoint',
+    'movementCheckout',
+    'movementEntryPoint',
+    'musicRoot',
+    'subprocessTimeoutMs',
+    'maxRetries',
+    'retryDelayMs',
+    'lockStaleMs',
+  ];
+  object(value, [], allowedKeys);
+  if (value.exportCheckout !== undefined) {
+    localPath(value.exportCheckout);
+    requireValue(path.isAbsolute(value.exportCheckout), 'ABSOLUTE_PATH_REQUIRED');
+  }
+  if (value.movementCheckout !== undefined) {
+    localPath(value.movementCheckout);
+    requireValue(path.isAbsolute(value.movementCheckout), 'ABSOLUTE_PATH_REQUIRED');
+  }
+  if (value.exportEntryPoint !== undefined) {
+    requireValue(value.exportEntryPoint === 'scripts/export-master-skipped-new.js', 'UNSUPPORTED_ENTRY_POINT');
+  }
+  if (value.movementEntryPoint !== undefined) {
+    requireValue(value.movementEntryPoint === 'verified_movement.py', 'UNSUPPORTED_ENTRY_POINT');
+  }
+  if (value.musicRoot !== undefined && value.musicRoot !== null) {
+    localPath(value.musicRoot);
+    requireValue(path.isAbsolute(value.musicRoot), 'ABSOLUTE_PATH_REQUIRED');
+  }
+  if (value.subprocessTimeoutMs !== undefined) {
+    requireValue(
+      Number.isInteger(value.subprocessTimeoutMs) && Number(value.subprocessTimeoutMs) >= 1_000
+        && Number(value.subprocessTimeoutMs) <= 86_400_000,
+      'INVALID_MOVEMENT_TIMEOUT',
+    );
+  }
+  if (value.maxRetries !== undefined) {
+    requireValue(
+      Number.isInteger(value.maxRetries) && Number(value.maxRetries) >= 0 && Number(value.maxRetries) <= 10,
+      'INVALID_MOVEMENT_RETRIES',
+    );
+  }
+  if (value.retryDelayMs !== undefined) {
+    requireValue(
+      Number.isInteger(value.retryDelayMs) && Number(value.retryDelayMs) >= 1 && Number(value.retryDelayMs) <= 60_000,
+      'INVALID_MOVEMENT_RETRY_DELAY',
+    );
+  }
+  if (value.lockStaleMs !== undefined) {
+    requireValue(
+      Number.isInteger(value.lockStaleMs) && Number(value.lockStaleMs) >= 1_000 && Number(value.lockStaleMs) <= 86_400_000,
+      'INVALID_MOVEMENT_LOCK_STALE',
+    );
+  }
+}
+
+export function resolveMovementConfig(config: AgentConfig): ResolvedMovementConfig {
+  return {
+    exportCheckout: config.movement?.exportCheckout ?? config.importer.checkout,
+    exportEntryPoint: config.movement?.exportEntryPoint ?? 'scripts/export-master-skipped-new.js',
+    movementCheckout: config.movement?.movementCheckout ?? config.sync.checkout,
+    movementEntryPoint: config.movement?.movementEntryPoint ?? 'verified_movement.py',
+    musicRoot: config.movement?.musicRoot ?? null,
+    subprocessTimeoutMs: config.movement?.subprocessTimeoutMs ?? 300_000,
+    maxRetries: config.movement?.maxRetries ?? 2,
+    retryDelayMs: config.movement?.retryDelayMs ?? 250,
+    lockStaleMs: config.movement?.lockStaleMs ?? 15 * 60_000,
+  };
+}
+
 export function validateConfig(value: unknown): AgentConfig {
-  object(value, ['schemaVersion', 'sync', 'importer', 'storage', 'server', 'scheduling']);
+  object(value, ['schemaVersion', 'sync', 'importer', 'storage', 'server', 'scheduling'], ['movement']);
   requireValue(value.schemaVersion === 1, 'UNSUPPORTED_CONFIG_VERSION');
   object(value.sync, ['checkout', 'executable', 'args', 'entryPoint']);
   object(value.importer, ['checkout', 'executable', 'args', 'prepareEntryPoint', 'reviewEntryPoint']);
@@ -61,6 +162,9 @@ export function validateConfig(value: unknown): AgentConfig {
   requireValue(Number.isInteger(value.server.port) && Number(value.server.port) >= 1024
     && Number(value.server.port) <= 65535, 'INVALID_SERVER_PORT');
   validateSchedule(value.scheduling);
+  if (value.movement !== undefined) {
+    validateMovementConfig(value.movement);
+  }
   return value as unknown as AgentConfig;
 }
 
@@ -92,9 +196,11 @@ export function storagePaths(config: AgentConfig, root = projectRoot) {
   requireValue(isWithin(physicalRoot, runtimeRoot) && runtimeRoot !== physicalRoot, 'UNSAFE_STORAGE_PATH');
   const state = resolvePhysical(path.resolve(root, config.storage.stateDirectory));
   const logs = resolvePhysical(path.resolve(root, config.storage.logDirectory));
+  const movement = resolveMovementConfig(config);
+  const checkouts = new Set([config.sync.checkout, config.importer.checkout, movement.exportCheckout, movement.movementCheckout]);
   for (const target of [state, logs]) {
     requireValue(isWithin(runtimeRoot, target) && target !== runtimeRoot, 'UNSAFE_STORAGE_PATH');
-    for (const checkout of [config.sync.checkout, config.importer.checkout]) {
+    for (const checkout of checkouts) {
       const source = resolvePhysical(checkout);
       requireValue(!isWithin(source, target) && !isWithin(target, source), 'STORAGE_OVERLAPS_CHECKOUT');
     }

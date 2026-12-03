@@ -418,3 +418,11 @@ export function persistCheckpoint(paths: { checkpointPath: string; reportPath: s
   atomicWriteFile(paths.checkpointPath, `${JSON.stringify(doc, null, 2)}\n`);
   atomicWriteFile(paths.reportPath, renderReportMarkdown(doc));
 }
+
+/** Formats a single checkpoint completion/failure line for live CLI progress output. */
+export function formatCheckpointProgressLine(entry: CheckpointEntry): string {
+  const duration = entry.durationMs !== null ? ` (${entry.durationMs} ms)` : '';
+  const info = entry.error ?? entry.detail;
+  const suffix = info ? ` — ${info}` : '';
+  return `[${entry.id}] ${entry.name}: ${entry.status}${duration}${suffix}`;
+}
