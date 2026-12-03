@@ -351,7 +351,7 @@ export async function executePulseImport(options: PulseRunOptions) {
           recovered.add(entry.fileId);
         }
       }
-      const drive = options.drive ?? await pulseDrive(scope.pulse.folderId);
+      const drive = options.drive ?? await pulseDrive(scope.pulse.folderId, root);
       const listed = await read('list', () => drive.list());
       listed.sort((a, b) => Date.parse(a.createdTime) - Date.parse(b.createdTime) || a.id.localeCompare(b.id, 'en'));
       for (const file of listed) {

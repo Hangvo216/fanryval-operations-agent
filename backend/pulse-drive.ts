@@ -1,7 +1,8 @@
 import fs from 'node:fs';
+import path from 'node:path';
 import { createHash } from 'node:crypto';
 import type { JWT } from 'google-auth-library';
-import { AgentError, requireValue } from './config.ts';
+import { AgentError, projectRoot, requireValue } from './config.ts';
 
 export const MAX_PULSE_CSV_BYTES = 2 * 1024 * 1024;
 
@@ -33,22 +34,24 @@ interface DriveListResponse {
   incompleteSearch?: boolean;
 }
 
-async function credentials(): Promise<JWT> {
+async function credentials(root: string): Promise<JWT> {
+  const localFile = path.join(root, 'secrets', 'pulse-drive-service-account.json');
+  const filename = fs.existsSync(localFile) ? localFile : process.env.GOOGLE_APPLICATION_CREDENTIALS;
+  requireValue(filename, 'PULSE_DRIVE_AUTH_NOT_CONFIGURED');
   try {
-    const filename = process.env.GOOGLE_APPLICATION_CREDENTIALS;
-    requireValue(filename, 'PULSE_DRIVE_AUTH_NOT_CONFIGURED');
-    const key = JSON.parse(fs.readFileSync(filename, 'utf8'));
+    const key = JSON.parse(fs.readFileSync(filename, 'utf8').replace(/^\uFEFF/, ''));
     requireValue(key.type === 'service_account' && typeof key.client_email === 'string'
-      && typeof key.private_key === 'string', 'PULSE_DRIVE_AUTH_NOT_CONFIGURED');
+      && typeof key.private_key === 'string', 'PULSE_DRIVE_INVALID_CREDENTIALS');
     const { JWT } = await import('google-auth-library');
     return new JWT({ email: key.client_email, key: key.private_key, scopes: ['https://www.googleapis.com/auth/drive.readonly'] });
   } catch {
-    throw new AgentError('PULSE_DRIVE_AUTH_NOT_CONFIGURED');
+    throw new AgentError('PULSE_DRIVE_INVALID_CREDENTIALS');
   }
 }
 
-export async function pulseDrive(folderId: string): Promise<PulseDrive> {
-  const auth = await credentials();
+export async function pulseDrive(folderId: string | null | undefined, root = projectRoot): Promise<PulseDrive> {
+  requireValue(folderId, 'PULSE_DRIVE_FOLDER_NOT_CONFIGURED');
+  const auth = await credentials(root);
   const base = 'https://www.googleapis.com/drive/v3/files';
 
   async function request(url: URL): Promise<Response> {
@@ -153,4 +156,15 @@ export async function pulseDrive(folderId: string): Promise<PulseDrive> {
       return bytes;
     },
   };
+}
+
+export async function checkPulseDriveAccess(folderId: string | null | undefined) {
+  const drive = await pulseDrive(folderId);
+  const files = await drive.list();
+  const samples = files.filter(file => file.name === 'pulse-drive-smoke.csv');
+  if (samples.length !== 1) {
+    return { status: 'folder-readable', csvCount: files.length, sampleCount: samples.length, sample: 'pulse-drive-smoke.csv' };
+  }
+  const bytes = await drive.download(samples[0]!);
+  return { status: 'verified', csvCount: files.length, sample: 'pulse-drive-smoke.csv', downloadedBytes: bytes.length };
 }

@@ -22,6 +22,7 @@ import {
 } from './movement-agent.ts';
 import type { MovementTarget, WorkflowSelection } from './movement-types.ts';
 import { executePulseImport, getPulseStatus, watchPulseImports } from './pulse-agent.ts';
+import { checkPulseDriveAccess } from './pulse-drive.ts';
 
 const PULSE_COMMANDS = ['pulse_import_agent:run', 'pulse_import_agent:watch', 'pulse_import_agent:status'] as const;
 
@@ -39,6 +40,7 @@ const COMMANDS = [
   'moving_master_skipped_new_agent:history',
   'moving_master_skipped_new_agent:summary',
   'moving_master_skipped_new_agent:preflight',
+  'pulse_import_agent:drive-check',
   ...PULSE_COMMANDS,
 ] as const;
 
@@ -197,10 +199,17 @@ export async function main(args: string[]) {
     return result;
   }
 
+  if (command === 'pulse_import_agent:drive-check') {
+    const result = await checkPulseDriveAccess(config.pulseImport?.folderId);
+    if (result.status !== 'verified') process.exitCode = 1;
+    return result;
+  }
+
   if (pulseCommand) {
     const target = operationsTarget ?? 'local-test';
     if (command === 'pulse_import_agent:status') return getPulseStatus(config, target);
     requireValue(config.pulseImport, 'PULSE_IMPORT_NOT_CONFIGURED');
+    requireValue(config.pulseImport.folderId, 'PULSE_DRIVE_FOLDER_NOT_CONFIGURED');
     requireValue(target !== 'production' || config.pulseImport.productionOrigin, 'PULSE_PRODUCTION_NOT_CONFIGURED');
     const pulseOptions = { config, target, dryRun, retryFailed };
     if (command === 'pulse_import_agent:watch') {

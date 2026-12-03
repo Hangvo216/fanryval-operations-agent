@@ -34,6 +34,7 @@ npm run moving_master_skipped_new_agent:history
 npm run moving_master_skipped_new_agent:summary
 
 # Pulse CSV imports from Google Drive
+npm run pulse_import_agent:drive-check
 npm run pulse_import_agent:run -- --dry-run
 npm run pulse_import_agent:run
 npm run pulse_import_agent:status
@@ -77,7 +78,11 @@ Add this optional block to `agent.config.json` and replace the folder ID with th
 }
 ```
 
-Enable the Drive API for a service account, share the folder with that account as a Viewer, and set `GOOGLE_APPLICATION_CREDENTIALS` to its private JSON credentials file. Keep the file outside the repo. For the default `local-test` target, set `PULSE_LOCAL_TEST_SUPABASE_KEY` to the local test gateway's publishable or anon key and set `PULSE_LOCAL_TEST_ADMIN_EMAIL` and `PULSE_LOCAL_TEST_ADMIN_PASSWORD` to an existing admin account's credentials. The local-test gateway is `http://127.0.0.1:57421`. To use `--target local` on port `54321`, set the same variables with the `PULSE_LOCAL_` prefix. Production requires `--target production`, `pulseImport.productionOrigin` set to the intended HTTPS Supabase origin, and the same variables with the `PULSE_PRODUCTION_` prefix. Use credentials that satisfy the target's existing admin authentication requirements.
+Enable the Drive API for a service account and share the folder with that account as a Viewer. Save the downloaded service-account JSON as `secrets/pulse-drive-service-account.json`. Git ignores this local directory. If this file is absent, the agent also accepts the existing `GOOGLE_APPLICATION_CREDENTIALS` environment variable.
+
+Upload one file named `pulse-drive-smoke.csv` directly into the folder and run `npm run pulse_import_agent:drive-check`. A `verified` result confirms that the agent listed the folder and downloaded the sample with a matching checksum. A `folder-readable` result confirms listing and shows how many smoke files were found. The command only reads Drive and does not need Supabase credentials. Remove the smoke file before running imports if it should not be ingested.
+
+For the default `local-test` import target, set `PULSE_LOCAL_TEST_SUPABASE_KEY` to the local test gateway's publishable or anon key and set `PULSE_LOCAL_TEST_ADMIN_EMAIL` and `PULSE_LOCAL_TEST_ADMIN_PASSWORD` to an existing admin account's credentials. The local-test gateway is `http://127.0.0.1:57421`. To use `--target local` on port `54321`, set the same variables with the `PULSE_LOCAL_` prefix. Production requires `--target production`, `pulseImport.productionOrigin` set to the intended HTTPS Supabase origin, and the same variables with the `PULSE_PRODUCTION_` prefix. Use credentials that satisfy the target's existing admin authentication requirements.
 
 Run `npm run pulse_import_agent:run -- --dry-run` to review files already in the folder. `npm run pulse_import_agent:run` then processes eligible `.csv` uploads directly inside that folder, oldest first. Files may be up to 2 MiB and must use UTF-8. Drive originals remain available in the folder. To poll automatically, enable `pulseImport.scheduling` and start `npm run pulse_import_agent:watch`. The watcher polls immediately, then at the configured interval while the process remains running. Windows Task Scheduler can also invoke the one-shot `run` command on an external schedule.
 
