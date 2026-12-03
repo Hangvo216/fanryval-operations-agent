@@ -12,6 +12,7 @@ import { runSupervisorProcess } from './supervisor-process.ts';
 
 const ENTRY_POINT = 'scripts/pulse-import.js';
 const MAX_APPLY_ATTEMPTS = 2;
+const PULSE_START_DELAY_MS = 5 * 60_000;
 const localOrigins = { local: 'http://127.0.0.1:54321', 'local-test': 'http://127.0.0.1:57421' };
 const fileIdPattern = /^[A-Za-z0-9_-]{1,128}$/;
 const hashPattern = /^[a-f0-9]{64}$/;
@@ -24,7 +25,7 @@ interface ReviewedRow {
   payload: { id: string; [key: string]: unknown };
 }
 
-type ImportRequest = { action: 'review'; csv: string } | { action: 'apply' | 'inspect'; batch: ReviewedRow[] };
+type ImportRequest = { action: 'review'; csv: string; startsAt: string } | { action: 'apply' | 'inspect'; batch: ReviewedRow[] };
 type ImportResponse =
   | { status: 'reviewed'; batch: ReviewedRow[] }
   | { status: 'no-change' | 'applied'; count: number }
@@ -43,6 +44,7 @@ interface LedgerEntry {
   acknowledged?: boolean;
   hold?: boolean;
   rowCount?: number;
+  startsAt?: string;
   invalidRows?: number[];
 }
 
@@ -53,6 +55,7 @@ interface FileResult {
   status: FileStatus;
   code: string;
   rowCount?: number;
+  startsAt?: string;
   invalidRows?: number[];
 }
 
@@ -193,8 +196,8 @@ export async function executePulseImport(options: PulseRunOptions) {
     }
 
     function entryResult(entry: LedgerEntry): FileResult {
-      const { fileId, name, status, code, rowCount, invalidRows } = entry;
-      return { fileId, name, status: status === 'pending' ? 'unresolved' : status, code, rowCount, invalidRows };
+      const { fileId, name, status, code, rowCount, startsAt, invalidRows } = entry;
+      return { fileId, name, status: status === 'pending' ? 'unresolved' : status, code, rowCount, startsAt, invalidRows };
     }
 
     async function read<T>(action: string, operation: () => Promise<T>, fileId?: string): Promise<T> {
@@ -313,7 +316,8 @@ export async function executePulseImport(options: PulseRunOptions) {
         return saveOutcome(entry, 'failed', error instanceof AgentError ? error.code : 'INVALID_CSV_ENCODING');
       }
       let reviewed: ImportResponse;
-      const request = { action: 'review' as const, csv };
+      const startsAt = new Date(Date.now() + PULSE_START_DELAY_MS).toISOString();
+      const request = { action: 'review' as const, csv, startsAt };
       try { reviewed = await read('review', () => importCsv(request), file.id); }
       catch (error) { return { ...identity, status: 'failed', code: errorCode(error) }; }
       if (reviewed.status === 'error' && reviewed.code === 'INVALID_PULSE_CSV') return saveOutcome(entry, 'failed', reviewed.code);
@@ -329,13 +333,17 @@ export async function executePulseImport(options: PulseRunOptions) {
       }
       if (reviewed.status !== 'reviewed') return { ...identity, status: 'failed',
         code: 'code' in reviewed ? reviewed.code : 'PULSE_IMPORTER_INVALID_RESULT' };
+      if (!reviewed.batch.every(row => row.payload.starts_at === startsAt)) {
+        return { ...identity, status: 'failed', code: 'PULSE_START_TIME_NOT_REVIEWED' };
+      }
       if (dryRun) {
         previewedHashes.add(sha256);
-        return { ...identity, status: 'ready', code: 'PULSE_PREVIEW_READY', rowCount: reviewed.batch.length };
+        return { ...identity, status: 'ready', code: 'PULSE_PREVIEW_READY', rowCount: reviewed.batch.length, startsAt };
       }
 
       entry.batch = reviewed.batch;
       entry.rowCount = reviewed.batch.length;
+      entry.startsAt = startsAt;
       delete entry.invalidRows;
       saveOutcome(entry, 'pending', 'PULSE_BATCH_REVIEWED');
       return apply(entry);

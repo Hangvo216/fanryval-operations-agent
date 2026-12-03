@@ -5,6 +5,14 @@ import type { JWT } from 'google-auth-library';
 import { AgentError, projectRoot, requireValue } from './config.ts';
 
 export const MAX_PULSE_CSV_BYTES = 2 * 1024 * 1024;
+const GOOGLE_SHEETS_MIME = 'application/vnd.google-apps.spreadsheet';
+const EXCEL_MIMES = new Set([
+  'application/vnd.ms-excel',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'application/vnd.ms-excel.sheet.macroenabled.12',
+  'application/vnd.ms-excel.sheet.binary.macroenabled.12',
+]);
+const MAX_EXCEL_CELLS = 300_000;
 
 export class PulseReadError extends AgentError {}
 
@@ -12,8 +20,10 @@ export interface PulseDriveFile {
   id: string;
   name: string;
   createdTime: string;
-  md5Checksum: string;
-  size: string;
+  format: 'google-sheet' | 'excel';
+  md5Checksum?: string;
+  size?: string;
+  version?: string;
 }
 
 export interface PulseDrive {
@@ -29,9 +39,48 @@ interface DriveFolderResponse {
 }
 
 interface DriveListResponse {
-  files?: (PulseDriveFile & { mimeType: string })[];
+  files?: (Omit<PulseDriveFile, 'format'> & { mimeType: string })[];
   nextPageToken?: string;
   incompleteSearch?: boolean;
+}
+
+export async function excelToPulseCsv(bytes: Buffer): Promise<Buffer> {
+  const { read, utils } = await import('xlsx');
+  try {
+    const workbook = read(bytes, { type: 'buffer', sheets: 0, cellFormula: false });
+    const sheet = workbook.Sheets[workbook.SheetNames[0] ?? ''];
+    requireValue(sheet?.['!ref'], 'PULSE_EXCEL_FIRST_SHEET_EMPTY');
+    const { s, e } = utils.decode_range(sheet['!ref']);
+    requireValue((e.r - s.r + 1) * (e.c - s.c + 1) <= MAX_EXCEL_CELLS, 'PULSE_EXCEL_SHEET_TOO_LARGE');
+    const csv = utils.sheet_to_csv(sheet);
+    requireValue(Buffer.byteLength(csv) <= MAX_PULSE_CSV_BYTES, 'PULSE_CSV_TOO_LARGE');
+    return Buffer.from(csv, 'utf8');
+  } catch (error) {
+    if (error instanceof AgentError) throw error;
+    throw new AgentError('PULSE_EXCEL_INVALID_WORKBOOK');
+  }
+}
+
+async function readDownload(response: Response): Promise<Buffer> {
+  requireValue(response.body, 'PULSE_DRIVE_EMPTY_RESPONSE');
+  const reader = response.body.getReader();
+  const parts: Buffer[] = [];
+  let count = 0;
+  try {
+    for (;;) {
+      const result = await reader.read().catch(() => { throw new PulseReadError('PULSE_DRIVE_DOWNLOAD_INTERRUPTED'); });
+      if (result.done) break;
+      count += result.value.byteLength;
+      if (count > MAX_PULSE_CSV_BYTES) {
+        await reader.cancel().catch(() => undefined);
+        throw new AgentError('PULSE_DRIVE_DOWNLOAD_TOO_LARGE');
+      }
+      parts.push(Buffer.from(result.value));
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  return Buffer.concat(parts, count);
 }
 
 async function credentials(root: string): Promise<JWT> {
@@ -103,7 +152,7 @@ export async function pulseDrive(folderId: string | null | undefined, root = pro
         const url = new URL(base);
         url.search = new URLSearchParams({
           q: `'${folderId}' in parents and trashed = false`, pageSize: '100',
-          fields: 'nextPageToken,incompleteSearch,files(id,name,createdTime,mimeType,md5Checksum,size)',
+          fields: 'nextPageToken,incompleteSearch,files(id,name,createdTime,mimeType,md5Checksum,size,version)',
           supportsAllDrives: 'true', includeItemsFromAllDrives: 'true', ...(pageToken ? { pageToken } : {}),
           ...(folder.driveId ? { corpora: 'drive', driveId: folder.driveId } : {}),
         }).toString();
@@ -111,11 +160,14 @@ export async function pulseDrive(folderId: string | null | undefined, root = pro
         const page = await response.json().catch(() => null) as DriveListResponse | null;
         requireValue(Array.isArray(page?.files) && !page.incompleteSearch, 'PULSE_DRIVE_LIST_INCOMPLETE');
         for (const file of page.files) {
-          if (typeof file?.name !== 'string' || !/\.csv$/i.test(file.name)
-            || typeof file.mimeType !== 'string' || file.mimeType.startsWith('application/vnd.google-apps.')) continue;
+          if (typeof file?.name !== 'string' || typeof file.mimeType !== 'string') continue;
+          const isExcel = EXCEL_MIMES.has(file.mimeType.toLowerCase())
+            || (!file.mimeType.startsWith('application/vnd.google-apps.') && /\.(xlsx|xls|xlsm|xlsb)$/i.test(file.name));
+          const format = file.mimeType === GOOGLE_SHEETS_MIME ? 'google-sheet' : isExcel ? 'excel' : null;
+          if (!format) continue;
           requireValue(typeof file.id === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(file.id)
             && typeof file.createdTime === 'string' && Number.isFinite(Date.parse(file.createdTime)), 'PULSE_DRIVE_INVALID_FILE');
-          files.set(file.id, file);
+          files.set(file.id, { ...file, format });
         }
         pageToken = page.nextPageToken;
         if (pageToken !== undefined) {
@@ -126,34 +178,23 @@ export async function pulseDrive(folderId: string | null | undefined, root = pro
       return [...files.values()];
     },
     async download(file) {
+      const fileUrl = `${base}/${encodeURIComponent(file.id)}`;
+      if (file.format === 'google-sheet') {
+        requireValue(file.version, 'PULSE_DRIVE_MISSING_VERSION');
+        const bytes = await readDownload(await request(new URL(`${fileUrl}/export?mimeType=text%2Fcsv`)));
+        const metadata = await request(new URL(`${fileUrl}?fields=version&supportsAllDrives=true`));
+        const current = await metadata.json().catch(() => null) as { version?: string } | null;
+        requireValue(current?.version === file.version, 'PULSE_DRIVE_FILE_CHANGED');
+        return bytes;
+      }
       const size = Number(file.size);
       requireValue(typeof file.size === 'string' && /^\d+$/.test(file.size)
-        && /^[a-f0-9]{32}$/i.test(file.md5Checksum), 'PULSE_DRIVE_MISSING_CHECKSUM');
-      requireValue(Number.isSafeInteger(size) && size <= MAX_PULSE_CSV_BYTES, 'PULSE_CSV_TOO_LARGE');
-      const url = new URL(`${base}/${encodeURIComponent(file.id)}?alt=media&supportsAllDrives=true`);
-      const response = await request(url);
-      requireValue(response.body, 'PULSE_DRIVE_EMPTY_RESPONSE');
-      const reader = response.body.getReader();
-      const parts: Buffer[] = [];
-      let count = 0;
-      try {
-        for (;;) {
-          const result = await reader.read().catch(() => { throw new PulseReadError('PULSE_DRIVE_DOWNLOAD_INTERRUPTED'); });
-          if (result.done) break;
-          count += result.value.byteLength;
-          if (count > MAX_PULSE_CSV_BYTES) {
-            await reader.cancel().catch(() => undefined);
-            throw new AgentError('PULSE_CSV_TOO_LARGE');
-          }
-          parts.push(Buffer.from(result.value));
-        }
-      } finally {
-        reader.releaseLock();
-      }
-      const bytes = Buffer.concat(parts, count);
+        && typeof file.md5Checksum === 'string' && /^[a-f0-9]{32}$/i.test(file.md5Checksum), 'PULSE_DRIVE_MISSING_CHECKSUM');
+      requireValue(Number.isSafeInteger(size) && size <= MAX_PULSE_CSV_BYTES, 'PULSE_DRIVE_DOWNLOAD_TOO_LARGE');
+      const bytes = await readDownload(await request(new URL(`${fileUrl}?alt=media&supportsAllDrives=true`)));
       const hash = createHash('md5').update(bytes).digest('hex');
-      requireValue(count === size && hash === file.md5Checksum.toLowerCase(), 'PULSE_DRIVE_FILE_CHANGED');
-      return bytes;
+      requireValue(bytes.length === size && hash === file.md5Checksum.toLowerCase(), 'PULSE_DRIVE_FILE_CHANGED');
+      return excelToPulseCsv(bytes);
     },
   };
 }
@@ -161,10 +202,8 @@ export async function pulseDrive(folderId: string | null | undefined, root = pro
 export async function checkPulseDriveAccess(folderId: string | null | undefined) {
   const drive = await pulseDrive(folderId);
   const files = await drive.list();
-  const samples = files.filter(file => file.name === 'pulse-drive-smoke.csv');
-  if (samples.length !== 1) {
-    return { status: 'folder-readable', csvCount: files.length, sampleCount: samples.length, sample: 'pulse-drive-smoke.csv' };
-  }
-  const bytes = await drive.download(samples[0]!);
-  return { status: 'verified', csvCount: files.length, sample: 'pulse-drive-smoke.csv', downloadedBytes: bytes.length };
+  const [sample] = files.sort((a, b) => a.id.localeCompare(b.id, 'en'));
+  if (!sample) return { status: 'folder-readable', spreadsheetCount: 0 };
+  const bytes = await drive.download(sample);
+  return { status: 'verified', spreadsheetCount: files.length, sample: sample.name, csvBytes: bytes.length };
 }
