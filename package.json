@@ -7,6 +7,11 @@
     "node": ">=24.14.0"
   },
   "scripts": {
+    "marketing_agent:run": "node backend/cli.ts marketing_agent:run",
+    "marketing_agent:start": "node backend/cli.ts marketing_agent:start",
+    "marketing_agent:stop": "node backend/cli.ts marketing_agent:stop",
+    "marketing_agent:status": "node backend/cli.ts marketing_agent:status",
+    "marketing_agent:smoke": "node scripts/marketing-smoke.ts",
     "config:init": "node backend/cli.ts config:init",
     "preflight": "node backend/cli.ts preflight",
     "weekly_sync_agent:normal": "node backend/cli.ts weekly_sync_agent:normal",

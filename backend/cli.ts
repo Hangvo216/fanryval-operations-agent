@@ -23,10 +23,12 @@ import {
 import type { MovementTarget, WorkflowSelection } from './movement-types.ts';
 import { executePulseImport, getPulseStatus, watchPulseImports } from './pulse-agent.ts';
 import { checkPulseDriveAccess } from './pulse-drive.ts';
+import { marketingStatus, runMarketing, stopMarketing, watchMarketing } from './marketing-agent.ts';
 
 const PULSE_COMMANDS = ['pulse_import_agent:run', 'pulse_import_agent:watch', 'pulse_import_agent:status'] as const;
 
 const COMMANDS = [
+  'marketing_agent:run', 'marketing_agent:start', 'marketing_agent:stop', 'marketing_agent:status',
   'config:init',
   'config:check',
   'preflight',
@@ -186,6 +188,23 @@ export async function main(args: string[]) {
   }
 
   const config = loadConfig(configFile);
+  if (command === 'marketing_agent:status') return marketingStatus(config);
+  if (command === 'marketing_agent:stop') return stopMarketing(config);
+  if (command === 'marketing_agent:run' || command === 'marketing_agent:start') {
+    const controller = new AbortController();
+    const shutdown = () => controller.abort();
+    for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, shutdown);
+    try {
+      if (command === 'marketing_agent:start') {
+        const result = await watchMarketing({ config, signal: controller.signal });
+        if (result.status.state === 'held') process.exitCode = 1;
+        return result;
+      }
+      const result = await runMarketing({ config, signal: controller.signal });
+      if (result.state === 'held' || result.state === 'failed') process.exitCode = 1;
+      return result;
+    } finally { for (const signal of ['SIGINT', 'SIGTERM'] as const) process.removeListener(signal, shutdown); }
+  }
   if (command === 'config:check') {
     return {
       status: 'valid',

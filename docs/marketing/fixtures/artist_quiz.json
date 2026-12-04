@@ -1,0 +1,66 @@
+{
+  "schema_version": 1,
+  "job_id": "10000000-0000-4000-8000-000000000002",
+  "template_version": "fanryval-marketing-v1.0.0",
+  "video_type": "artist_quiz",
+  "artist": {
+    "id": "synthetic-artist",
+    "display_name": "Synthetic Test Artist"
+  },
+  "challenges": [
+    {
+      "question_id": "synthetic-question-1",
+      "question_version": "v1",
+      "difficulty": "EASY",
+      "question": "Which option is number 1?",
+      "options": [
+        "One",
+        "Two",
+        "Three",
+        "Four"
+      ],
+      "correct_option_index": 0
+    },
+    {
+      "question_id": "synthetic-question-2",
+      "question_version": "v1",
+      "difficulty": "MEDIUM",
+      "question": "Which option is number 2?",
+      "options": [
+        "One",
+        "Two",
+        "Three",
+        "Four"
+      ],
+      "correct_option_index": 1
+    },
+    {
+      "question_id": "synthetic-question-3",
+      "question_version": "v1",
+      "difficulty": "HARD",
+      "question": "Which option is number 3?",
+      "options": [
+        "One",
+        "Two",
+        "Three",
+        "Four"
+      ],
+      "correct_option_index": 2
+    }
+  ],
+  "hook": "Can you answer all three?",
+  "closing_cta": "Play on FanRyval",
+  "preset": "minimal",
+  "assets": {
+    "portrait": null,
+    "background": null
+  },
+  "output": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 30,
+    "duration_seconds": 22,
+    "frames": 660
+  },
+  "promotion_cleared": true
+}

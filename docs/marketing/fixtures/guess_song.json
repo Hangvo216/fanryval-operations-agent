@@ -1,0 +1,63 @@
+{
+  "schema_version": 1,
+  "job_id": "10000000-0000-4000-8000-000000000001",
+  "template_version": "fanryval-marketing-v1.0.0",
+  "video_type": "guess_song",
+  "artist": {
+    "id": "synthetic-artist",
+    "display_name": "Synthetic Test Artist"
+  },
+  "challenges": [
+    {
+      "song_id": "renderer-fixture-song-1",
+      "clip_id": "synthetic-clip-1",
+      "clip_version": "sine-v1",
+      "difficulty": "EASY",
+      "answer": "Synthetic Tone 1",
+      "audio": {
+        "id": "synthetic-clip-1",
+        "version": "sine-v1",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "song_id": "renderer-fixture-song-2",
+      "clip_id": "synthetic-clip-2",
+      "clip_version": "sine-v1",
+      "difficulty": "MEDIUM",
+      "answer": "Synthetic Tone 2",
+      "audio": {
+        "id": "synthetic-clip-2",
+        "version": "sine-v1",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "song_id": "renderer-fixture-song-3",
+      "clip_id": "synthetic-clip-3",
+      "clip_version": "sine-v1",
+      "difficulty": "HARD",
+      "answer": "Synthetic Tone 3",
+      "audio": {
+        "id": "synthetic-clip-3",
+        "version": "sine-v1",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      }
+    }
+  ],
+  "hook": "Can you answer all three?",
+  "closing_cta": "Play on FanRyval",
+  "preset": "minimal",
+  "assets": {
+    "portrait": null,
+    "background": null
+  },
+  "output": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 30,
+    "duration_seconds": 22,
+    "frames": 660
+  },
+  "promotion_cleared": true
+}

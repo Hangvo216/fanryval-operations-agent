@@ -17,6 +17,21 @@
   "server": { "port": 4781 },
   "scheduling": { "enabled": false, "dayOfWeek": null, "localTime": null, "timeZone": null, "missedPolicy": "manual-review" },
   "pulseImport": { "folderId": null, "scheduling": { "enabled": false, "intervalSeconds": 300 } },
+  "marketing": {
+    "enabled": false,
+    "contractVersion": "fanryval-marketing-worker-v1",
+    "baseUrl": "http://127.0.0.1:54321/functions/v1/marketing-worker/v1",
+    "workerId": "desktop-marketing-1",
+    "pollSeconds": 15,
+    "renderer": {
+      "checkout": "A:/CODING/music-history-youtube-channel-import/marketing",
+      "executable": "C:/nvm4w/nodejs/node.exe",
+      "args": ["node_modules/tsx/dist/cli.mjs", "renderer/single-job-cli.ts"],
+      "assetManifest": "A:/CODING/music-history-youtube-channel-import/marketing/contract/approved-assets.json",
+      "ffprobe": "ffprobe",
+      "timeoutMs": 900000
+    }
+  },
   "movement": {
     "exportEntryPoint": "scripts/export-master-skipped-new.js",
     "movementEntryPoint": "verified_movement.py"

@@ -2,6 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { validateSchedule } from './schedule-config.ts';
+import { validateMarketingConfig } from './marketing-settings.ts';
+import type { MarketingConfig } from './marketing-settings.ts';
 import type { SchedulePreference } from './schedule-config.ts';
 
 export const projectRoot = fileURLToPath(new URL('../', import.meta.url));
@@ -55,6 +57,7 @@ export interface AgentConfig {
   scheduling: SchedulePreference | { enabled: false };
   movement?: MovementConfig;
   pulseImport?: PulseImportConfig;
+  marketing?: MarketingConfig;
 }
 
 function object(value: unknown, keys: string[], optionalKeys: string[] = []): asserts value is Record<string, unknown> {
@@ -164,7 +167,7 @@ function validatePulseImportConfig(value: unknown): void {
 }
 
 export function validateConfig(value: unknown): AgentConfig {
-  object(value, ['schemaVersion', 'sync', 'importer', 'storage', 'server', 'scheduling'], ['movement', 'pulseImport']);
+  object(value, ['schemaVersion', 'sync', 'importer', 'storage', 'server', 'scheduling'], ['movement', 'pulseImport', 'marketing']);
   requireValue(value.schemaVersion === 1, 'UNSUPPORTED_CONFIG_VERSION');
   object(value.sync, ['checkout', 'executable', 'args', 'entryPoint']);
   object(value.importer, ['checkout', 'executable', 'args', 'prepareEntryPoint', 'reviewEntryPoint']);
@@ -191,6 +194,7 @@ export function validateConfig(value: unknown): AgentConfig {
     validateMovementConfig(value.movement);
   }
   if (value.pulseImport !== undefined) validatePulseImportConfig(value.pulseImport);
+  if (value.marketing !== undefined) validateMarketingConfig(value.marketing);
   return value as unknown as AgentConfig;
 }
 
@@ -224,6 +228,7 @@ export function storagePaths(config: AgentConfig, root = projectRoot) {
   const logs = resolvePhysical(path.resolve(root, config.storage.logDirectory));
   const movement = resolveMovementConfig(config);
   const checkouts = new Set([config.sync.checkout, config.importer.checkout, movement.exportCheckout, movement.movementCheckout]);
+  if (config.marketing) checkouts.add(config.marketing.renderer.checkout);
   for (const target of [state, logs]) {
     requireValue(isWithin(runtimeRoot, target) && target !== runtimeRoot, 'UNSAFE_STORAGE_PATH');
     for (const checkout of checkouts) {

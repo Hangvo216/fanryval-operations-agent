@@ -1,0 +1,42 @@
+{
+  "contract_version": "fanryval-marketing-worker-v1",
+  "template_version": "fanryval-marketing-v1.0.0",
+  "claim_request": {
+    "worker_id": "fixture-worker",
+    "claim_request_id": "30000000-0000-4000-8000-000000000001",
+    "max_attempts": 3,
+    "lease_seconds": 60
+  },
+  "claim_response": {
+    "contract_version": "fanryval-marketing-worker-v1",
+    "claim": {
+      "job_id": "10000000-0000-4000-8000-000000000001",
+      "attempt": 1,
+      "lease_token": "FIXTURE_ONLY_TOKEN_NOT_A_CREDENTIAL",
+      "lease_expires_at": "2000-01-01T00:00:00.000Z",
+      "input_fixture": "guess_song.json"
+    }
+  },
+  "renderer_success": {
+    "event": "result",
+    "schema_version": 1,
+    "renderer_version": "fanryval-marketing-v1.0.0",
+    "job_id": "10000000-0000-4000-8000-000000000001",
+    "attempt_id": "20000000-0000-4000-8000-000000000001",
+    "status": "succeeded",
+    "output": {
+      "path": "output.mp4",
+      "duration_seconds": 22,
+      "width": 1080,
+      "height": 1920,
+      "fps": 30,
+      "frames": 660,
+      "video_codec": "h264",
+      "pixel_format": "yuv420p",
+      "audio_codec": "aac",
+      "size_bytes": 1000,
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    }
+  },
+  "note": "Synthetic illustrative metadata; input_fixture must be expanded to input for an actual response. Expiry is intentionally historical. No playable MP4 or production IDs."
+}

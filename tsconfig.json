@@ -11,5 +11,5 @@
     "erasableSyntaxOnly": true,
     "skipLibCheck": true
   },
-  "include": ["backend", "tests"]
+  "include": ["backend", "tests", "scripts"]
 }
