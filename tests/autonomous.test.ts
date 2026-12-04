@@ -147,3 +147,78 @@ test('resolveDatabaseUrl loads production from .env.production.local and rejects
   assert.match(resolveDatabaseUrl(cfg, 'local-test')!, /57422/);
   assert.match(resolveDatabaseUrl(cfg, 'local')!, /54322/);
 });
+
+test('ownerOperationsPort accepts partial channel failures and superseded interrupted attempts in batch sync and finalizeWeeklySync', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fanryval-partial-sync-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const week = '2026-W49';
+  const executionId = '2026-12-04_120000_000001';
+  const writeJson = (rel: string, data: unknown) => {
+    const target = path.join(dir, rel);
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.writeFileSync(target, JSON.stringify(data));
+  };
+  const attempts: Array<{ batch: string; attempt: number; directory: string }> = [];
+  const batchStates: Record<string, { status: string; channels_failed: number }> = {};
+  const batchManifest: Record<string, unknown> = {};
+  for (let n = 1; n <= 10; n++) {
+    const number = String(n).padStart(2, '0');
+    const dir1 = `provenance/batch-${number}-attempt-1`;
+    attempts.push({ batch: number, attempt: 1, directory: dir1 });
+    fs.mkdirSync(path.join(dir, 'sync_logs', executionId, dir1), { recursive: true });
+    if (n === 2) {
+      const dir2 = `provenance/batch-${number}-attempt-2`;
+      attempts.push({ batch: number, attempt: 2, directory: dir2 });
+      writeJson(`sync_logs/${executionId}/${dir2}/child_complete.json`, { status: 'complete' });
+    } else {
+      writeJson(`sync_logs/${executionId}/${dir1}/child_complete.json`, { status: 'complete' });
+    }
+    const failed = n === 1 ? 1 : 0;
+    const failedList = n === 1 ? [{ channel: 'SkippedChannel', error_types: ['timeout'] }] : [];
+    writeJson(`sync_logs/${executionId}/batch-${number}-result.json`, {
+      channels_failed: failed,
+      failed_channels: n === 1 ? [{ channel: 'SkippedChannel', errors: [{ type: 'timeout' }] }] : [],
+      fatal_system_error: null,
+    });
+    batchStates[number] = { status: 'complete', channels_failed: failed };
+    batchManifest[number] = { ...batchStates[number], failed_channels: failedList, outcome_known: true, last_error_type: null };
+  }
+  writeJson(`sync_logs/${executionId}/completion_manifest.json`, {
+    schema_version: 1, run_id: week, execution_id: executionId, sync_status: 'complete', exit_code: 0,
+    eligible_for_import: true, blocking_reasons: [], batches: batchManifest,
+    weekly_changed_files: [], execution_changed_files: [],
+  });
+  writeJson(`weekly_sync_state/${week}.json`, {
+    run_id: week, last_execution_id: executionId, status: 'complete',
+    backup: { status: 'complete' }, batches: batchStates,
+  });
+  writeJson(`weekly_sync_state/${week}.provenance`, {
+    schema_version: 1, run_id: week, executions: [{ execution_id: executionId, attempts }],
+  });
+  const mockSupervisor = path.join(dir, 'weekly_sync.py');
+  fs.writeFileSync(mockSupervisor, `import json
+payload = {
+    "schema_version": 1, "accepted": True, "state": "completed", "exit_code": 0,
+    "status": {
+        "schema_version": 1, "status": "complete", "run_id": ${JSON.stringify(week)},
+        "last_execution_id": ${JSON.stringify(executionId)}, "recovery_required": False,
+        "backup": {"status": "complete"}, "lock": {"active": False}, "batches": {},
+    },
+}
+print(json.dumps(payload))
+`);
+  const importerCheckout = path.resolve(import.meta.dirname, '../../music-history');
+  const cfg: AgentConfig = {
+    schemaVersion: 1,
+    sync: { checkout: dir, executable: 'python', args: [], entryPoint: 'weekly_sync.py' },
+    importer: { checkout: importerCheckout, executable: process.execPath, args: [], prepareEntryPoint: 'scripts/prepare-song-csv.js', reviewEntryPoint: 'scripts/weekly-import-review.js' },
+    storage: { stateDirectory: path.join(dir, 'runtime/state'), logDirectory: path.join(dir, 'runtime/logs') },
+    server: { port: 4781 },
+    scheduling: { enabled: false },
+  };
+  const owner = ownerOperationsPort(cfg, { target: 'local' });
+  const batch01 = await owner.sync(undefined, '01');
+  assert.equal(batch01.executionId, executionId);
+  const finalized = await owner.finalizeWeeklySync!();
+  assert.equal(finalized, executionId);
+});

@@ -122,8 +122,9 @@ export function ownerOperationsPort(config: AgentConfig, options: { target: Exec
     const outcome = manifest.batches?.[batch];
     requireValue(manifest.execution_id === executionId && manifest.run_id === week
       && checkpoint.backup?.status === 'complete' && checkpoint.batches?.[batch]?.status === 'complete'
-      && outcome?.status === 'complete' && outcome.outcome_known && outcome.channels_failed === 0
-      && Array.isArray(outcome.failed_channels) && outcome.failed_channels.length === 0, 'BATCH_SYNC_NOT_COMPLETE');
+      && outcome?.status === 'complete' && outcome.outcome_known
+      && typeof outcome.channels_failed === 'number' && Number.isSafeInteger(outcome.channels_failed) && outcome.channels_failed >= 0
+      && Array.isArray(outcome.failed_channels), 'BATCH_SYNC_NOT_COMPLETE');
     const changed = manifest.weekly_changed_files.filter((file: any) => file.origin_batch === batch);
     const planner = await ownerModule(config, 'weekly-import-plan.js');
     const verified = changed.length ? planner.verifySelectedInputs({ sourceRoot,
