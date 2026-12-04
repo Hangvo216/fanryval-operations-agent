@@ -41,7 +41,8 @@ function fixture(t: test.TestContext, listing = [uploaded('a')]) {
     scheduling: { enabled: false },
     pulseImport: { folderId: 'folder' },
   });
-  const drive = { list: async () => [...listing], download: async () => Buffer.from('headline\nA post') };
+  const drive = { list: async () => [...listing], download: async () => Buffer.from('headline\nA post'),
+    moveToProcessed: async (_fileId: string, _folderId: string) => {} };
   return { config, root, target: 'local-test' as const, drive, retryDelayMs: 1 };
 }
 
@@ -170,4 +171,103 @@ test('Pulse rejects overlapping runs against the same target', async t => {
   } } });
   try { await assert.rejects(executePulseImport(options), { code: 'CONCURRENT_RUN_IN_PROGRESS' }); }
   finally { release(); await owner; }
+});
+
+test('Pulse moves only verified imports, never previews or identical copies', async t => {
+  const options = fixture(t, [uploaded('a'), uploaded('copy')]);
+  options.config.pulseImport!.processedFolderId = 'processed';
+  const actions: string[] = [];
+  options.drive.moveToProcessed = async (fileId, folderId) => { actions.push(`move:${fileId}:${folderId}`); };
+  const run = (dryRun = false) => executePulseImport({ ...options, dryRun, async importer(request) {
+    actions.push(request.action);
+    if (request.action === 'review') return { status: 'reviewed', batch: batchFor(request.startsAt) };
+    return request.action === 'apply' ? { status: 'applied', count: 1 } : { status: 'satisfied' };
+  } });
+  await run(true);
+  assert.deepEqual(actions, ['review']);
+  actions.length = 0;
+  const report = await run();
+  assert.deepEqual(actions, ['review', 'apply', 'inspect', 'move:a:processed']);
+  assert.equal(report.moves[0]?.status, 'moved');
+  await run();
+  assert.equal(actions.filter(action => action.startsWith('move:')).length, 1);
+});
+
+test('Pulse retries a failed move even after the file disappears from the source, without importing again', async t => {
+  const options = fixture(t);
+  options.config.pulseImport!.processedFolderId = 'processed';
+  let moves = 0;
+  let applies = 0;
+  options.drive.moveToProcessed = async () => {
+    moves++;
+    if (moves === 1) throw new Error('Move response lost');
+  };
+  const run = () => executePulseImport({ ...options, async importer(request) {
+    if (request.action === 'review') return { status: 'reviewed', batch: batchFor(request.startsAt) };
+    if (request.action === 'apply') { applies++; return { status: 'applied', count: 1 }; }
+    return { status: 'satisfied' };
+  } });
+  assert.equal((await run()).status, 'attention-required');
+  assert.equal(getPulseStatus(options.config, options.target, options.root).pendingMoves.length, 1);
+  options.drive.list = async () => [];
+  assert.equal((await run()).status, 'completed');
+  assert.equal(getPulseStatus(options.config, options.target, options.root).pendingMoves.length, 0);
+  assert.equal(moves, 2);
+  assert.equal(applies, 1);
+});
+
+test('Pulse leaves invalid and unconfirmed imports in the source folder', async t => {
+  for (const invalid of [true, false]) {
+    const options = fixture(t);
+    options.config.pulseImport!.processedFolderId = 'processed';
+    options.drive.moveToProcessed = async () => { assert.fail('Must not move an unsuccessful import'); };
+    const report = await executePulseImport({ ...options, async importer(request) {
+      if (request.action === 'review') return invalid ? { status: 'invalid', rows: [2] }
+        : { status: 'reviewed', batch: batchFor(request.startsAt) };
+      return request.action === 'apply' ? { status: 'applied', count: 1 } : { status: 'changed' };
+    } });
+    assert.equal(report.status, 'attention-required');
+    assert.deepEqual(report.moves, []);
+  }
+});
+
+test('Pulse moves a recovered verified batch without applying it twice', async t => {
+  const options = fixture(t);
+  options.config.pulseImport!.processedFolderId = 'processed';
+  let moves = 0;
+  let applies = 0;
+  options.drive.moveToProcessed = async () => { moves++; };
+  const run = () => executePulseImport({ ...options, async importer(request) {
+    if (request.action === 'review') return { status: 'reviewed', batch: batchFor(request.startsAt) };
+    if (request.action === 'apply') { applies++; throw new PulseReadError('PULSE_IMPORTER_TIMEOUT'); }
+    return { status: 'satisfied' };
+  } });
+  await run();
+  assert.equal(moves, 0);
+  await run();
+  assert.equal(moves, 1);
+  assert.equal(applies, 1);
+});
+
+test('Pulse rejects an invalid or identical processed folder ID', t => {
+  const { config } = fixture(t);
+  for (const processedFolderId of ['folder', '', 'bad/id', null]) {
+    assert.throws(() => validateConfig({ ...config, pulseImport: { ...config.pulseImport, processedFolderId } }),
+      { code: 'INVALID_PROCESSED_FOLDER_ID' });
+  }
+});
+
+test('Pulse keeps no-change files and imports without an archive destination in place', async t => {
+  for (const noChange of [true, false]) {
+    const options = fixture(t);
+    if (noChange) options.config.pulseImport!.processedFolderId = 'processed';
+    options.drive.moveToProcessed = async () => { assert.fail('File should remain in the source folder'); };
+    const report = await executePulseImport({ ...options, async importer(request) {
+      if (request.action === 'review') return noChange ? { status: 'no-change', count: 1 }
+        : { status: 'reviewed', batch: batchFor(request.startsAt) };
+      return request.action === 'apply' ? { status: 'applied', count: 1 } : { status: 'satisfied' };
+    } });
+    assert.equal(report.status, 'completed');
+    assert.deepEqual(report.moves, []);
+  }
 });

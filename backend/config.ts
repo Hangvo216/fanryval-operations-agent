@@ -43,6 +43,7 @@ export interface ResolvedMovementConfig {
 
 export interface PulseImportConfig {
   folderId: string | null;
+  processedFolderId?: string;
   productionOrigin?: string;
   scheduling?: { enabled: boolean; intervalSeconds: number };
 }
@@ -149,9 +150,13 @@ export function resolveMovementConfig(config: AgentConfig): ResolvedMovementConf
 }
 
 function validatePulseImportConfig(value: unknown): void {
-  object(value, ['folderId'], ['productionOrigin', 'scheduling']);
+  object(value, ['folderId'], ['processedFolderId', 'productionOrigin', 'scheduling']);
   requireValue(value.folderId === null || (typeof value.folderId === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(value.folderId)),
     'INVALID_DRIVE_FOLDER_ID');
+  if (value.processedFolderId !== undefined) {
+    requireValue(typeof value.processedFolderId === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(value.processedFolderId)
+      && value.processedFolderId !== value.folderId, 'INVALID_PROCESSED_FOLDER_ID');
+  }
   if (value.productionOrigin !== undefined) {
     requireValue(typeof value.productionOrigin === 'string', 'INVALID_PULSE_PRODUCTION_ORIGIN');
     const url = URL.parse(value.productionOrigin);

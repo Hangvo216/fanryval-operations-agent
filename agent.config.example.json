@@ -16,7 +16,7 @@
   "storage": { "stateDirectory": "runtime/state", "logDirectory": "runtime/logs" },
   "server": { "port": 4781 },
   "scheduling": { "enabled": false, "dayOfWeek": null, "localTime": null, "timeZone": null, "missedPolicy": "manual-review" },
-  "pulseImport": { "folderId": null, "scheduling": { "enabled": false, "intervalSeconds": 300 } },
+  "pulseImport": { "folderId": null, "processedFolderId": "YOUR_PROCESSED_FOLDER_ID", "scheduling": { "enabled": false, "intervalSeconds": 300 } },
   "marketing": {
     "enabled": false,
     "contractVersion": "fanryval-marketing-worker-v1",

@@ -29,6 +29,7 @@ export interface PulseDriveFile {
 export interface PulseDrive {
   list(): Promise<PulseDriveFile[]>;
   download(file: PulseDriveFile): Promise<Buffer>;
+  moveToProcessed(fileId: string, processedFolderId: string): Promise<void>;
 }
 
 interface DriveFolderResponse {
@@ -83,7 +84,7 @@ async function readDownload(response: Response): Promise<Buffer> {
   return Buffer.concat(parts, count);
 }
 
-async function credentials(root: string): Promise<JWT> {
+async function credentials(root: string, writable: boolean): Promise<JWT> {
   const localFile = path.join(root, 'secrets', 'pulse-drive-service-account.json');
   const filename = fs.existsSync(localFile) ? localFile : process.env.GOOGLE_APPLICATION_CREDENTIALS;
   requireValue(filename, 'PULSE_DRIVE_AUTH_NOT_CONFIGURED');
@@ -92,18 +93,20 @@ async function credentials(root: string): Promise<JWT> {
     requireValue(key.type === 'service_account' && typeof key.client_email === 'string'
       && typeof key.private_key === 'string', 'PULSE_DRIVE_INVALID_CREDENTIALS');
     const { JWT } = await import('google-auth-library');
-    return new JWT({ email: key.client_email, key: key.private_key, scopes: ['https://www.googleapis.com/auth/drive.readonly'] });
+    return new JWT({ email: key.client_email, key: key.private_key,
+      scopes: [writable ? 'https://www.googleapis.com/auth/drive' : 'https://www.googleapis.com/auth/drive.readonly'] });
   } catch {
     throw new AgentError('PULSE_DRIVE_INVALID_CREDENTIALS');
   }
 }
 
-export async function pulseDrive(folderId: string | null | undefined, root = projectRoot): Promise<PulseDrive> {
+export async function pulseDrive(folderId: string | null | undefined, root = projectRoot, processedFolderId?: string): Promise<PulseDrive> {
   requireValue(folderId, 'PULSE_DRIVE_FOLDER_NOT_CONFIGURED');
-  const auth = await credentials(root);
+  requireValue(!processedFolderId || processedFolderId !== folderId, 'INVALID_PROCESSED_FOLDER_ID');
+  const auth = await credentials(root, Boolean(processedFolderId));
   const base = 'https://www.googleapis.com/drive/v3/files';
 
-  async function request(url: URL): Promise<Response> {
+  async function request(url: URL, method = 'GET'): Promise<Response> {
     let token: string | null | undefined;
     try {
       ({ token } = await auth.getAccessToken());
@@ -117,6 +120,7 @@ export async function pulseDrive(folderId: string | null | undefined, root = pro
     let response: Response;
     try {
       response = await fetch(url, {
+        method,
         headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(20_000), redirect: 'error',
       });
     } catch {
@@ -139,6 +143,27 @@ export async function pulseDrive(folderId: string | null | undefined, root = pro
   }
 
   return {
+    async moveToProcessed(fileId, destination) {
+      requireValue(destination === processedFolderId && destination !== folderId, 'PULSE_PROCESSED_FOLDER_NOT_CONFIGURED');
+      const folderResponse = await request(new URL(`${base}/${encodeURIComponent(destination)}?fields=id,mimeType,trashed&supportsAllDrives=true`));
+      const folder = await folderResponse.json().catch(() => null) as DriveFolderResponse | null;
+      requireValue(folder?.id === destination && !folder.trashed && folder.mimeType === 'application/vnd.google-apps.folder',
+        'PULSE_DRIVE_INVALID_PROCESSED_FOLDER');
+      const fileUrl = `${base}/${encodeURIComponent(fileId)}`;
+      const metadata = await request(new URL(`${fileUrl}?fields=parents,trashed&supportsAllDrives=true`));
+      const current = await metadata.json().catch(() => null) as { parents?: string[]; trashed?: boolean } | null;
+      requireValue(current && !current.trashed && Array.isArray(current.parents), 'PULSE_DRIVE_INVALID_FILE');
+      // A timed-out PATCH may already have moved the file. Check parents before retrying.
+      if (current.parents.includes(destination) && !current.parents.includes(folderId)) return;
+      requireValue(current.parents.includes(folderId), 'PULSE_DRIVE_SOURCE_PARENT_CHANGED');
+      const url = new URL(fileUrl);
+      url.search = new URLSearchParams({ addParents: destination, removeParents: folderId,
+        fields: 'id,parents', supportsAllDrives: 'true' }).toString();
+      const response = await request(url, 'PATCH');
+      const moved = await response.json().catch(() => null) as { id?: string; parents?: string[] } | null;
+      requireValue(moved?.id === fileId && Array.isArray(moved.parents)
+        && moved.parents.includes(destination) && !moved.parents.includes(folderId), 'PULSE_DRIVE_MOVE_UNCONFIRMED');
+    },
     async list() {
       const folderUrl = new URL(`${base}/${encodeURIComponent(folderId)}?fields=id,mimeType,trashed,driveId&supportsAllDrives=true`);
       const folderResponse = await request(folderUrl);

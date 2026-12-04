@@ -38,6 +38,7 @@ interface LedgerEntry {
   name: string;
   sha256: string;
   status: 'pending' | 'successful' | 'skipped' | 'failed';
+  archive?: { folderId: string; status: 'pending' | 'moved'; code?: string };
   code: string;
   attempts: number;
   batch?: ReviewedRow[];
@@ -121,6 +122,9 @@ function readLedger(filename: string): LedgerEntry[] {
       && typeof item.fileId === 'string' && fileIdPattern.test(item.fileId) && typeof item.name === 'string'
       && typeof item.sha256 === 'string' && hashPattern.test(item.sha256) && typeof item.code === 'string'
       && codePattern.test(item.code) && Number.isInteger(item.attempts) && Number(item.attempts) >= 0
+      && (item.archive === undefined || (object(item.archive) && typeof item.archive.folderId === 'string'
+        && fileIdPattern.test(item.archive.folderId) && ['pending', 'moved'].includes(String(item.archive.status))
+        && (item.archive.code === undefined || (typeof item.archive.code === 'string' && codePattern.test(item.archive.code)))))
       && (item.status === 'pending' ? isReviewedBatch(item.batch) : ['successful', 'skipped', 'failed'].includes(String(item.status)))), 'INVALID_PULSE_LEDGER');
     return raw.files;
   } catch {
@@ -157,10 +161,13 @@ export function getPulseStatus(config: AgentConfig, target: Target, root = proje
   const entries = readLedger(scope.ledgerPath);
   const latest = fs.existsSync(scope.latestPath) ? JSON.parse(fs.readFileSync(scope.latestPath, 'utf8')) : null;
   const pending = entries.filter(item => item.status === 'pending');
+  const pendingMoves = entries.filter(item => item.archive?.status === 'pending')
+    .map(({ fileId, name, archive }) => ({ fileId, name, ...archive }));
   return {
-    status: pending.length ? 'attention-required' : latest?.status ?? 'not-started',
+    status: pending.length || pendingMoves.length ? 'attention-required' : latest?.status ?? 'not-started',
     target,
     latest,
+    pendingMoves,
     pending: pending.map(({ fileId, name, code, attempts, hold }) => ({ fileId, name, code, attempts, hold: Boolean(hold) })),
   };
 }
@@ -176,6 +183,7 @@ export async function executePulseImport(options: PulseRunOptions) {
     const ledger = readLedger(scope.ledgerPath);
     const importCsv = options.importer ?? createImporter(config, target, scope.origin);
     const files: FileResult[] = [];
+    const moves: { fileId: string; name: string; folderId: string; status: 'pending' | 'moved'; code?: string }[] = [];
     const previewedHashes = new Set<string>();
     const startedAt = new Date().toISOString();
     const logPath = path.join(scope.logs, `${runId}.jsonl`);
@@ -359,11 +367,31 @@ export async function executePulseImport(options: PulseRunOptions) {
           recovered.add(entry.fileId);
         }
       }
-      const drive = options.drive ?? await pulseDrive(scope.pulse.folderId, root);
+      const drive = options.drive ?? await pulseDrive(scope.pulse.folderId, root, dryRun ? undefined : scope.pulse.processedFolderId);
       const listed = await read('list', () => drive.list());
       listed.sort((a, b) => Date.parse(a.createdTime) - Date.parse(b.createdTime) || a.id.localeCompare(b.id, 'en'));
       for (const file of listed) {
         if (!recovered.has(file.id)) record(await processFile(drive, file));
+      }
+      if (!dryRun && scope.pulse.processedFolderId) {
+        const listedIds = new Set(listed.map(file => file.id));
+        for (const entry of ledger.filter(item => item.status === 'successful'
+          && item.archive?.status !== 'moved' && (listedIds.has(item.fileId) || item.archive?.status === 'pending'))) {
+          // Persist move intent separately from import success so retries never reapply the batch.
+          const destination = entry.archive?.folderId ?? scope.pulse.processedFolderId;
+          entry.archive = { folderId: destination, status: 'pending' };
+          persist();
+          try {
+            await read('move', () => drive.moveToProcessed(entry.fileId, destination), entry.fileId);
+            entry.archive.status = 'moved';
+          } catch (error) {
+            entry.archive.code = errorCode(error);
+          }
+          persist();
+          const move = { fileId: entry.fileId, name: entry.name, ...entry.archive };
+          moves.push(move);
+          log('file-move', move);
+        }
       }
     } catch (error) {
       failure = errorCode(error);
@@ -371,8 +399,8 @@ export async function executePulseImport(options: PulseRunOptions) {
     }
     const counts = { successful: 0, skipped: 0, failed: 0, unresolved: 0, ready: 0 };
     for (const file of files) counts[file.status]++;
-    const status = failure || counts.failed || counts.unresolved ? 'attention-required' : 'completed';
-    const report = { runId, status, target, dryRun, startedAt, finishedAt: new Date().toISOString(), counts, files, failure };
+    const status = failure || counts.failed || counts.unresolved || moves.some(move => move.status === 'pending') ? 'attention-required' : 'completed';
+    const report = { runId, status, target, dryRun, startedAt, finishedAt: new Date().toISOString(), counts, files, moves, failure };
     saveJson(path.join(scope.logs, `${runId}.json`), report);
     if (!dryRun) saveJson(scope.latestPath, report);
     log('run-finished', { status, counts });
