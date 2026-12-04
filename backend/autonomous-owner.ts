@@ -8,6 +8,7 @@ import type { AgentConfig } from './config.ts';
 import { requireValue, storagePaths } from './config.ts';
 import { supervisorAdapter, operationalSupervisorAdapter, parseSupervisorLaunch } from './supervisor.ts';
 import { isoWeek } from './week.ts';
+import { scopeDirectory, atomicWriteFile } from './checkpoint.ts';
 import type { Counts, Execution, OperationsPort } from './autonomous.ts';
 
 const execFileAsync = promisify(execFile);
@@ -112,8 +113,63 @@ export function ownerOperationsPort(config: AgentConfig, options: { target: Exec
     };
   };
 
+  // Use the supervisor's existing per-batch outcome and file fingerprints. Copy
+  // the verified bytes before the sync worker starts its next batch.
+  const snapshotBatch = async (batch: string, executionId: string, week: string) => {
+    const sourceRoot = config.sync.checkout;
+    const manifest = JSON.parse(fs.readFileSync(path.join(sourceRoot, 'sync_logs', executionId, 'completion_manifest.json'), 'utf8'));
+    const checkpoint = JSON.parse(fs.readFileSync(path.join(sourceRoot, 'weekly_sync_state', `${week}.json`), 'utf8'));
+    const outcome = manifest.batches?.[batch];
+    requireValue(manifest.execution_id === executionId && manifest.run_id === week
+      && checkpoint.backup?.status === 'complete' && checkpoint.batches?.[batch]?.status === 'complete'
+      && outcome?.status === 'complete' && outcome.outcome_known && outcome.channels_failed === 0
+      && Array.isArray(outcome.failed_channels) && outcome.failed_channels.length === 0, 'BATCH_SYNC_NOT_COMPLETE');
+    const changed = manifest.weekly_changed_files.filter((file: any) => file.origin_batch === batch);
+    const planner = await ownerModule(config, 'weekly-import-plan.js');
+    const verified = changed.length ? planner.verifySelectedInputs({ sourceRoot,
+      filePaths: changed.map((file: any) => path.resolve(sourceRoot, file.path)) }) : null;
+    const paths = scopeDirectory(config, { mode: 'normal', target, batch, week });
+    const syncSourceRoot = path.join(paths.dir, 'inputs', executionId);
+    fs.mkdirSync(syncSourceRoot, { recursive: true });
+    const files: string[] = [];
+    for (const input of verified?.inputs ?? []) {
+      const expected = changed.find((file: any) => file.path === input.entry.path);
+      requireValue(expected?.sha256 === input.entry.sha256 && expected.byte_size === input.entry.byte_size,
+        'CSV_BYTES_CHANGED');
+      const destination = path.join(syncSourceRoot, input.entry.path);
+      fs.mkdirSync(path.dirname(destination), { recursive: true });
+      fs.writeFileSync(destination, input.bytes);
+      files.push(destination);
+    }
+    atomicWriteFile(path.join(syncSourceRoot, 'batch.json'), `${JSON.stringify({ batch, executionId, week,
+      files: verified?.inputs.map((input: any) => input.entry) ?? [] })}\n`);
+    return { executionId, channelSyncFiles: files, syncSourceRoot };
+  };
+
+  const verifyBatchSnapshot = async (batch: string, executionId: string, syncSourceRoot?: string, files?: string[]) => {
+    requireValue(syncSourceRoot && files, 'BATCH_INPUTS_NOT_FOUND');
+    const receipt = JSON.parse(fs.readFileSync(path.join(syncSourceRoot, 'batch.json'), 'utf8'));
+    requireValue(receipt.batch === batch && receipt.executionId === executionId && receipt.files.length === files.length,
+      'BATCH_INPUTS_NOT_FOUND');
+    if (files.length) {
+      const planner = await ownerModule(config, 'weekly-import-plan.js');
+      const verified = planner.verifySelectedInputs({ sourceRoot: syncSourceRoot, filePaths: files });
+      requireValue(JSON.stringify(verified.inputs.map((input: any) => input.entry)) === JSON.stringify(receipt.files),
+        'CSV_BYTES_CHANGED');
+    }
+  };
+
   return {
-    async sync(channel) {
+    async sync(channel, batch) {
+      if (batch) {
+        const response = await operationalSupervisorAdapter(config, batch).launch();
+        const result = parseSupervisorLaunch(response.json, response.diagnostics);
+        // Exit 2 can describe a previously failed *other* batch. The selected
+        // batch's existing result and manifest decide whether it may proceed.
+        requireValue(result.accepted && !result.recoveryRequired && result.executionId && result.week
+          && (result.exitCode === 0 || result.exitCode === 2), 'BATCH_SYNC_NOT_COMPLETE');
+        return snapshotBatch(batch, result.executionId, result.week);
+      }
       if (!channel) {
         const response = await operationalSupervisorAdapter(config).launch();
         const result = parseSupervisorLaunch(response.json, response.diagnostics);
@@ -158,7 +214,7 @@ export function ownerOperationsPort(config: AgentConfig, options: { target: Exec
         fs.rmSync(tempDir, { recursive: true, force: true });
       }
     },
-    async inspectSync(channel, week) {
+    async inspectSync(channel, week, batch) {
       if (channel) return { state: 'ready' };
       const { status } = await supervisorAdapter(config).status();
       if (status.recoveryRequired) {
@@ -168,6 +224,10 @@ export function ownerOperationsPort(config: AgentConfig, options: { target: Exec
           week: status.checkpointWeek,
           weeklyStatus: status.checkpointStatus,
         };
+      }
+      if (batch) {
+        requireValue(status.state !== 'running', 'SYNC_STILL_RUNNING');
+        return { state: 'ready' };
       }
       if (status.state === 'running') {
         return {
@@ -187,22 +247,38 @@ export function ownerOperationsPort(config: AgentConfig, options: { target: Exec
       }
       return { state: 'ready' };
     },
-    async syncStatus(executionId, channel, persistedFiles) {
+    async syncStatus(executionId, channel, persistedFiles, batch, syncSourceRoot) {
+      if (batch) {
+        await verifyBatchSnapshot(batch, executionId, syncSourceRoot, persistedFiles);
+        return 'complete';
+      }
       if (channel) return (persistedFiles ?? channelSyncFiles.get(executionId)) ? 'complete' : 'failed';
       const { status } = await supervisorAdapter(config).status();
       return status.state === 'completed' && status.lastExecutionId === executionId
         && status.checkpointExecutionId === executionId && status.checkpointStatus === 'complete' ? 'complete'
         : status.state === 'running' ? 'running' : 'failed';
     },
-    async prepare({ mode, selection, syncExecutionId, channel, channelSyncFiles: persistedFiles }) {
+    async prepare({ mode, selection, syncExecutionId, channel, batch, channelSyncFiles: persistedFiles, syncSourceRoot }) {
+      // Preserve --skip-sync: use a previously completed weekly sync rather
+      // than launching YouTube work when this batch has no saved input copy.
+      if (batch && !syncSourceRoot) {
+        const { status } = await supervisorAdapter(config).status();
+        requireValue(status.state === 'completed' && status.checkpointWeek === isoWeek()
+          && status.checkpointStatus === 'complete' && status.checkpointExecutionId, 'SYNC_MANIFEST_NOT_FOUND');
+        const saved = await snapshotBatch(batch, status.checkpointExecutionId, status.checkpointWeek);
+        syncSourceRoot = saved.syncSourceRoot;
+        persistedFiles = saved.channelSyncFiles;
+        syncExecutionId = saved.executionId;
+      }
+      if (batch) await verifyBatchSnapshot(batch, syncExecutionId!, syncSourceRoot, persistedFiles);
       const toList = (value?: string | string[]) => Array.isArray(value) ? value : value ? [value] : [];
       const selectedFiles = mode === 'test' ? [...toList(selection?.master), ...toList(selection?.skipped)]
-        : channel ? (persistedFiles ?? channelSyncFiles.get(syncExecutionId ?? '') ?? []) : null;
+        : batch ? persistedFiles! : channel ? (persistedFiles ?? channelSyncFiles.get(syncExecutionId ?? '') ?? []) : null;
       if (selectedFiles && selectedFiles.length === 0) {
         return { expected: { created: 0, updated: 0 }, payload: null };
       }
       const planner = await ownerModule(config, 'weekly-import-plan.js');
-      const sourceRoot = config.sync.checkout;
+      const sourceRoot = batch ? syncSourceRoot! : config.sync.checkout;
       let resolvedSyncId = syncExecutionId;
       if (!selectedFiles && !resolvedSyncId) {
         const { status } = await supervisorAdapter(config).status();
@@ -295,6 +371,18 @@ export function ownerOperationsPort(config: AgentConfig, options: { target: Exec
       fs.mkdirSync(logDirectory, { recursive: true });
       const file = path.join(logDirectory, `autonomous_${summary.mode}_${summary.id}.json`);
       fs.writeFileSync(file, `${JSON.stringify(summary, null, 2)}\n`, { flag: 'wx', mode: 0o600 });
+    },
+    async finalizeWeeklySync() {
+      // All CP-01 jobs have finished. A full invocation reuses the weekly
+      // backup, skips completed batches, and emits the existing global manifest.
+      const response = await operationalSupervisorAdapter(config).launch();
+      const result = parseSupervisorLaunch(response.json, response.diagnostics);
+      requireValue(result.accepted && result.state === 'completed' && result.weeklyStatus === 'complete'
+        && !result.recoveryRequired && result.executionId, 'SYNC_NOT_COMPLETE');
+      const planner = await ownerModule(config, 'weekly-import-plan.js');
+      planner.verifyWeeklyInputs({ sourceRoot: config.sync.checkout,
+        manifestPath: path.join(config.sync.checkout, 'sync_logs', result.executionId, 'completion_manifest.json') });
+      return result.executionId;
     },
     async notify(summary) {
       process.stderr.write(`${JSON.stringify({ event: 'operations-attention-required', mode: summary.mode,

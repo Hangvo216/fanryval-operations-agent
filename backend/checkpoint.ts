@@ -18,6 +18,7 @@ export interface ScopeInput {
   mode: Mode;
   target: Target;
   channel?: string;
+  batch?: string;
   selection?: Selection;
   week?: string;
 }
@@ -66,11 +67,13 @@ export interface CheckpointDocument {
   mode: Mode;
   target: Target;
   channel?: string;
+  batch?: string;
   selection?: Selection;
   status: 'pending' | 'in_progress' | 'completed' | 'discrepancy' | 'failed';
   lastExecutionId: string | null;
   syncExecutionId: string | null;
   channelSyncFiles: string[] | null;
+  syncSourceRoot?: string;
   expected: Counts | null;
   actual: Counts | null;
   artifacts: { plan?: ArtifactMeta };
@@ -109,7 +112,7 @@ function canonicalSelection(selection?: Selection): string {
 
 export function computeScopeKey(scope: ScopeInput): string {
   if (scope.mode === 'normal') {
-    const ch = scope.channel ? `ch_${shortHash(scope.channel)}` : 'all';
+    const ch = scope.batch ? `batch_${scope.batch}` : scope.channel ? `ch_${shortHash(scope.channel)}` : 'all';
     return `normal__${scope.target}__${ch}`;
   }
   return `test__${scope.target}__sel_${shortHash(canonicalSelection(scope.selection))}`;
@@ -258,6 +261,7 @@ export function createCheckpointDocument(scope: ScopeInput, week: string, scopeK
     mode: scope.mode,
     target: scope.target,
     ...(scope.channel ? { channel: scope.channel } : {}),
+    ...(scope.batch ? { batch: scope.batch } : {}),
     ...(scope.selection ? { selection: scope.selection } : {}),
     status: 'pending',
     lastExecutionId: null,
@@ -313,6 +317,7 @@ export function invalidateCheckpoints(doc: CheckpointDocument, target: 'restart'
   if (target === 'restart') {
     doc.syncExecutionId = null;
     doc.channelSyncFiles = null;
+    delete doc.syncSourceRoot;
     doc.expected = null;
     doc.actual = null;
     delete doc.artifacts.plan;
@@ -341,6 +346,7 @@ export function recommendedCommands(doc: CheckpointDocument): string[] {
   const extras: string[] = [];
   if (doc.target !== (doc.mode === 'test' ? 'local-test' : 'local')) extras.push(`--target ${doc.target}`);
   if (doc.channel) extras.push(`--channel ${doc.channel}`);
+  if (doc.batch) extras.push(`--batch ${Number(doc.batch)}`);
   const suffix = extras.length > 0 ? ` -- ${extras.join(' ')}` : '';
   const cmds = [`npm run weekly_sync_agent:status${suffix}`];
   const next = firstIncompleteCheckpoint(doc);
@@ -363,6 +369,7 @@ export function renderReportMarkdown(doc: CheckpointDocument): string {
     `- **Target:** ${doc.target}`,
     `- **Scope Key:** \`${doc.scopeKey}\``,
     ...(doc.channel ? [`- **Channel:** \`${doc.channel}\``] : []),
+    ...(doc.batch ? [`- **Batch:** ${doc.batch}`] : []),
     `- **Last Execution ID:** ${doc.lastExecutionId ? `\`${doc.lastExecutionId}\`` : 'none'}`,
     `- **Sync Execution ID:** ${doc.syncExecutionId ? `\`${doc.syncExecutionId}\`` : 'none'}`,
     `- **Updated At:** ${doc.updatedAt}`,

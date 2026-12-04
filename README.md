@@ -14,8 +14,12 @@ npm run config:init
 node backend/cli.ts config:check
 npm run preflight
 
-# Normal Mode (weekly YouTube sync -> status check -> expected counts -> import -> DB readback -> reconcile -> summary)
+# Normal Mode (two workers: sequential batch sync, overlapping batch processing)
 node backend/cli.ts weekly_sync_agent:normal
+
+# Run or resume one batch independently (1 through 10)
+node backend/cli.ts weekly_sync_agent:normal --batch 3
+node backend/cli.ts weekly_sync_agent:status --batch 3
 
 # Test Mode (bypasses YouTube sync, defaults to local test database)
 node backend/cli.ts weekly_sync_agent:test --master <absolute-master-path>
@@ -53,14 +57,17 @@ npm run weekly_sync_agent:normal -- --skip-sync
 
 ## Checkpoints, Recovery & Reporting
 
-- **Persistent Checkpoints (`CP-01`–`CP-06`):** Progress is saved atomically after each stage (`CP-01` Sync dispatch, `CP-02` Sync verification, `CP-03` Plan preparation, `CP-04` Database import, `CP-05` Database readback, `CP-06` Final report) under `runtime/state/weekly_sync_agent/<isoWeek>/<scopeKey>/`.
+- **Persistent Checkpoints (`CP-01`–`CP-06`):** Each normal-mode batch has independent progress saved atomically after each stage (`CP-01` Sync dispatch, `CP-02` Sync verification, `CP-03` Plan preparation, `CP-04` Database import, `CP-05` Database readback, `CP-06` Batch report) under `runtime/state/weekly_sync_agent/<isoWeek>/normal__<target>__batch_<01–10>/`. Test and single-channel scopes retain their existing checkpoint layout.
 - **Automatic Resume:** Re-running `weekly_sync_agent:normal` or `weekly_sync_agent:test` within the same ISO week automatically resumes from the first incomplete checkpoint after validating saved artifacts (`plan.json` SHA-256). Completed weeks exit cleanly without repeating work.
-- **Live Reports:** `checkpoint.json` and human-readable `report.md` are updated atomically throughout execution with step timings, retry counts, errors, committed-import history, and recommended recovery commands.
-- **Safeguards:** Concurrent runs in the same `(week, mode, target, channel/selection)` scope are blocked by `lock.json` with automatic stale-lock recovery. `--from` and `--restart` invalidate downstream checkpoints while preserving committed-import history.
+- **Live Reports:** Each batch's `checkpoint.json` and human-readable `report.md` are updated atomically throughout execution with step timings, retry counts, errors, committed-import history, and recommended recovery commands. The full-run `normal__<target>__all/` scope contains `pipeline.json` and a weekly `report.md`; `weekly_sync_agent:status` lists all ten batches and `--batch N` shows one batch's checkpoints. CLI progress includes the batch number.
+- **Safeguards:** Concurrent runs in the same `(week, mode, target, batch/channel/selection)` scope are blocked by `lock.json` with automatic stale-lock recovery. Full and individual-batch normal runs also share the existing all-batches scope lock for that week and target. `--from` and `--restart` invalidate downstream checkpoints while preserving committed-import history.
 
 ## Behavior
 
-- **Normal Mode:** Runs the existing weekly YouTube synchronization supervisor, verifies terminal completion status, calculates expected new and updated database records, executes the guarded importer, independently queries the database via the authenticated preview RPC, reconciles expected versus actual counts, and records the execution summary to `runtime/logs/autonomous_normal_<id>.json`.
+- **Normal Mode:** The sync worker invokes the existing weekly supervisor with `--batch N`, sequentially for batches 01 through 10. After each CP-01 completes, the batch enters a lightweight processing queue for CP-02 through CP-06 while the next batch starts syncing. There is one active sync and one active processing job. Processing retains the existing preparation, import, independent database readback, reconciliation, and report steps. No additional services or dependencies are required.
+- **Batch handoff:** Before starting the next sync, the agent verifies the selected batch's outcome and copies its manifest-declared changed CSV bytes into that batch's checkpoint directory under `inputs/<syncExecutionId>/`, retaining their filenames and source paths. CP-02 and preparation verify those saved bytes with the existing selected-input verifier. Processing therefore reads the completed batch's saved inputs while the next batch rewrites live CSVs; it does not wait for the global sync lock or all ten batches. The source supervisor still owns its weekly pre-sync backup, retry policy, claim, logs, and provenance.
+- **Failure and resume:** A failed sync or processing checkpoint does not stop other batches. Re-running the command resumes each batch from its first incomplete checkpoint, reuses its saved plan and inputs, and preserves committed-import history. `--resume`, `--from prepare|execute|readback`, and `--restart` apply to the selected batch or all batches; the supervisor still skips its already completed sync batches. `--skip-sync` uses saved batch inputs, or snapshots a previously completed weekly sync if none exist. A week with an existing pre-refactor whole-run `checkpoint.json` finishes using that saved workflow; later weeks use the batch pipeline automatically. Test Mode and `--channel` retain their existing execution model.
+- **Weekly completion:** After both workers finish successfully, the agent invokes the full supervisor once to publish and verify the existing full-week completion manifest. This invocation skips completed sync batches and reuses the weekly backup. It then records the aggregate weekly summary in addition to each batch's existing report in `runtime/logs/autonomous_normal_<id>.json`. Failed weeks retain successful batch progress; a full rerun retries incomplete batches and weekly finalization. `--batch N` reports only that batch and does not publish a full-week completion claim.
 - **Test Mode:** Accepts `--master`, `--skipped`, or both, bypasses YouTube synchronization, defaults to the local test database (`local-test`), supports repeated idempotent executions, and records summaries to `runtime/logs/autonomous_test_<id>.json` with `mode: "test"`.
 - **Production targeting:** Run `npm run weekly_sync_agent:normal -- --target production` (or `node backend/cli.ts weekly_sync_agent:normal --target production`). It reuses `PRODUCTION_DATABASE_URL` from the environment or `music-history-codex/.env.production.local` and executes via the existing database import pipeline without separate production email/password/pin environment variables.
 - **Retries & notifications:** Recoverable transient failures in status/read/prepare steps are retried automatically; ambiguous mutations are never retried blindly. Operator notifications are emitted to `stderr` only on unrecoverable failures or unresolved count discrepancies.

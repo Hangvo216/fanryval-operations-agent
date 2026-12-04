@@ -5,6 +5,7 @@ import { errorCode, loadConfig, projectRoot, requireValue, resolveMovementConfig
 import { movementPreflight, preflight, supportedCommands, supportedMovementCommands } from './preflight.ts';
 import { ownerOperationsPort, resolveDatabaseUrl } from './autonomous-owner.ts';
 import { executeAutonomously } from './autonomous.ts';
+import { batchPipelineStatus, executeBatchPipeline } from './batch-pipeline.ts';
 import type { FromStep } from './autonomous.ts';
 import { watchScheduledOperations } from './autonomous-scheduler.ts';
 import {
@@ -91,6 +92,7 @@ export async function main(args: string[]) {
   let configFile = path.join(projectRoot, 'agent.config.json');
   let master: string[] = [], skipped: string[] = [];
   let channel: string | undefined;
+  let batch: string | undefined;
   let operationsTarget: 'local-test' | 'local' | 'production' | undefined;
   let resume = false;
   let restart = false;
@@ -119,6 +121,10 @@ export async function main(args: string[]) {
       restart = true;
     } else if (option === '--skip-sync' && command === 'weekly_sync_agent:normal') {
       skipSync = true;
+    } else if (option === '--batch' && ['weekly_sync_agent:normal', 'weekly_sync_agent:status'].includes(command ?? '')) {
+      const value = options[++i];
+      requireValue(value && /^(?:0?[1-9]|10)$/.test(value), 'INVALID_BATCH');
+      batch = String(Number(value)).padStart(2, '0');
     } else if (option === '--from' && RUN_COMMANDS.includes(command as any)) {
       const value = options[++i];
       requireValue(value === 'prepare' || value === 'execute' || value === 'readback', 'INVALID_FROM_STEP');
@@ -293,8 +299,10 @@ export async function main(args: string[]) {
       ...(master.length === 1 ? { master: master[0] } : master.length > 1 ? { master } : {}),
       ...(skipped.length === 1 ? { skipped: skipped[0] } : skipped.length > 1 ? { skipped } : {}),
     } : undefined;
-    const paths = scopeDirectory(config, { mode, target, channel, selection });
+    requireValue(!batch || (mode === 'normal' && !channel), 'BATCH_ONLY_IN_NORMAL_MODE');
+    const paths = scopeDirectory(config, { mode, target, channel, batch, selection });
     const doc = loadCheckpointDocument(paths.checkpointPath);
+    if (mode === 'normal' && !channel && !batch && !doc) return batchPipelineStatus(config, target);
     return {
       status: doc?.status ?? 'not-started',
       week: paths.week,
@@ -307,6 +315,7 @@ export async function main(args: string[]) {
   }
 
   const mode = command === 'weekly_sync_agent:test' ? 'test' : 'normal';
+  requireValue(!batch || (mode === 'normal' && !channel), 'BATCH_ONLY_IN_NORMAL_MODE');
   requireValue(mode === 'test' || (master.length === 0 && skipped.length === 0), 'NORMAL_SELECTION_FORBIDDEN');
   requireValue(mode === 'normal' || master.length > 0 || skipped.length > 0, 'TEST_FILES_REQUIRED');
   const target = operationsTarget ?? (mode === 'test' ? 'local-test' : 'local');
@@ -316,7 +325,8 @@ export async function main(args: string[]) {
   requireValue(preflight(config).configurationReady, 'PREFLIGHT_BLOCKED');
 
   const port = ownerOperationsPort(config, { target, databaseUrl });
-  const run = () => executeAutonomously({
+  const execute = mode === 'normal' && !channel ? executeBatchPipeline : executeAutonomously;
+  const run = () => execute({
     mode,
     target,
     productionConfigured,
@@ -325,10 +335,11 @@ export async function main(args: string[]) {
     from,
     restart,
     skipSync,
-    onCheckpointProgress: entry => {
-      process.stderr.write(`${formatCheckpointProgressLine(entry)}\n`);
+    onCheckpointProgress: (entry, progressBatch) => {
+      process.stderr.write(`${progressBatch ? `[Batch ${progressBatch}] ` : ''}${formatCheckpointProgressLine(entry)}\n`);
     },
     ...(channel ? { channel } : {}),
+    ...(batch ? { batch } : {}),
     ...(mode === 'test' ? { selection: {
       ...(master.length === 1 ? { master: master[0] } : master.length > 1 ? { master } : {}),
       ...(skipped.length === 1 ? { skipped: skipped[0] } : skipped.length > 1 ? { skipped } : {}),

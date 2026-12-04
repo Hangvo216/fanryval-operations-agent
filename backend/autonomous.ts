@@ -25,7 +25,7 @@ import type {
 import { isoWeek } from './week.ts';
 
 export type { Counts, FromStep, Mode, Selection };
-export type Execution = { id: string; mode: Mode; target: 'local-test' | 'local' | 'production'; channel?: string; selection?: Selection };
+export type Execution = { id: string; mode: Mode; target: 'local-test' | 'local' | 'production'; channel?: string; batch?: string; selection?: Selection };
 export type Summary = Execution & {
   status: 'completed' | 'discrepancy' | 'failed';
   syncExecutionId: string | null; expected: Counts | null; actual: Counts | null;
@@ -42,10 +42,11 @@ export interface SyncInspection {
 
 /** The owning sync and import implementations supply these operations. */
 export interface OperationsPort {
-  sync(channel?: string): Promise<{ executionId: string; channelSyncFiles?: string[] }>;
-  inspectSync?(channel?: string, week?: string): Promise<SyncInspection>;
-  syncStatus(executionId: string, channel?: string, channelSyncFiles?: string[]): Promise<'complete' | 'running' | 'failed'>;
-  prepare(input: { mode: Mode; selection?: Selection; syncExecutionId?: string; channel?: string; channelSyncFiles?: string[] }): Promise<{ expected: Counts; payload: unknown }>;
+  sync(channel?: string, batch?: string): Promise<{ executionId: string; channelSyncFiles?: string[]; syncSourceRoot?: string }>;
+  inspectSync?(channel?: string, week?: string, batch?: string): Promise<SyncInspection>;
+  syncStatus(executionId: string, channel?: string, channelSyncFiles?: string[], batch?: string, syncSourceRoot?: string): Promise<'complete' | 'running' | 'failed'>;
+  prepare(input: { mode: Mode; selection?: Selection; syncExecutionId?: string; channel?: string; batch?: string; channelSyncFiles?: string[]; syncSourceRoot?: string }): Promise<{ expected: Counts; payload: unknown }>;
+  finalizeWeeklySync?(): Promise<string>;
   execute(payload: unknown, executionId: string): Promise<void>;
   readback(payload: unknown, executionId: string): Promise<Counts>;
   record(summary: Summary): Promise<void>;
@@ -60,6 +61,7 @@ export interface ExecuteOptions {
   target?: Execution['target'];
   productionConfigured?: boolean;
   channel?: string;
+  batch?: string;
   config?: AgentConfig;
   root?: string;
   now?: number;
@@ -68,7 +70,9 @@ export interface ExecuteOptions {
   restart?: boolean;
   skipSync?: boolean;
   retryDelayMs?: number;
-  onCheckpointProgress?: (entry: CheckpointEntry) => void;
+  onCheckpointProgress?: (entry: CheckpointEntry, batch?: string) => void;
+  onSyncComplete?: () => void;
+  beforeProcessing?: () => Promise<void>;
 }
 
 const validCounts = (value: Counts) => [value.created, value.updated].every(n => Number.isSafeInteger(n) && n >= 0);
@@ -108,6 +112,7 @@ export async function executeAutonomously(input: ExecuteOptions, port: Operation
     mode: input.mode,
     target,
     ...(input.channel ? { channel: input.channel } : {}),
+    ...(input.batch ? { batch: input.batch } : {}),
     ...(input.selection ? { selection: input.selection } : {}),
   };
   const startedAt = new Date().toISOString();
@@ -115,7 +120,7 @@ export async function executeAutonomously(input: ExecuteOptions, port: Operation
   const baseDelayMs = input.retryDelayMs ?? 250;
 
   const paths = input.config
-    ? scopeDirectory(input.config, { mode: input.mode, target, channel: input.channel, selection: input.selection, week }, input.root ?? projectRoot)
+    ? scopeDirectory(input.config, { mode: input.mode, target, channel: input.channel, batch: input.batch, selection: input.selection, week }, input.root ?? projectRoot)
     : null;
   const lock = paths ? acquireScopeLock(paths.lockPath, execution.id) : null;
 
@@ -125,9 +130,9 @@ export async function executeAutonomously(input: ExecuteOptions, port: Operation
     if (paths) {
       const loaded = loadCheckpointDocument(paths.checkpointPath);
       existed = loaded !== null;
-      doc = loaded ?? createCheckpointDocument({ mode: input.mode, target, channel: input.channel, selection: input.selection, week }, paths.week, paths.scopeKey);
+      doc = loaded ?? createCheckpointDocument({ mode: input.mode, target, channel: input.channel, batch: input.batch, selection: input.selection, week }, paths.week, paths.scopeKey);
     } else {
-      doc = createCheckpointDocument({ mode: input.mode, target, channel: input.channel, selection: input.selection, week }, week, 'memory');
+      doc = createCheckpointDocument({ mode: input.mode, target, channel: input.channel, batch: input.batch, selection: input.selection, week }, week, 'memory');
     }
 
     if (input.restart) invalidateCheckpoints(doc, 'restart');
@@ -196,6 +201,7 @@ export async function executeAutonomously(input: ExecuteOptions, port: Operation
     const steps = { count: 0 };
     let syncExecutionId: string | null = doc.syncExecutionId;
     let channelSyncFiles: string[] | undefined = doc.channelSyncFiles ?? undefined;
+    let syncSourceRoot = doc.syncSourceRoot;
     let expected: Counts | null = doc.expected;
     let actual: Counts | null = doc.actual;
     let status: Summary['status'] = 'failed';
@@ -246,7 +252,7 @@ export async function executeAutonomously(input: ExecuteOptions, port: Operation
           let adopted = false;
           if (port.inspectSync) {
             const inspection = await retry(
-              () => port.inspectSync!(input.channel, doc.week),
+              () => port.inspectSync!(input.channel, doc.week, input.batch),
               port,
               steps,
               undefined,
@@ -264,9 +270,11 @@ export async function executeAutonomously(input: ExecuteOptions, port: Operation
           }
           if (!adopted) {
             steps.count++;
-            const launched = await port.sync(input.channel);
+            const launched = await port.sync(input.channel, input.batch);
             syncExecutionId = launched.executionId;
             doc.syncExecutionId = syncExecutionId;
+            syncSourceRoot = launched.syncSourceRoot;
+            doc.syncSourceRoot = syncSourceRoot;
             if (launched.channelSyncFiles) {
               channelSyncFiles = launched.channelSyncFiles;
               doc.channelSyncFiles = channelSyncFiles;
@@ -275,10 +283,13 @@ export async function executeAutonomously(input: ExecuteOptions, port: Operation
           }
         }
 
+        input.onSyncComplete?.();
+        await input.beforeProcessing?.();
+
         if (!['completed', 'skipped'].includes(doc.checkpoints['CP-02'].status)) {
           const t0 = beginCp('CP-02');
           const state = await retry(
-            () => port.syncStatus(syncExecutionId!, input.channel, channelSyncFiles),
+            () => port.syncStatus(syncExecutionId!, input.channel, channelSyncFiles, input.batch, syncSourceRoot),
             port,
             steps,
             () => { doc.checkpoints['CP-02'].attempts++; },
@@ -297,7 +308,9 @@ export async function executeAutonomously(input: ExecuteOptions, port: Operation
             selection: input.selection,
             syncExecutionId: syncExecutionId ?? undefined,
             channel: input.channel,
+            batch: input.batch,
             channelSyncFiles,
+            syncSourceRoot,
           }),
           port,
           steps,
