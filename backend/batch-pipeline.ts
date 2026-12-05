@@ -9,7 +9,7 @@ import { projectRoot, requireValue } from './config.ts';
 import type { AgentConfig } from './config.ts';
 import { isoWeek } from './week.ts';
 
-const BATCHES = Array.from({ length: 10 }, (_, i) => String(i + 1).padStart(2, '0'));
+export const BATCHES = Array.from({ length: 20 }, (_, i) => String(i + 1).padStart(2, '0'));
 
 export function batchPipelineStatus(config: AgentConfig, target: Summary['target'], root = projectRoot, week = isoWeek()) {
   const paths = scopeDirectory(config, { mode: 'normal', target, week }, root);

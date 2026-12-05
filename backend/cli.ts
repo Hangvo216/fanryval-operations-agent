@@ -5,7 +5,7 @@ import { errorCode, loadConfig, projectRoot, requireValue, resolveMovementConfig
 import { movementPreflight, preflight, supportedCommands, supportedMovementCommands } from './preflight.ts';
 import { ownerOperationsPort, resolveDatabaseUrl } from './autonomous-owner.ts';
 import { executeAutonomously } from './autonomous.ts';
-import { batchPipelineStatus, executeBatchPipeline } from './batch-pipeline.ts';
+import { BATCHES, batchPipelineStatus, executeBatchPipeline } from './batch-pipeline.ts';
 import type { FromStep } from './autonomous.ts';
 import { watchScheduledOperations } from './autonomous-scheduler.ts';
 import {
@@ -123,7 +123,8 @@ export async function main(args: string[]) {
       skipSync = true;
     } else if (option === '--batch' && ['weekly_sync_agent:normal', 'weekly_sync_agent:status'].includes(command ?? '')) {
       const value = options[++i];
-      requireValue(value && /^(?:0?[1-9]|10)$/.test(value), 'INVALID_BATCH');
+      requireValue(value && /^(?:0?[1-9]|[1-9]\d)$/.test(value)
+        && BATCHES.includes(String(Number(value)).padStart(2, '0')), 'INVALID_BATCH');
       batch = String(Number(value)).padStart(2, '0');
     } else if (option === '--from' && RUN_COMMANDS.includes(command as any)) {
       const value = options[++i];
