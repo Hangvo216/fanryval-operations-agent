@@ -199,20 +199,23 @@ test('ownerOperationsPort accepts partial channel failures and superseded interr
   fs.writeFileSync(mockSupervisor, `import json
 payload = {
     "schema_version": 1, "accepted": True, "state": "completed", "exit_code": 0,
-    "status": {
-        "schema_version": 1, "status": "complete", "run_id": ${JSON.stringify(week)},
-        "last_execution_id": ${JSON.stringify(executionId)}, "recovery_required": False,
-        "backup": {"status": "complete"}, "lock": {"active": False}, "batches": {},
-    },
+    "execution_id": ${JSON.stringify(executionId)}, "run_id": ${JSON.stringify(week)},
+    "recovery_required": False, "weekly_status": "complete",
 }
 print(json.dumps(payload))
 `);
   const importerCheckout = path.resolve(import.meta.dirname, '../../music-history');
+  const stateDir = path.join('runtime', `test-partial-state-${process.pid}`);
+  const logDir = path.join('runtime', `test-partial-logs-${process.pid}`);
+  t.after(() => {
+    fs.rmSync(path.resolve(stateDir), { recursive: true, force: true });
+    fs.rmSync(path.resolve(logDir), { recursive: true, force: true });
+  });
   const cfg: AgentConfig = {
     schemaVersion: 1,
-    sync: { checkout: dir, executable: 'python', args: [], entryPoint: 'weekly_sync.py' },
+    sync: { checkout: dir, executable: 'py', args: [], entryPoint: 'weekly_sync.py' },
     importer: { checkout: importerCheckout, executable: process.execPath, args: [], prepareEntryPoint: 'scripts/prepare-song-csv.js', reviewEntryPoint: 'scripts/weekly-import-review.js' },
-    storage: { stateDirectory: path.join(dir, 'runtime/state'), logDirectory: path.join(dir, 'runtime/logs') },
+    storage: { stateDirectory: stateDir, logDirectory: logDir },
     server: { port: 4781 },
     scheduling: { enabled: false },
   };
