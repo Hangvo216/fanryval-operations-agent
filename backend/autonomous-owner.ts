@@ -21,6 +21,33 @@ const code = (error: unknown) => error && typeof error === 'object' && 'code' in
   ? error.code : error instanceof Error && /^[A-Z_]+$/.test(error.message) ? error.message : 'OPERATIONS_FAILED';
 const ownerModule = (config: AgentConfig, name: string) => import(pathToFileURL(path.join(config.importer.checkout, 'scripts/lib', name)).href);
 
+// PostgreSQL text and the import plan may spell the same instant differently.
+// Normalize both sides; retain invalid values so they cannot silently match null.
+export function normalizeReviewRecord(row: any) {
+  if (!row) return row;
+  const publishedAt = row.published_at;
+  const instant = typeof publishedAt === 'string' ? Date.parse(publishedAt) : NaN;
+  return { ...row, published_at: Number.isFinite(instant) ? new Date(instant).toISOString() : publishedAt };
+}
+
+export async function loadDbRecords(client: any, videoIds: string[]) {
+  if (videoIds.length === 0) return { songs: [], queue: [] };
+  const songRes = await client.query(
+    `SELECT youtube_id, artist_id, title, release_date::text AS release_date, view_count,
+            first_seen_date::text AS first_seen_date, last_checked_date::text AS last_checked_date
+     FROM public.songs WHERE youtube_id = ANY($1::text[])`, [videoIds]);
+  const queueRes = await client.query(
+    `SELECT youtube_id, artist_id, artist_name, video_title, channel_name, published_at::text AS published_at,
+            view_count, first_seen_date::text AS first_seen_date, last_checked_date::text AS last_checked_date,
+            duration, source_type, review_status
+     FROM public.youtube_song_review_queue WHERE youtube_id = ANY($1::text[])`, [videoIds]);
+  const normalizeViews = (row: any) => ({ ...row, view_count: row.view_count === null ? null : Number(row.view_count) });
+  return {
+    songs: songRes.rows.map((row: any) => pick({ ...normalizeViews(row), duration: null }, fields)),
+    queue: queueRes.rows.map((row: any) => pick(normalizeReviewRecord(normalizeViews(row)), queueFields)),
+  };
+}
+
 function readEnvVar(filePath: string, key: string): string | undefined {
   if (!fs.existsSync(filePath)) return undefined;
   const match = fs.readFileSync(filePath, 'utf8').match(new RegExp(`^${key}=(.+)$`, 'm'));
@@ -93,24 +120,6 @@ export function ownerOperationsPort(config: AgentConfig, options: { target: Exec
     } finally {
       await client.end().catch(() => {});
     }
-  };
-
-  const loadDbRecords = async (client: any, videoIds: string[]) => {
-    if (videoIds.length === 0) return { songs: [], queue: [] };
-    const songRes = await client.query(
-      `SELECT youtube_id, artist_id, title, release_date::text AS release_date, view_count,
-              first_seen_date::text AS first_seen_date, last_checked_date::text AS last_checked_date
-       FROM public.songs WHERE youtube_id = ANY($1::text[])`, [videoIds]);
-    const queueRes = await client.query(
-      `SELECT youtube_id, artist_id, artist_name, video_title, channel_name, published_at::text AS published_at,
-              view_count, first_seen_date::text AS first_seen_date, last_checked_date::text AS last_checked_date,
-              source_type, review_status
-       FROM public.youtube_song_review_queue WHERE youtube_id = ANY($1::text[])`, [videoIds]);
-    const normalize = (row: any) => ({ ...row, view_count: row.view_count === null ? null : Number(row.view_count), duration: null });
-    return {
-      songs: songRes.rows.map((r: any) => pick(normalize(r), fields)),
-      queue: queueRes.rows.map((r: any) => pick(normalize(r), queueFields)),
-    };
   };
 
   // Use the supervisor's existing per-batch outcome and file fingerprints. Copy
@@ -356,7 +365,7 @@ export function ownerOperationsPort(config: AgentConfig, options: { target: Exec
           const actualSong = songById.get(effect.youtube_id) ?? null;
           const actualReview = queueById.get(effect.youtube_id) ?? null;
           if (contract.canonical(actualSong) !== contract.canonical(effect.after.song)
-            || contract.canonical(actualReview) !== contract.canonical(effect.after.review)) {
+            || contract.canonical(normalizeReviewRecord(actualReview)) !== contract.canonical(normalizeReviewRecord(effect.after.review))) {
             mismatches++;
             continue;
           }
