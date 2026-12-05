@@ -340,7 +340,7 @@ export async function main(args: string[]) {
         ? [...active].map(([name, checkpoint]) => `${name} ${checkpoint}`).join(', ')
         : phase;
       logProgress(`[weekly-sync] Still running after ${elapsedSeconds}s: ${work}`);
-    }, 30_000).unref();
+    }, 5 * 60_000).unref();
     try {
       const reportCheckpoint = (entry: CheckpointEntry, progressBatch?: string) => {
         const name = progressBatch ? `Batch ${progressBatch}` : 'Run';
