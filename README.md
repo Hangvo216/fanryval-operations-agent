@@ -53,9 +53,43 @@ npm run weekly_sync_agent:normal -- --from execute
 npm run weekly_sync_agent:normal -- --from readback
 npm run weekly_sync_agent:normal -- --restart
 npm run weekly_sync_agent:normal -- --skip-sync
+
+# Start another complete run this week; preserve existing run history in both repos
+npm run weekly_sync_agent:normal -- --target production --overwrite-week
+# Resume/status automatically select the latest run (do not repeat --overwrite-week)
+npm run weekly_sync_agent:normal -- --target production --resume
+npm run weekly_sync_agent:status -- --target production
+# Inspect the original current-week run, or use --run <printed rerun label>
+npm run weekly_sync_agent:status -- --target production --run original
 ```
 
 ## Checkpoints, Recovery & Reporting
+
+`--overwrite-week` starts a fresh full normal-mode run in a sibling folder named
+`<week>__rerun_<UTC timestamp>_<unique suffix>`. The original week folder, plans,
+snapshots, reports, and execution logs stay in place. Each run retains its semantic
+ISO week; status, reports, logs, and dashboard checkpoints also show the rerun label.
+The active-run pointer selects the latest run for normal-mode status and resume.
+Use `--run original` or `--run <label>` to select a different current-week run.
+
+Before syncing, the source supervisor's guarded `--prepare-week-rerun-json` operation
+archives the previous canonical checkpoint and provenance under
+`weekly_sync_state/reruns/<label>/`, with hashes and a receipt, and creates fresh
+pending state and an empty provenance ledger. Existing source logs, backups, batch
+files, CSV data, and the weekly API-limit marker are retained. Canonical source
+filenames remain compatible with the import verifier. Historical source evidence
+is available in the archive; the verifier's default canonical paths refer to the
+latest source run. Both repositories need the matching feature version.
+
+Preparation is recorded before execution. A normal resume retries an interrupted
+preparation using the same label; a completed preparation never resets source
+progress again. Every rerun source launch checks the label under its ownership
+guard, so a newer source run cannot silently be reused. If preparation fails, no
+batch is launched; uncertain partial source writes retain the existing recovery
+gate. Busy/unsettled runs are refused. All reruns share the normal week/target lock.
+The flag cannot combine with `--resume`, `--restart`, `--from`, `--skip-sync`,
+`--batch`, `--channel`, or `--run`. The command performs a live sync and import
+when invoked; use it once to start a new run, then resume without the flag.
 
 - **Persistent Checkpoints (`CP-01`–`CP-06`):** Each normal-mode batch has independent progress saved atomically after each stage (`CP-01` Sync dispatch, `CP-02` Sync verification, `CP-03` Plan preparation, `CP-04` Database import, `CP-05` Database readback, `CP-06` Batch report) under `runtime/state/weekly_sync_agent/<isoWeek>/normal__<target>__batch_<01–20>/`. Test and single-channel scopes retain their existing checkpoint layout.
 - **Automatic Resume:** Re-running `weekly_sync_agent:normal` or `weekly_sync_agent:test` within the same ISO week automatically resumes from the first incomplete checkpoint after validating saved artifacts (`plan.json` SHA-256). Completed weeks exit cleanly without repeating work.

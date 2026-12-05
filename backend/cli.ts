@@ -6,6 +6,8 @@ import { movementPreflight, preflight, supportedCommands, supportedMovementComma
 import { ownerOperationsPort, resolveDatabaseUrl } from './autonomous-owner.ts';
 import { executeAutonomously } from './autonomous.ts';
 import { BATCHES, batchPipelineStatus, executeBatchPipeline } from './batch-pipeline.ts';
+import { activeWeekRun } from './week-rerun.ts';
+import { isoWeek } from './week.ts';
 import type { FromStep } from './autonomous.ts';
 import { watchScheduledOperations } from './autonomous-scheduler.ts';
 import {
@@ -97,6 +99,8 @@ export async function main(args: string[]) {
   let operationsTarget: 'local-test' | 'local' | 'production' | undefined;
   let resume = false;
   let restart = false;
+  let overwriteWeek = false;
+  let selectedRun: string | undefined;
   let skipSync = false;
   let from: FromStep | undefined;
   let dashboardPort: number | undefined;
@@ -120,6 +124,13 @@ export async function main(args: string[]) {
       resume = true;
     } else if (option === '--restart' && RUN_COMMANDS.includes(command as any)) {
       restart = true;
+    } else if (option === '--overwrite-week' && command === 'weekly_sync_agent:normal') {
+      overwriteWeek = true;
+    } else if (option === '--run' && ['weekly_sync_agent:normal', 'weekly_sync_agent:status'].includes(command ?? '')) {
+      const value = options[++i];
+      requireValue(value === 'original' || typeof value === 'string'
+        && new RegExp(`^${isoWeek()}__rerun_\\d{8}T\\d{9}Z_[a-f0-9]{8}$`).test(value), 'INVALID_RUN_LABEL');
+      selectedRun = value;
     } else if (option === '--skip-sync' && command === 'weekly_sync_agent:normal') {
       skipSync = true;
     } else if (option === '--batch' && ['weekly_sync_agent:normal', 'weekly_sync_agent:status'].includes(command ?? '')) {
@@ -186,6 +197,8 @@ export async function main(args: string[]) {
   requireValue(COMMANDS.includes(command as typeof COMMANDS[number]), 'UNSUPPORTED_COMMAND');
   requireValue(!(restart && (resume || from)), 'CONFLICTING_RECOVERY_OPTIONS');
   requireValue(!(resume && from), 'CONFLICTING_RECOVERY_OPTIONS');
+  requireValue(!overwriteWeek || (!resume && !restart && !from && !batch && !channel && !skipSync && !selectedRun), 'CONFLICTING_OVERWRITE_OPTIONS');
+  requireValue(!selectedRun || (!channel && master.length === 0 && skipped.length === 0), 'RUN_ONLY_IN_NORMAL_MODE');
 
   if (command === 'config:init') {
     requireValue(path.dirname(configFile) === path.resolve(projectRoot), 'CONFIG_MUST_BE_IN_PROJECT_ROOT');
@@ -302,12 +315,15 @@ export async function main(args: string[]) {
       ...(skipped.length === 1 ? { skipped: skipped[0] } : skipped.length > 1 ? { skipped } : {}),
     } : undefined;
     requireValue(!batch || (mode === 'normal' && !channel), 'BATCH_ONLY_IN_NORMAL_MODE');
-    const paths = scopeDirectory(config, { mode, target, channel, batch, selection });
+    const runLabel = mode === 'normal' && !channel
+      ? selectedRun === 'original' ? undefined : selectedRun ?? activeWeekRun(config, target, isoWeek()) : undefined;
+    const paths = scopeDirectory(config, { mode, target, channel, batch, selection, runLabel });
     const doc = loadCheckpointDocument(paths.checkpointPath);
-    if (mode === 'normal' && !channel && !batch && !doc) return batchPipelineStatus(config, target);
+    if (mode === 'normal' && !channel && !batch && !doc) return batchPipelineStatus(config, target, undefined, undefined, selectedRun);
     return {
       status: doc?.status ?? 'not-started',
       week: paths.week,
+      runLabel: runLabel ?? null,
       scopeKey: paths.scopeKey,
       checkpointPath: paths.checkpointPath,
       reportPath: paths.reportPath,
@@ -361,6 +377,8 @@ export async function main(args: string[]) {
         resume,
         from,
         restart,
+        overwriteWeek,
+        ...(selectedRun ? { runLabel: selectedRun } : {}),
         skipSync,
         onCheckpointStart: reportCheckpoint,
         onCheckpointProgress: reportCheckpoint,

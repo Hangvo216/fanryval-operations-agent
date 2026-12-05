@@ -21,6 +21,7 @@ export interface DashboardFilter {
 }
 
 export interface DashboardRunItem {
+  runLabel?: string;
   id: string;
   week: string;
   mode: Mode;
@@ -50,6 +51,7 @@ export interface DashboardCheckpointEntry {
 }
 
 export interface DashboardCheckpointSummary {
+  runLabel?: string;
   scopeKey: string;
   week: string;
   mode: Mode;
@@ -171,6 +173,7 @@ function readRunLogs(logDirectory: string): DashboardRunItem[] {
       : 0;
 
     runs.push({
+      ...(typeof data.runLabel === 'string' ? { runLabel: data.runLabel } : {}),
       id: typeof data.id === 'string' ? data.id : entry.name.replace(/\.json$/, ''),
       week: deriveIsoWeek(data.week, startedAt),
       mode,
@@ -243,6 +246,7 @@ function readCheckpoints(stateDirectory: string): DashboardCheckpointSummary[] {
       });
 
       summaries.push({
+        ...(typeof doc.runLabel === 'string' ? { runLabel: doc.runLabel } : {}),
         scopeKey: typeof doc.scopeKey === 'string' ? doc.scopeKey : scopeDir.name,
         week: typeof doc.week === 'string' ? doc.week : weekDir.name,
         mode: doc.mode === 'test' ? 'test' : 'normal',

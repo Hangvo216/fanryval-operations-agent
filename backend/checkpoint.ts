@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { AgentConfig } from './config.ts';
-import { AgentError, projectRoot, storagePaths } from './config.ts';
+import { AgentError, projectRoot, storagePaths, requireValue } from './config.ts';
 import { isoWeek } from './week.ts';
 
 export type CheckpointId = 'CP-01' | 'CP-02' | 'CP-03' | 'CP-04' | 'CP-05' | 'CP-06';
@@ -15,6 +15,7 @@ export type Target = 'local-test' | 'local' | 'production';
 export type Mode = 'normal' | 'test';
 
 export interface ScopeInput {
+  runLabel?: string;
   mode: Mode;
   target: Target;
   channel?: string;
@@ -61,6 +62,7 @@ export interface ExecutionHistoryEntry {
 }
 
 export interface CheckpointDocument {
+  runLabel?: string;
   schemaVersion: 1;
   week: string;
   scopeKey: string;
@@ -130,7 +132,8 @@ export function scopeDirectory(config: AgentConfig, scope: ScopeInput, root = pr
   const week = scope.week ?? isoWeek();
   const key = computeScopeKey(scope);
   const { stateDirectory } = storagePaths(config, root);
-  const dir = path.join(stateDirectory, 'weekly_sync_agent', week, key);
+  if (scope.runLabel) requireValue(new RegExp(`^${week}__rerun_\\d{8}T\\d{9}Z_[a-f0-9]{8}$`).test(scope.runLabel), 'INVALID_RUN_LABEL');
+  const dir = path.join(stateDirectory, 'weekly_sync_agent', scope.runLabel ?? week, key);
   return {
     week,
     scopeKey: key,
@@ -256,6 +259,7 @@ export function createCheckpointDocument(scope: ScopeInput, week: string, scopeK
   const checkpoints = Object.fromEntries(CHECKPOINT_IDS.map(id => [id, defaultEntry(id, scope.mode)])) as Record<CheckpointId, CheckpointEntry>;
   return {
     schemaVersion: 1,
+    ...(scope.runLabel ? { runLabel: scope.runLabel } : {}),
     week,
     scopeKey,
     mode: scope.mode,
@@ -347,6 +351,7 @@ export function recommendedCommands(doc: CheckpointDocument): string[] {
   if (doc.target !== (doc.mode === 'test' ? 'local-test' : 'local')) extras.push(`--target ${doc.target}`);
   if (doc.channel) extras.push(`--channel ${doc.channel}`);
   if (doc.batch) extras.push(`--batch ${Number(doc.batch)}`);
+  if (doc.runLabel) extras.push(`--run ${doc.runLabel}`);
   const suffix = extras.length > 0 ? ` -- ${extras.join(' ')}` : '';
   const cmds = [`npm run weekly_sync_agent:status${suffix}`];
   const next = firstIncompleteCheckpoint(doc);
@@ -368,6 +373,7 @@ export function renderReportMarkdown(doc: CheckpointDocument): string {
     `- **Mode:** ${doc.mode}`,
     `- **Target:** ${doc.target}`,
     `- **Scope Key:** \`${doc.scopeKey}\``,
+    ...(doc.runLabel ? [`- **Run:** \`${doc.runLabel}\``] : []),
     ...(doc.channel ? [`- **Channel:** \`${doc.channel}\``] : []),
     ...(doc.batch ? [`- **Batch:** ${doc.batch}`] : []),
     `- **Last Execution ID:** ${doc.lastExecutionId ? `\`${doc.lastExecutionId}\`` : 'none'}`,

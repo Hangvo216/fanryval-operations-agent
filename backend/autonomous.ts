@@ -25,7 +25,7 @@ import type {
 import { isoWeek } from './week.ts';
 
 export type { Counts, FromStep, Mode, Selection };
-export type Execution = { id: string; mode: Mode; target: 'local-test' | 'local' | 'production'; channel?: string; batch?: string; selection?: Selection };
+export type Execution = { id: string; mode: Mode; target: 'local-test' | 'local' | 'production'; channel?: string; batch?: string; selection?: Selection; runLabel?: string };
 export type Summary = Execution & {
   status: 'completed' | 'discrepancy' | 'failed';
   syncExecutionId: string | null; expected: Counts | null; actual: Counts | null;
@@ -42,6 +42,8 @@ export interface SyncInspection {
 
 /** The owning sync and import implementations supply these operations. */
 export interface OperationsPort {
+  selectRun?(runLabel?: string): void;
+  prepareWeekRerun?(runLabel: string): Promise<unknown>;
   sync(channel?: string, batch?: string): Promise<{ executionId: string; channelSyncFiles?: string[]; syncSourceRoot?: string }>;
   inspectSync?(channel?: string, week?: string, batch?: string): Promise<SyncInspection>;
   syncStatus(executionId: string, channel?: string, channelSyncFiles?: string[], batch?: string, syncSourceRoot?: string): Promise<'complete' | 'running' | 'failed'>;
@@ -56,6 +58,8 @@ export interface OperationsPort {
 }
 
 export interface ExecuteOptions {
+  runLabel?: string;
+  overwriteWeek?: boolean;
   mode: Mode;
   selection?: Selection;
   target?: Execution['target'];
@@ -111,6 +115,7 @@ export async function executeAutonomously(input: ExecuteOptions, port: Operation
 
   const execution: Execution = {
     id: randomUUID(),
+    ...(input.runLabel ? { runLabel: input.runLabel } : {}),
     mode: input.mode,
     target,
     ...(input.channel ? { channel: input.channel } : {}),
@@ -122,7 +127,7 @@ export async function executeAutonomously(input: ExecuteOptions, port: Operation
   const baseDelayMs = input.retryDelayMs ?? 250;
 
   const paths = input.config
-    ? scopeDirectory(input.config, { mode: input.mode, target, channel: input.channel, batch: input.batch, selection: input.selection, week }, input.root ?? projectRoot)
+    ? scopeDirectory(input.config, { mode: input.mode, target, channel: input.channel, batch: input.batch, selection: input.selection, week, runLabel: input.runLabel }, input.root ?? projectRoot)
     : null;
   const lock = paths ? acquireScopeLock(paths.lockPath, execution.id) : null;
 
@@ -132,7 +137,7 @@ export async function executeAutonomously(input: ExecuteOptions, port: Operation
     if (paths) {
       const loaded = loadCheckpointDocument(paths.checkpointPath);
       existed = loaded !== null;
-      doc = loaded ?? createCheckpointDocument({ mode: input.mode, target, channel: input.channel, batch: input.batch, selection: input.selection, week }, paths.week, paths.scopeKey);
+      doc = loaded ?? createCheckpointDocument({ mode: input.mode, target, channel: input.channel, batch: input.batch, selection: input.selection, week, runLabel: input.runLabel }, paths.week, paths.scopeKey);
     } else {
       doc = createCheckpointDocument({ mode: input.mode, target, channel: input.channel, batch: input.batch, selection: input.selection, week }, week, 'memory');
     }

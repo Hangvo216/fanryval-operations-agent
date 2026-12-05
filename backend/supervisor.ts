@@ -124,9 +124,10 @@ export function parseSupervisorLaunch(value: unknown, diagnostics: SupervisorDia
     exitCode: value.exit_code, recoveryRequired: value.recovery_required, weeklyStatus: value.weekly_status };
 }
 
-export function supervisorCommand(config: AgentConfig, mode: 'status' | 'launch', batch?: string): CommandSpec {
+export function supervisorCommand(config: AgentConfig, mode: 'status' | 'launch', batch?: string, runLabel?: string): CommandSpec {
   return { executable: config.sync.executable, args: [...config.sync.args, '-B', config.sync.entryPoint,
-    mode === 'status' ? '--status-json' : '--launch-json', ...(mode === 'launch' && batch ? ['--batch', batch] : [])], cwd: config.sync.checkout };
+    mode === 'status' ? '--status-json' : '--launch-json', ...(mode === 'launch' && batch ? ['--batch', batch] : []),
+    ...(mode === 'launch' && runLabel ? ['--run-label', runLabel] : [])], cwd: config.sync.checkout };
 }
 
 // Injection is for isolated verification. Normal application callers use this
@@ -154,11 +155,11 @@ export function supervisorAdapter(config: AgentConfig, fixture?: {
 
 // The operations command is the explicit live entry point. It uses the same
 // command, parser and process transport as the observed supervisor adapter.
-export function operationalSupervisorAdapter(config: AgentConfig, batch?: string): SupervisorAdapter {
+export function operationalSupervisorAdapter(config: AgentConfig, batch?: string, runLabel?: string): SupervisorAdapter {
   const statusAdapter = supervisorAdapter(config);
   return {
     launchEnabled: true,
     status: () => statusAdapter.status(),
-    launch: () => runSupervisorProcess(supervisorCommand(config, 'launch', batch), 24 * 60 * 60 * 1000),
+    launch: () => runSupervisorProcess(supervisorCommand(config, 'launch', batch, runLabel), 24 * 60 * 60 * 1000),
   };
 }

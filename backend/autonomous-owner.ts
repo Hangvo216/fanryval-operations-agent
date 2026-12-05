@@ -8,6 +8,7 @@ import type { AgentConfig } from './config.ts';
 import { requireValue, storagePaths } from './config.ts';
 import { supervisorAdapter, operationalSupervisorAdapter, parseSupervisorLaunch } from './supervisor.ts';
 import { isoWeek } from './week.ts';
+import { runSupervisorProcess } from './supervisor-process.ts';
 import { scopeDirectory, atomicWriteFile } from './checkpoint.ts';
 import type { Counts, Execution, OperationsPort } from './autonomous.ts';
 
@@ -98,6 +99,7 @@ export function ownerOperationsPort(config: AgentConfig, options: { target: Exec
   if (target === 'production') requireValue(dbUrl, 'PRODUCTION_TARGET_NOT_CONFIGURED');
   let prepared: Prepared | null = null;
   const channelSyncFiles = new Map<string, string[]>();
+  let runLabel: string | undefined;
 
   const counts = (effects: any[]): Counts => ({
     created: effects.filter(effect => !effect.before.song && !effect.before.review && effect.after.review).length,
@@ -138,7 +140,8 @@ export function ownerOperationsPort(config: AgentConfig, options: { target: Exec
     const planner = await ownerModule(config, 'weekly-import-plan.js');
     const verified = changed.length ? planner.verifySelectedInputs({ sourceRoot,
       filePaths: changed.map((file: any) => path.resolve(sourceRoot, file.path)) }) : null;
-    const paths = scopeDirectory(config, { mode: 'normal', target, batch, week });
+    requireValue((checkpoint.run_label ?? undefined) === runLabel, 'SOURCE_RUN_MISMATCH');
+    const paths = scopeDirectory(config, { mode: 'normal', target, batch, week, runLabel });
     const syncSourceRoot = path.join(paths.dir, 'inputs', executionId);
     fs.mkdirSync(syncSourceRoot, { recursive: true });
     const files: string[] = [];
@@ -170,9 +173,20 @@ export function ownerOperationsPort(config: AgentConfig, options: { target: Exec
   };
 
   return {
+    selectRun(label) { runLabel = label; },
+    async prepareWeekRerun(label) {
+      const result = await runSupervisorProcess({ executable: config.sync.executable,
+        args: [...config.sync.args, '-B', config.sync.entryPoint, '--prepare-week-rerun-json', label],
+        cwd: config.sync.checkout }, 60_000);
+      const receipt = result.json as any;
+      requireValue(result.diagnostics.outcome === 'closed' && result.diagnostics.exitCode === 0
+        && receipt?.schema_version === 1 && receipt.run_label === label && receipt.week === isoWeek()
+        && receipt.sync_launched === false && typeof receipt.archive_directory === 'string', 'SOURCE_RERUN_PREPARATION_FAILED');
+      return receipt;
+    },
     async sync(channel, batch) {
       if (batch) {
-        const response = await operationalSupervisorAdapter(config, batch).launch();
+        const response = await operationalSupervisorAdapter(config, batch, runLabel).launch();
         const result = parseSupervisorLaunch(response.json, response.diagnostics);
         // Exit 2 can describe a previously failed *other* batch. The selected
         // batch's existing result and manifest decide whether it may proceed.
@@ -181,7 +195,7 @@ export function ownerOperationsPort(config: AgentConfig, options: { target: Exec
         return snapshotBatch(batch, result.executionId, result.week);
       }
       if (!channel) {
-        const response = await operationalSupervisorAdapter(config).launch();
+        const response = await operationalSupervisorAdapter(config, undefined, runLabel).launch();
         const result = parseSupervisorLaunch(response.json, response.diagnostics);
         requireValue(result.accepted && result.state === 'completed' && result.weeklyStatus === 'complete'
           && !result.recoveryRequired && result.executionId, 'SYNC_NOT_COMPLETE');
@@ -385,7 +399,7 @@ export function ownerOperationsPort(config: AgentConfig, options: { target: Exec
     async finalizeWeeklySync() {
       // All CP-01 jobs have finished. A full invocation reuses the weekly
       // backup, skips completed batches, and emits the existing global manifest.
-      const response = await operationalSupervisorAdapter(config).launch();
+      const response = await operationalSupervisorAdapter(config, undefined, runLabel).launch();
       const result = parseSupervisorLaunch(response.json, response.diagnostics);
       requireValue(result.accepted && result.state === 'completed' && result.weeklyStatus === 'complete'
         && !result.recoveryRequired && result.executionId, 'SYNC_NOT_COMPLETE');

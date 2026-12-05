@@ -471,7 +471,7 @@ const DASHBOARD_HTML = `<!doctype html>
 
       if (week.checkpoints && week.checkpoints.length > 0) {
         for (const scope of week.checkpoints) {
-          const scopeLabel = el('p', 'subtitle', 'Checkpoints (' + scope.mode + ' / ' + scope.target + (scope.channel ? ' / ' + scope.channel : '') + ')');
+          const scopeLabel = el('p', 'subtitle', 'Checkpoints (' + scope.mode + ' / ' + scope.target + (scope.channel ? ' / ' + scope.channel : '') + (scope.runLabel ? ' / ' + scope.runLabel : '') + ')');
           container.appendChild(scopeLabel);
           const grid = el('div', 'cp-grid');
           for (const cp of scope.checkpoints) {
@@ -506,7 +506,7 @@ const DASHBOARD_HTML = `<!doctype html>
       const tbody = el('tbody');
       for (const run of week.runs) {
         const tr = el('tr');
-        tr.appendChild(el('td', '', formatTime(run.startedAt)));
+        tr.appendChild(el('td', '', formatTime(run.startedAt) + (run.runLabel ? ' / ' + run.runLabel : '')));
         tr.appendChild(el('td', '', run.mode));
         tr.appendChild(el('td', '', run.target));
         tr.appendChild(el('td', 'mono', run.channel || '—'));
