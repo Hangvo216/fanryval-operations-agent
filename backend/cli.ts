@@ -14,6 +14,7 @@ import {
   loadCheckpointDocument,
   scopeDirectory,
 } from './checkpoint.ts';
+import type { CheckpointEntry } from './checkpoint.ts';
 import { startDashboardServer } from './dashboard-server.ts';
 import {
   executeMovementAgent,
@@ -327,25 +328,58 @@ export async function main(args: string[]) {
 
   const port = ownerOperationsPort(config, { target, databaseUrl });
   const execute = mode === 'normal' && !channel ? executeBatchPipeline : executeAutonomously;
-  const run = () => execute({
-    mode,
-    target,
-    productionConfigured,
-    config,
-    resume,
-    from,
-    restart,
-    skipSync,
-    onCheckpointProgress: (entry, progressBatch) => {
-      process.stderr.write(`${progressBatch ? `[Batch ${progressBatch}] ` : ''}${formatCheckpointProgressLine(entry)}\n`);
-    },
-    ...(channel ? { channel } : {}),
-    ...(batch ? { batch } : {}),
-    ...(mode === 'test' ? { selection: {
-      ...(master.length === 1 ? { master: master[0] } : master.length > 1 ? { master } : {}),
-      ...(skipped.length === 1 ? { skipped: skipped[0] } : skipped.length > 1 ? { skipped } : {}),
-    } } : {}),
-  }, port);
+  const run = async () => {
+    const active = new Map<string, string>();
+    const startedAt = Date.now();
+    let phase = 'preparing the first batch';
+    process.stderr.write(`[weekly-sync] Starting ${mode} run (target: ${target}${mode === 'normal' && !channel ? `, batches: ${BATCHES.length}` : ''})\n`);
+    const heartbeat = setInterval(() => {
+      const elapsedSeconds = Math.floor((Date.now() - startedAt) / 1_000);
+      const work = active.size > 0
+        ? [...active].map(([name, checkpoint]) => `${name} ${checkpoint}`).join(', ')
+        : phase;
+      process.stderr.write(`[weekly-sync] Still running after ${elapsedSeconds}s: ${work}\n`);
+    }, 30_000).unref();
+    try {
+      const reportCheckpoint = (entry: CheckpointEntry, progressBatch?: string) => {
+        const name = progressBatch ? `Batch ${progressBatch}` : 'Run';
+        if (entry.status === 'in_progress') {
+          active.set(name, entry.id);
+          phase = `${name} ${entry.id} started`;
+        } else {
+          active.delete(name);
+          phase = `${name} ${entry.id} ${entry.status}; waiting for next checkpoint`;
+        }
+        process.stderr.write(`${progressBatch ? `[Batch ${progressBatch}] ` : ''}${formatCheckpointProgressLine(entry)}\n`);
+      };
+      const result = await execute({
+        mode,
+        target,
+        productionConfigured,
+        config,
+        resume,
+        from,
+        restart,
+        skipSync,
+        onCheckpointStart: reportCheckpoint,
+        onCheckpointProgress: reportCheckpoint,
+        onPipelineProgress: message => {
+          phase = message;
+          process.stderr.write(`[weekly-sync] ${message}\n`);
+        },
+        ...(channel ? { channel } : {}),
+        ...(batch ? { batch } : {}),
+        ...(mode === 'test' ? { selection: {
+          ...(master.length === 1 ? { master: master[0] } : master.length > 1 ? { master } : {}),
+          ...(skipped.length === 1 ? { skipped: skipped[0] } : skipped.length > 1 ? { skipped } : {}),
+        } } : {}),
+      }, port);
+      process.stderr.write(`[weekly-sync] Finished: ${result.status}\n`);
+      return result;
+    } finally {
+      clearInterval(heartbeat);
+    }
+  };
 
   if (command === 'weekly_sync_agent:watch') {
     const stop = watchScheduledOperations(config, run, error => {

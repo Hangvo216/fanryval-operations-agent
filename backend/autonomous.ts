@@ -70,7 +70,9 @@ export interface ExecuteOptions {
   restart?: boolean;
   skipSync?: boolean;
   retryDelayMs?: number;
+  onCheckpointStart?: (entry: CheckpointEntry, batch?: string) => void;
   onCheckpointProgress?: (entry: CheckpointEntry, batch?: string) => void;
+  onPipelineProgress?: (message: string) => void;
   onSyncComplete?: () => void;
   beforeProcessing?: () => Promise<void>;
 }
@@ -217,6 +219,7 @@ export async function executeAutonomously(input: ExecuteOptions, port: Operation
       cp.durationMs = null;
       cp.error = null;
       save();
+      input.onCheckpointStart?.({ ...cp });
       return Date.now();
     };
 

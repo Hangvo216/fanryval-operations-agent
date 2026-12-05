@@ -50,6 +50,7 @@ export async function executeBatchPipeline(input: ExecuteOptions & { config: Age
   const heartbeat = setInterval(() => lock.heartbeat(), 15_000).unref();
   try {
     if (input.batch) return await executeAutonomously({ ...input, now,
+      onCheckpointStart: entry => input.onCheckpointStart?.(entry, input.batch),
       onCheckpointProgress: entry => input.onCheckpointProgress?.(entry, input.batch) }, port);
 
     const pipelinePath = path.join(paths.dir, 'pipeline.json');
@@ -89,6 +90,10 @@ export async function executeBatchPipeline(input: ExecuteOptions & { config: Age
       const syncComplete = new Promise<void>(resolve => { synced = resolve; });
       const job = executeAutonomously({ ...input, now, batch,
         onSyncComplete: synced, beforeProcessing: () => previousProcessing,
+        onCheckpointStart: entry => {
+          input.onCheckpointStart?.(entry, batch);
+          save('in_progress');
+        },
         onCheckpointProgress: entry => {
           input.onCheckpointProgress?.(entry, batch);
           save('in_progress');
@@ -114,7 +119,11 @@ export async function executeBatchPipeline(input: ExecuteOptions & { config: Age
     // Global completion evidence and the weekly summary run after both workers
     // drain. An individual batch never claims a complete weekly manifest.
     if (status === 'completed' && !input.skipSync && port.finalizeWeeklySync) {
-      try { syncExecutionId = await port.finalizeWeeklySync(); }
+      input.onPipelineProgress?.('Finalizing the full-week sync manifest');
+      try {
+        syncExecutionId = await port.finalizeWeeklySync();
+        input.onPipelineProgress?.('Full-week sync manifest verified');
+      }
       catch (error) { status = 'failed'; code = port.code(error); }
     }
     const summary = save(status, code, syncExecutionId) as Summary & { batches: Summary[] };
