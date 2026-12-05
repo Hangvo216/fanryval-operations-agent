@@ -332,13 +332,14 @@ export async function main(args: string[]) {
     const active = new Map<string, string>();
     const startedAt = Date.now();
     let phase = 'preparing the first batch';
-    process.stderr.write(`[weekly-sync] Starting ${mode} run (target: ${target}${mode === 'normal' && !channel ? `, batches: ${BATCHES.length}` : ''})\n`);
+    const logProgress = (message: string) => process.stderr.write(`[${new Date().toISOString()}] ${message}\n`);
+    logProgress(`[weekly-sync] Starting ${mode} run (target: ${target}${mode === 'normal' && !channel ? `, batches: ${BATCHES.length}` : ''})`);
     const heartbeat = setInterval(() => {
       const elapsedSeconds = Math.floor((Date.now() - startedAt) / 1_000);
       const work = active.size > 0
         ? [...active].map(([name, checkpoint]) => `${name} ${checkpoint}`).join(', ')
         : phase;
-      process.stderr.write(`[weekly-sync] Still running after ${elapsedSeconds}s: ${work}\n`);
+      logProgress(`[weekly-sync] Still running after ${elapsedSeconds}s: ${work}`);
     }, 30_000).unref();
     try {
       const reportCheckpoint = (entry: CheckpointEntry, progressBatch?: string) => {
@@ -350,7 +351,7 @@ export async function main(args: string[]) {
           active.delete(name);
           phase = `${name} ${entry.id} ${entry.status}; waiting for next checkpoint`;
         }
-        process.stderr.write(`${progressBatch ? `[Batch ${progressBatch}] ` : ''}${formatCheckpointProgressLine(entry)}\n`);
+        logProgress(`${progressBatch ? `[Batch ${progressBatch}] ` : ''}${formatCheckpointProgressLine(entry)}`);
       };
       const result = await execute({
         mode,
@@ -365,7 +366,7 @@ export async function main(args: string[]) {
         onCheckpointProgress: reportCheckpoint,
         onPipelineProgress: message => {
           phase = message;
-          process.stderr.write(`[weekly-sync] ${message}\n`);
+          logProgress(`[weekly-sync] ${message}`);
         },
         ...(channel ? { channel } : {}),
         ...(batch ? { batch } : {}),
@@ -374,7 +375,7 @@ export async function main(args: string[]) {
           ...(skipped.length === 1 ? { skipped: skipped[0] } : skipped.length > 1 ? { skipped } : {}),
         } } : {}),
       }, port);
-      process.stderr.write(`[weekly-sync] Finished: ${result.status}\n`);
+      logProgress(`[weekly-sync] Finished: ${result.status}`);
       return result;
     } finally {
       clearInterval(heartbeat);
