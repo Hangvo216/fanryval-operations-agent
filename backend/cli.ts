@@ -18,6 +18,7 @@ import {
 } from './checkpoint.ts';
 import type { CheckpointEntry } from './checkpoint.ts';
 import { startDashboardServer } from './dashboard-server.ts';
+import { launchConfigFingerprint } from './control-center-launch.ts';
 import {
   executeMovementAgent,
   getMovementHistory,
@@ -27,7 +28,10 @@ import {
 import type { MovementTarget, WorkflowSelection } from './movement-types.ts';
 import { executePulseImport, getPulseStatus, watchPulseImports } from './pulse-agent.ts';
 import { checkPulseDriveAccess } from './pulse-drive.ts';
-import { marketingStatus, runMarketing, stopMarketing, watchMarketing } from './marketing-agent.ts';
+import { marketingStatus, previewMarketing, runMarketing, stopMarketing, watchMarketing } from './marketing-agent.ts';
+import { reportStage, trackRun } from './run-report.ts';
+import type { RunScope } from './run-report.ts';
+import type { AgentConfig } from './config.ts';
 import { executeQaAgent, getQaDeferredQueue, getQaHistory, getQaStatus } from './qa-agent.ts';
 import type { QaMode, QaProviderName } from './qa-types.ts';
 
@@ -35,7 +39,7 @@ const PULSE_COMMANDS = ['pulse_import_agent:run', 'pulse_import_agent:watch', 'p
 const QA_COMMANDS = ['qa_agent:run', 'qa_agent:status', 'qa_agent:history', 'qa_agent:deferred'] as const;
 
 const COMMANDS = [
-  'marketing_agent:run', 'marketing_agent:start', 'marketing_agent:stop', 'marketing_agent:status',
+  'marketing_agent:run', 'marketing_agent:preview', 'marketing_agent:start', 'marketing_agent:stop', 'marketing_agent:status',
   'config:init',
   'config:check',
   'preflight',
@@ -204,19 +208,33 @@ export async function main(args: string[]) {
   }
 
   const config = loadConfig(configFile);
+  if (process.connected && process.env.FANRYVAL_DASHBOARD_CONFIG) {
+    requireValue(launchConfigFingerprint(config) === process.env.FANRYVAL_DASHBOARD_CONFIG, 'DASHBOARD_CONFIGURATION_CHANGED');
+  }
   if (command === 'marketing_agent:status') return marketingStatus(config);
-  if (command === 'marketing_agent:stop') return stopMarketing(config);
+  if (command === 'marketing_agent:stop') {
+    const result = stopMarketing(config);
+    if (process.connected) process.send?.({ event: 'stopped' }, () => {});
+    return result;
+  }
+  if (command === 'marketing_agent:preview') {
+    return trackRun(config, { agent: 'marketing', target: 'local', mode: 'dry-run', trigger: 'cli' }, async () => previewMarketing(config));
+  }
   if (command === 'marketing_agent:run' || command === 'marketing_agent:start') {
     const controller = new AbortController();
     const shutdown = () => controller.abort();
     for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, shutdown);
     try {
+      const local = ['localhost', '127.0.0.1', '[::1]'].includes(URL.parse(config.marketing?.baseUrl ?? '')?.hostname ?? '');
+      const scope = { agent: 'marketing', target: local ? 'local' : 'unverified', mode: 'live' } as const;
+      const run = (trigger: 'cli' | 'watcher') => trackRun(config, { ...scope, trigger }, () => runMarketing({ config, signal: controller.signal }));
       if (command === 'marketing_agent:start') {
-        const result = await watchMarketing({ config, signal: controller.signal });
+        const watch = () => watchMarketing({ config, signal: controller.signal }, () => run('watcher'));
+        const result = await trackRun(config, { ...scope, trigger: 'cli' }, watch, 'watcher');
         if (result.status.state === 'held') process.exitCode = 1;
         return result;
       }
-      const result = await runMarketing({ config, signal: controller.signal });
+      const result = await run('cli');
       if (result.state === 'held' || result.state === 'failed') process.exitCode = 1;
       return result;
     } finally { for (const signal of ['SIGINT', 'SIGTERM'] as const) process.removeListener(signal, shutdown); }
@@ -273,18 +291,24 @@ export async function main(args: string[]) {
   if (pulseCommand) {
     const target = operationsTarget ?? 'local-test';
     if (command === 'pulse_import_agent:status') return getPulseStatus(config, target);
-    requireValue(config.pulseImport, 'PULSE_IMPORT_NOT_CONFIGURED');
-    requireValue(config.pulseImport.folderId, 'PULSE_DRIVE_FOLDER_NOT_CONFIGURED');
-    requireValue(target !== 'production' || resolveDatabaseUrl(config, target), 'PRODUCTION_TARGET_NOT_CONFIGURED');
     const pulseOptions = { config, target, dryRun, retryFailed };
+    const scope = { agent: 'pulse', target, mode: dryRun ? 'dry-run' : 'live' } as const;
+    const prerequisites = () => {
+      requireValue(config.pulseImport?.folderId, 'PULSE_DRIVE_FOLDER_NOT_CONFIGURED');
+      requireValue(target !== 'production' || resolveDatabaseUrl(config, target), 'PRODUCTION_TARGET_NOT_CONFIGURED');
+    };
     if (command === 'pulse_import_agent:watch') {
-      const stop = watchPulseImports(pulseOptions, error => {
-        process.stderr.write(`${JSON.stringify({ event: 'pulse-watch-error', code: errorCode(error) })}\n`);
-      });
-      for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, stop);
-      return { status: 'watching', target, intervalSeconds: config.pulseImport.scheduling?.intervalSeconds };
+      return startTrackedWatcher(config, { ...scope, trigger: 'cli' }, () => {
+        prerequisites();
+        return watchPulseImports(pulseOptions, error => {
+          process.stderr.write(`${JSON.stringify({ event: 'pulse-watch-error', code: errorCode(error) })}\n`);
+        }, () => trackRun(config, { ...scope, trigger: 'watcher' }, () => executePulseImport(pulseOptions)));
+      }, { status: 'watching', target, intervalSeconds: config.pulseImport?.scheduling?.intervalSeconds });
     }
-    const report = await executePulseImport(pulseOptions);
+    const report = await trackRun(config, { ...scope, trigger: 'cli' }, async () => {
+      prerequisites();
+      return executePulseImport(pulseOptions);
+    });
     if (report.status === 'attention-required') process.exitCode = report.counts.successful ? 2 : 1;
     return report;
   }
@@ -305,19 +329,21 @@ export async function main(args: string[]) {
       return getMovementSummary(config, executionId);
     }
     const target: MovementTarget = operationsTarget ?? 'local';
-    requireValue(
-      target !== 'production' || resolveDatabaseUrl(config, target),
-      'PRODUCTION_TARGET_NOT_CONFIGURED',
-    );
-    requireValue(movementPreflight(config).configurationReady, 'PREFLIGHT_BLOCKED');
-    const report = await executeMovementAgent({
-      config,
-      workflow: movementWorkflow,
-      target,
-      resume,
-      retryFailed,
-      executionId,
-      dryRun,
+    const report = await trackRun(config, { agent: 'movement', target, mode: dryRun ? 'dry-run' : 'live', trigger: 'cli' }, async () => {
+      requireValue(
+        target !== 'production' || resolveDatabaseUrl(config, target),
+        'PRODUCTION_TARGET_NOT_CONFIGURED',
+      );
+      requireValue(movementPreflight(config).configurationReady, 'PREFLIGHT_BLOCKED');
+      return executeMovementAgent({
+        config,
+        workflow: movementWorkflow,
+        target,
+        resume,
+        retryFailed,
+        executionId,
+        dryRun,
+      });
     });
     if (report.status === 'PARTIALLY_COMPLETED') process.exitCode = 2;
     else if (report.status === 'FAILED' || report.status === 'INTERRUPTED') process.exitCode = 1;
@@ -325,7 +351,7 @@ export async function main(args: string[]) {
   }
 
   if (command === 'weekly_sync_agent:dashboard') {
-    const running = await startDashboardServer(config, { port: dashboardPort });
+    const running = await startDashboardServer(config, { port: dashboardPort, configFile });
     const shutdown = () => { void running.close(); };
     for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, shutdown);
     return { status: 'listening', url: running.url, port: running.port };
@@ -361,14 +387,14 @@ export async function main(args: string[]) {
   requireValue(mode === 'test' || (master.length === 0 && skipped.length === 0), 'NORMAL_SELECTION_FORBIDDEN');
   requireValue(mode === 'normal' || master.length > 0 || skipped.length > 0, 'TEST_FILES_REQUIRED');
   const target = operationsTarget ?? (mode === 'test' ? 'local-test' : 'local');
-  const databaseUrl = resolveDatabaseUrl(config, target);
-  const productionConfigured = target === 'production' && Boolean(databaseUrl);
-  requireValue(target !== 'production' || productionConfigured, 'PRODUCTION_TARGET_NOT_CONFIGURED');
-  requireValue(preflight(config).configurationReady, 'PREFLIGHT_BLOCKED');
-
-  const port = ownerOperationsPort(config, { target, databaseUrl });
+  const scope = { agent: 'weekly', target, mode: mode === 'test' ? 'test' : 'live' } as const;
   const execute = mode === 'normal' && !channel ? executeBatchPipeline : executeAutonomously;
-  const run = async () => {
+  const run = (trigger: 'cli' | 'watcher') => trackRun(config, { ...scope, trigger }, async () => {
+    const databaseUrl = resolveDatabaseUrl(config, target);
+    const productionConfigured = target === 'production' && Boolean(databaseUrl);
+    requireValue(target !== 'production' || productionConfigured, 'PRODUCTION_TARGET_NOT_CONFIGURED');
+    requireValue(preflight(config).configurationReady, 'PREFLIGHT_BLOCKED');
+    const port = ownerOperationsPort(config, { target, databaseUrl });
     const active = new Map<string, string>();
     const startedAt = Date.now();
     let phase = 'preparing the first batch';
@@ -384,6 +410,7 @@ export async function main(args: string[]) {
     try {
       const reportCheckpoint = (entry: CheckpointEntry, progressBatch?: string) => {
         const name = progressBatch ? `Batch ${progressBatch}` : 'Run';
+        reportStage(`${name} ${entry.id} ${entry.status.replace('_', ' ')}`);
         if (entry.status === 'in_progress') {
           active.set(name, entry.id);
           phase = `${name} ${entry.id} started`;
@@ -422,22 +449,43 @@ export async function main(args: string[]) {
     } finally {
       clearInterval(heartbeat);
     }
-  };
+  });
 
   if (command === 'weekly_sync_agent:watch') {
-    const stop = watchScheduledOperations(config, run, error => {
-      process.stderr.write(`${JSON.stringify({ event: 'operations-scheduler-failed', code: errorCode(error) })}\n`);
-    });
-    for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, stop);
-    return { status: 'watching', mode: 'normal', target };
+    return startTrackedWatcher(config, { ...scope, trigger: 'cli' },
+      () => watchScheduledOperations(config, () => run('watcher'), error => {
+        process.stderr.write(`${JSON.stringify({ event: 'operations-scheduler-failed', code: errorCode(error) })}\n`);
+      }), { status: 'watching', mode: 'normal', target });
   }
 
-  const result = await run();
+  const result = await run('cli');
   if (result.status !== 'completed') process.exitCode = 1;
   return result;
 }
 
+function startTrackedWatcher<T extends object>(config: AgentConfig, scope: RunScope, start: () => () => void, result: T) {
+  return new Promise<T>((ready, reject) => {
+    void trackRun(config, scope, async () => {
+      const stop = start();
+      await new Promise<void>(stopped => {
+        const shutdown = () => {
+          for (const signal of ['SIGINT', 'SIGTERM'] as const) process.removeListener(signal, shutdown);
+          stop();
+          stopped();
+        };
+        for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, shutdown);
+        ready(result);
+      });
+      return { status: 'stopped' };
+    }, 'watcher').catch(reject);
+  });
+}
+
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try { process.stdout.write(`${JSON.stringify(await main(process.argv.slice(2)), null, 2)}\n`); }
-  catch (error) { process.stderr.write(`${JSON.stringify({ code: errorCode(error) })}\n`); process.exitCode = 1; }
+  catch (error) {
+    const code = errorCode(error);
+    if (process.connected) process.send?.({ event: 'failed', code }, () => {});
+    process.stderr.write(`${JSON.stringify({ code })}\n`); process.exitCode = 1;
+  }
 }

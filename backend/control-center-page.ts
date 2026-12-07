@@ -1,0 +1,273 @@
+export const CONTROL_CENTER_HTML = String.raw`<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent Control Center · FanRyval</title>
+<style>
+  :root { color-scheme: dark; --page:#10151b; --panel:#171e27; --line:#303b49; --text:#eef3f9; --muted:#a9b7c9;
+    --blue:#8ec7ff; --red:#ff969a; --amber:#f4cb7e; --green:#81dcb0; font: 15px/1.5 system-ui,sans-serif; }
+  * { box-sizing:border-box; } [hidden] { display:none!important; } body { margin:0; background:var(--page); color:var(--text); }
+  main { max-width:1380px; margin:auto; padding:44px 32px; } header,.toolbar,.actions,.dialog-head,.dialog-actions { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+  header,.toolbar,.dialog-head { justify-content:space-between; } header { margin-bottom:24px; align-items:flex-end; }
+  h1,h2,p { margin:0; } h1 { font-size:clamp(1.7rem,4vw,2.45rem); line-height:1.12; letter-spacing:-.032em; }
+  h2 { font-size:1.25rem; } .brand { color:var(--blue); font-weight:650; margin-bottom:6px; } .muted,small { color:var(--muted); }
+  button,select { color:var(--text); background:var(--panel); border:1px solid var(--line); border-radius:6px; font:inherit; padding:7px 11px; }
+  button { cursor:pointer; } button:disabled { opacity:.55; cursor:default; } a { color:var(--blue); text-underline-offset:3px; }
+  button:hover:enabled,select:hover { border-color:var(--blue); } :focus-visible { outline:2px solid var(--blue); outline-offset:3px; }
+  .primary { background:#a9d4ff; color:#101a27; border-color:#a9d4ff; font-weight:650; } label.inline { display:flex; gap:8px; align-items:center; }
+  .stats { display:grid; grid-template-columns:repeat(6,1fr); gap:10px; margin:18px 0 24px; }
+  .stat { padding:13px 15px; background:var(--panel); border:1px solid var(--line); border-radius:8px; }
+  .stat span { display:block; font-size:1.65rem; font-weight:650; font-variant-numeric:tabular-nums; }
+  .toolbar { margin-bottom:10px; } .table-wrap { overflow:auto; background:var(--panel); border:1px solid var(--line); border-radius:8px; }
+  table { width:100%; text-align:left; border-collapse:collapse; } th,td { padding:14px 12px; vertical-align:top; }
+  th { font-size:.8rem; color:var(--muted); background:#1c2631; white-space:nowrap; } td { border-top:1px solid var(--line); }
+  td strong,td small { display:block; } td small { margin-top:4px; min-width:126px; }
+  .nowrap { white-space:nowrap; font-variant-numeric:tabular-nums; } .actions { column-gap:9px; row-gap:5px; min-width:150px; }
+  .action { background:none; color:var(--blue); border:0; padding:0; font-size:.9rem; text-decoration:underline; text-underline-offset:3px; }
+  .action:disabled { color:var(--muted); text-decoration:none; } .badge { display:inline-block; border-radius:5px; padding:2px 8px; font-size:.82rem; font-weight:650; white-space:nowrap; background:#27313e; }
+  .failed { color:var(--red); } .warning,.overdue { color:var(--amber); } .healthy { color:var(--green); } .running { color:var(--blue); }
+  .badge.failed { background:#45282f; } .badge.warning,.badge.overdue { background:#413324; }
+  .badge.healthy { background:#20392e; } .badge.running { background:#203a53; }
+  .empty { padding:24px 12px; color:var(--muted); } .feedback { min-height:1.5em; margin:8px 0 14px; overflow-wrap:anywhere; }
+  dialog { color:var(--text); background:var(--panel); border:1px solid var(--line); border-radius:10px; width:min(94vw,590px); max-height:88vh; padding:22px; }
+  #detail { width:min(94vw,1040px); } dialog::backdrop { background:#070a10cc; } .dialog-head { margin-bottom:14px; }
+  .fields { display:grid; grid-template-columns:1fr 1fr; gap:12px; } .fields label { display:grid; gap:6px; } .fields select { width:100%; }
+  .dialog-actions { margin-top:16px; } .launch-note { color:var(--muted); margin-top:12px; } #confirm-row { margin:12px 0; }
+  pre { white-space:pre-wrap; overflow-wrap:anywhere; background:var(--page); padding:16px; border-radius:6px; margin-bottom:0; }
+  @media (max-width:850px) { main { padding:25px 15px; } .stats { grid-template-columns:repeat(3,1fr); } }
+  @media (max-width:400px) { .stats,.fields { grid-template-columns:repeat(2,1fr); } .stat { padding:8px; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div><p class="brand">FanRyval Operations</p><h1>Agent Control Center</h1></div>
+    <div class="actions">
+      <label class="inline">Environment <select id="target"><option value="production">Production</option><option value="local">Local</option><option value="local-test">Local Test</option></select></label>
+      <button id="refresh" type="button">Refresh</button>
+    </div>
+  </header>
+  <div id="stats" class="stats" aria-label="Agent summary"></div>
+  <div class="toolbar">
+    <label class="inline">Show <select id="filter"><option value="all">All agents</option><option value="attention">Needs Attention</option><option value="healthy">Healthy</option><option value="running">Running</option></select></label>
+    <span id="refreshed" class="muted" role="status">Loading agent status…</span>
+  </div>
+  <div class="table-wrap">
+    <table><thead><tr><th scope="col">Agent</th><th scope="col">Health</th><th scope="col">Execution state</th><th scope="col">Last run (ET)</th><th scope="col">Duration</th><th scope="col">Latest result</th><th scope="col">Actions</th></tr></thead><tbody id="rows"></tbody></table>
+  </div>
+  <p id="notice" class="feedback" role="status"></p>
+</main>
+<dialog id="launch" aria-labelledby="launch-title">
+  <form id="launch-form">
+    <div class="dialog-head"><h2 id="launch-title">Launch agent</h2><button id="cancel-launch" type="button">Close</button></div>
+    <div class="fields">
+      <label>Target <select id="launch-target"></select></label>
+      <label>Operation <select id="launch-action"></select></label>
+      <label>Mode <select id="launch-mode"></select></label>
+      <label id="workflow-row">Workflow <select id="workflow"><option value="all">All</option><option value="move-to-master">Move to Master</option><option value="move-to-skipped-new">Move to Skipped New</option></select></label>
+    </div>
+    <p id="launch-note" class="launch-note"></p>
+    <div id="confirm-row" hidden><label><input type="checkbox" id="confirm"> Confirm live execution on Production</label></div>
+    <div class="dialog-actions"><button class="primary" id="submit-launch" type="submit">Launch</button></div>
+    <p id="launch-feedback" class="feedback" role="status"></p>
+  </form>
+</dialog>
+<dialog id="detail" aria-labelledby="detail-title">
+  <div class="dialog-head"><h2 id="detail-title">Run history</h2><button id="close-detail" type="button">Close</button></div>
+  <div id="detail-content"></div>
+</dialog>
+<script>
+const $ = id => document.getElementById(id);
+const format = new Intl.DateTimeFormat('en-US', { timeZone:'America/New_York', year:'2-digit', month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit', hourCycle:'h23' });
+const labels = { production:'Production', local:'Local', 'local-test':'Local Test', live:'Live', 'dry-run':'Dry run', test:'Test', fixture:'Fixture',
+  failed:'Failed', warning:'Warning', overdue:'Overdue', healthy:'Healthy', unknown:'Unknown', running:'Running', 'not-running':'Not running',
+  run:'Run now', resume:'Resume', retry:'Retry failed', watch:'Start watcher', stop:'Request graceful stop' };
+let snapshot, refreshId = 0, detailId = 0, selectedAgent;
+function element(tag, text, cls) {
+  const node = document.createElement(tag);
+  if (text != null) node.textContent = text;
+  if (cls) node.className = cls;
+  return node;
+}
+function time(value) {
+  if (!value || !Number.isFinite(Date.parse(value))) return '—';
+  const parts = Object.fromEntries(format.formatToParts(new Date(value)).map(p => [p.type,p.value]));
+  return parts.month + '/' + parts.day + '/' + parts.year + ' ' + parts.hour + ':' + parts.minute;
+}
+function duration(ms) {
+  if (!Number.isFinite(ms)) return '—';
+  const s = Math.max(0, Math.floor(ms / 1000));
+  return [s >= 3600 ? Math.floor(s / 3600) + 'h' : '', s >= 60 ? Math.floor(s / 60) % 60 + 'm' : '', s % 60 + 's'].filter(Boolean).join(' ');
+}
+function action(text, onClick) {
+  const button = element('button',text,'action');
+  button.type = 'button'; button.disabled = !onClick;
+  if (onClick) button.addEventListener('click',onClick);
+  return button;
+}
+function badge(value) { return element('span',labels[value] || value,'badge ' + value); }
+function tableRow(body, cells) {
+  const row = element('tr');
+  for (const value of cells) {
+    const cell = element('td');
+    cell.append(typeof value === 'string' ? document.createTextNode(value) : value);
+    row.append(cell);
+  }
+  body.append(row);
+}
+function emptyRow(message) {
+  const row = element('tr'); const cell = element('td',message,'empty'); cell.colSpan = 7; row.append(cell); $('rows').replaceChildren(row);
+}
+function render() {
+  if (!snapshot) return;
+  const { totals, agents, target } = snapshot;
+  $('stats').replaceChildren(...[['total','Agents'],['failed','Failed'],['warning','Warning / overdue'],['unknown','Unknown'],['healthy','Healthy'],['running','Running']].map(([key,title]) => {
+    const card = element('div',null,'stat'); card.append(element('div',title,'muted'),element('span',totals[key],key)); return card;
+  }));
+  const filter = $('filter').value;
+  const rows = agents.filter(row => filter === 'all' || (filter === 'running' ? row.state === 'running' : filter === 'healthy' ? row.health === 'healthy' : row.health !== 'healthy'));
+  $('rows').replaceChildren();
+  if (!rows.length) emptyRow('No agents match this filter.');
+  for (const row of rows) {
+    const name = element('div'); name.append(element('strong',row.name));
+    if (!row.supported) name.append(element('small','Unsupported on ' + labels[target]));
+    const health = element('div'); health.append(badge(row.health));
+    if (row.overdue) health.append(element('small','Missed ' + time(row.overdue) + ' ET','warning'));
+    const running = element('div'); running.append(row.watcher && row.state === 'not-running' ? element('span','Watcher idle','badge running') : badge(row.state));
+    if (row.current) {
+      const start = row.current.startedAt;
+      running.append(element('small',(row.current.mode ? labels[row.current.mode] + ' · ' : '') + (start ? time(start) + ' ET · ' + duration(Date.now() - Date.parse(start)) : 'Start time unavailable')));
+      if (row.current.stage) running.append(element('small',row.current.stage));
+    }
+    if (row.executionIssue) running.append(element('small',row.executionIssue));
+    const latest = row.latest;
+    const result = element('div',row.issue || latest?.summary || 'No live run recorded');
+    if (row.pendingRecovery) result.append(element('small','Recovery pending','warning'));
+    const actions = element('div',null,'actions');
+    actions.append(action('Report',latest && (() => showArtifact(row,target,latest,'report'))),
+      action('Error log',latest && (() => showArtifact(row,target,latest,'errors'))),
+      action('History',row.supported && (() => showHistory(row,target,'live'))),
+      action('Launch',() => showLaunch(row)));
+    if (row.agent === 'weekly') {
+      const details = element('a','Details'); details.href = '/weekly-sync?target=' + encodeURIComponent(target); actions.append(details);
+    }
+    tableRow($('rows'),[name,health,running,element('time',time(latest?.startedAt),'nowrap'),element('span',duration(latest?.durationMs),'nowrap'),result,actions]);
+  }
+}
+async function load() {
+  const id = ++refreshId, target = $('target').value;
+  $('refreshed').textContent = 'Refreshing ' + labels[target] + '…';
+  try {
+    const response = await fetch('/api/control-center?target=' + encodeURIComponent(target), { cache:'no-store', signal:AbortSignal.timeout(12000) });
+    if (!response.ok) throw new Error();
+    const next = await response.json();
+    if (id !== refreshId) return;
+    snapshot = next; render(); $('refreshed').textContent = 'Last refreshed ' + time(snapshot.refreshedAt) + ' ET';
+  } catch {
+    if (id !== refreshId) return;
+    $('refreshed').textContent = snapshot ? 'Refresh failed · stale as of ' + time(snapshot.refreshedAt) + ' ET' : 'Refresh failed · no data available';
+    if (!snapshot) emptyRow('Agent status is unavailable.');
+  }
+}
+function detail(title) {
+  $('detail-title').textContent = title;
+  $('detail-content').replaceChildren(element('p','Loading…','muted'));
+  if (!$('detail').open) $('detail').showModal();
+  return ++detailId;
+}
+function artifactUrl(row,target,run,format) {
+  return '/api/control-center/artifact?' + new URLSearchParams({ agent:row.agent,target, id:run.runId,mode:run.mode,format });
+}
+async function showArtifact(row,target,run,format,back) {
+  const id = detail(row.name + ' · ' + (format === 'errors' ? 'Error log' : 'Report'));
+  try {
+    const response = await fetch(artifactUrl(row,target,run,format));
+    if (!response.ok) throw new Error();
+    const text = await response.text();
+    if (id !== detailId) return;
+    const tools = element('div',null,'actions');
+    if (back) tools.append(action('Back to history',back));
+    const json = element('a','JSON'); json.href = artifactUrl(row,target,run,'json'); json.target = '_blank'; json.rel = 'noopener'; tools.append(json);
+    $('detail-content').replaceChildren(tools,element('p',labels[target] + ' · ' + labels[run.mode] + ' · ' + time(run.startedAt) + ' ET','launch-note'),element('pre',text));
+  } catch { if (id === detailId) $('detail-content').replaceChildren(element('p','Artifact unavailable. Refresh and try again.','warning')); }
+}
+function options(select, values) {
+  select.replaceChildren(...values.map(value => { const node = element('option',labels[value] || value); node.value = value; return node; }));
+}
+function disabledOption(select, label) {
+  const node = element('option',label); node.disabled = true; select.append(node);
+}
+async function showHistory(row,target,mode,offset = 0) {
+  const id = detail(row.name + ' · ' + labels[target] + ' history');
+  try {
+    const response = await fetch('/api/control-center/history?' + new URLSearchParams({ agent:row.agent,target,mode,offset }));
+    if (!response.ok) throw new Error();
+    const { runs, hasMore } = await response.json();
+    if (id !== detailId) return;
+    const picker = element('select'); options(picker,['live','dry-run','test','fixture']); picker.value = mode;
+    picker.onchange = () => showHistory(row,target,picker.value);
+    const pickerLabel = element('label','Execution mode ','inline'); pickerLabel.append(picker);
+    $('detail-content').replaceChildren(pickerLabel);
+    if (!runs.length) { $('detail-content').append(element('p','No runs recorded for this mode.','empty')); return; }
+    const wrap = element('div',null,'table-wrap'); const table = element('table'); const header = element('tr');
+    for (const label of ['Started (ET)','Target','Mode','Outcome','Duration','Result','Artifacts']) header.append(element('th',label));
+    const head = element('thead'); head.append(header); const body = element('tbody'); table.append(head,body); wrap.append(table);
+    wrap.style.marginTop = '12px'; $('detail-content').append(wrap);
+    for (const run of runs) {
+      const links = element('div',null,'actions'); const back = () => showHistory(row,target,mode,offset);
+      links.append(action('Report',() => showArtifact(row,target,run,'report',back)),action('Error log',() => showArtifact(row,target,run,'errors',back)));
+      tableRow(body,[element('time',time(run.startedAt),'nowrap'),labels[run.target],labels[run.mode],run.kind === 'watcher' ? 'Watcher · ' + run.status : run.status,duration(run.durationMs),run.summary,links]);
+    }
+    const pages = element('div',null,'dialog-actions');
+    if (offset) pages.append(action('Previous page',() => showHistory(row,target,mode,offset - 50)));
+    if (hasMore) pages.append(action('Next page',() => showHistory(row,target,mode,offset + 50)));
+    $('detail-content').append(pages);
+  } catch { if (id === detailId) $('detail-content').replaceChildren(element('p','History unavailable. Refresh and try again.','warning')); }
+}
+function launchFields() {
+  const choices = snapshot.launchOptions[selectedAgent.agent]; const action = $('launch-action').value;
+  const selectedMode = $('launch-mode').value;
+  options($('launch-mode'),action === 'run' ? choices.modes : ['live']);
+  if ([...$('launch-mode').options].some(opt => opt.value === selectedMode)) $('launch-mode').value = selectedMode;
+  if (selectedAgent.agent === 'marketing' && action === 'run') disabledOption($('launch-mode'),'Dry run (pending verification)');
+  const confirm = $('launch-target').value === 'production' && $('launch-mode').value === 'live';
+  $('confirm-row').hidden = !confirm; $('confirm').checked = false; $('confirm').required = confirm;
+  $('submit-launch').textContent = action === 'stop' ? 'Request stop' : 'Launch';
+}
+function showLaunch(row) {
+  selectedAgent = row;
+  $('launch-title').textContent = 'Launch ' + row.name;
+  const config = snapshot.launchOptions[row.agent];
+  options($('launch-target'),row.agent === 'marketing' ? ['local'] : ['local','local-test','production']);
+  if (row.agent === 'marketing') disabledOption($('launch-target'),'Production (unverified)');
+  options($('launch-action'),config.actions); options($('launch-mode'),config.modes); $('launch-mode').value = config.defaultMode;
+  $('workflow-row').hidden = row.agent !== 'movement'; $('workflow').value = 'all'; $('launch-feedback').textContent = '';
+  $('launch-note').textContent = row.agent === 'marketing' ? 'Production targeting is unverified. Dashboard preview is pending verification. Live runs use the configured local gateway and scoped worker credential.'
+    : row.agent === 'pulse' ? 'Live runs automatically reconcile pending files and archive moves.'
+      : row.agent === 'weekly' ? 'File-selected test runs are available in the CLI.' : '';
+  launchFields(); $('launch').showModal();
+}
+$('launch-form').onsubmit = async event => {
+  event.preventDefault();
+  const input = { agent:selectedAgent.agent,target:$('launch-target').value,action:$('launch-action').value,mode:$('launch-mode').value,confirmProduction:$('confirm').checked };
+  if (input.agent === 'movement') input.workflow = $('workflow').value;
+  $('submit-launch').disabled = true;
+  $('launch-feedback').textContent = 'Checking prerequisites…';
+  try {
+    const response = await fetch('/api/control-center/launch',{ method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(input) });
+    const result = await response.json();
+    if (!response.ok || !result.started) throw new Error(result.message || result.code || 'Launch failed');
+    $('notice').textContent = labels[input.target] + ' · ' + selectedAgent.name + ' · ' + (input.action === 'stop' ? 'Graceful stop requested' : 'Process started · run ' + result.runId);
+    $('notice').className = 'feedback running'; $('launch').close();
+  } catch (error) { $('launch-feedback').textContent = error.message; $('launch-feedback').className = 'feedback warning'; }
+  finally { $('submit-launch').disabled = false; void load(); }
+};
+for (const id of ['launch-action','launch-target','launch-mode']) $(id).onchange = launchFields;
+$('cancel-launch').onclick = () => $('launch').close();
+$('close-detail').onclick = () => { detailId++; $('detail').close(); };
+$('target').onchange = () => { snapshot = undefined; $('stats').replaceChildren(); $('notice').textContent = ''; emptyRow('Loading agent status…'); void load(); };
+$('filter').onchange = render; $('refresh').onclick = load;
+emptyRow('Loading agent status…'); void load(); setInterval(load, 300000);
+</script>
+</body></html>`;

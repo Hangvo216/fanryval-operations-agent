@@ -12,6 +12,7 @@ import { HttpMarketingControl } from './marketing-control.ts';
 import type { ControlPlane } from './marketing-control.ts';
 import { LocalMarketingRenderer } from './marketing-process.ts';
 import type { Renderer } from './marketing-process.ts';
+import { reportStage } from './run-report.ts';
 
 interface Journal { scope: string; request_id: string; render_attempt_id?: string; claim?: Claim; result?: RenderResult; failure?: { code: string; retry: number | null }; phase: string }
 export interface MarketingStatus {
@@ -49,6 +50,23 @@ export function stopMarketing(config: AgentConfig, root = projectRoot) {
   save(paths(config, root).stop, { requestedAt: localTimestamp() });
   return { status: 'stop-requested', behavior: 'Finish the active attempt, then stop polling.' };
 }
+
+/** Local readiness preview. It observes metadata and never contacts the worker gateway. */
+export function previewMarketing(config: AgentConfig, root = projectRoot) {
+  const settings = config.marketing;
+  requireValue(settings?.enabled && settings.baseUrl, 'MARKETING_INTEGRATION_DISABLED');
+  requireValue(['localhost', '127.0.0.1', '[::1]'].includes(new URL(settings.baseUrl).hostname), 'MARKETING_LOCAL_ORIGIN_REQUIRED');
+  new HttpMarketingControl(settings.baseUrl, process.env.MARKETING_WORKER_TOKEN ?? '', settings.workerId);
+  const renderer = settings.renderer;
+  const entries = renderer.args.filter(arg => !arg.startsWith('-') && /\.(?:ts|mjs|js)$/.test(arg));
+  const files = [renderer.executable, renderer.assetManifest, ...entries.map(arg => path.resolve(renderer.checkout, arg)),
+    ...(path.isAbsolute(renderer.ffprobe) ? [renderer.ffprobe] : [])];
+  requireValue(fs.statSync(renderer.checkout, { throwIfNoEntry: false })?.isDirectory()
+    && files.every(file => fs.statSync(file, { throwIfNoEntry: false })?.isFile()), 'MARKETING_RENDERER_NOT_READY');
+  const p = paths(config, root);
+  return { state: 'preview-ready', pendingRecovery: fs.existsSync(p.journal), workerLockPresent: fs.existsSync(p.lock),
+    stopRequested: fs.existsSync(p.stop), configuredFilesFound: files.length };
+}
 function mediaOf(r: RenderResult): Media {
   return { width: r.width, height: r.height, fps: r.fps, duration_seconds: r.duration_seconds, file_size: r.file_size, sha256: r.sha256 };
 }
@@ -69,6 +87,7 @@ export async function runMarketing(o: MarketingOptions): Promise<MarketingStatus
     queueHealth: null, jobId: null, attempt: null, stage: null, progress: null, code: null,
     durationMs: 0, rendererVersion: null };
   const emit = (state = s.state) => {
+    reportStage(s.stage ?? state);
     s.state = state; s.observedAt = localTimestamp(); s.durationMs = Date.now() - started; save(p.status, s);
     // Strict projection: no claim tokens, snapshots, answer keys or upstream text.
     fs.appendFileSync(path.join(p.logs, 'events.jsonl'), `${JSON.stringify(s)}\n`, { mode: 0o600 });
@@ -236,13 +255,13 @@ export async function runMarketing(o: MarketingOptions): Promise<MarketingStatus
   } finally { if (!retainLock) fs.rmSync(p.lock, { recursive: true, force: true }); }
 }
 
-export async function watchMarketing(o: MarketingOptions) {
+export async function watchMarketing(o: MarketingOptions, execute = () => runMarketing(o)) {
   // Same foreground-watch convention as Pulse. One-shot and watch share a slot.
   const p = paths(o.config, o.root);
   requireValue(!fs.existsSync(p.lock), 'MARKETING_WORKER_LOCKED');
   fs.rmSync(p.stop, { force: true });
   while (!o.signal?.aborted && !fs.existsSync(p.stop)) {
-    const result = await runMarketing(o);
+    const result = await execute();
     if (['PROCESS_ISOLATION_REQUIRED', 'WORKER_UNAUTHORIZED', 'MARKETING_INTEGRATION_DISABLED',
       'SCOPED_WORKER_CREDENTIAL_REQUIRED', 'MARKETING_RECOVERY_SCOPE_CHANGED', 'INVALID_MARKETING_ORIGIN', 'INVALID_WORKER_ID'].includes(result.code ?? '')) break;
     if (result.state === 'succeeded' || result.state === 'failed' || result.state === 'reconciled') continue;

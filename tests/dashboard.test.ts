@@ -6,6 +6,11 @@ import test from 'node:test';
 import type { AgentConfig } from '../backend/config.ts';
 import { buildDashboardSnapshot, classifyRunOutcome } from '../backend/dashboard-data.ts';
 import { startDashboardServer } from '../backend/dashboard-server.ts';
+import { buildControlCenterSnapshot } from '../backend/control-center-data.ts';
+import { launchCommand } from '../backend/control-center-launch.ts';
+import { previewMarketing } from '../backend/marketing-agent.ts';
+import { finishReport, normalizeResult, reportDirectory, runReport, trackRun, writeRunReport } from '../backend/run-report.ts';
+import type { RunScope } from '../backend/run-report.ts';
 
 function makeFixture(t: test.TestContext) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fanryval-dash-'));
@@ -147,7 +152,11 @@ test('startDashboardServer serves HTML, health, and filtered dashboard JSON', as
   const htmlRes = await fetch(`${running.url}/`);
   assert.equal(htmlRes.status, 200);
   const html = await htmlRes.text();
-  assert.ok(html.includes('Weekly Sync Agent Dashboard'));
+  assert.ok(html.includes('Agent Control Center'));
+  assert.ok(html.includes('setInterval(load, 300000)'));
+  const weeklyRes = await fetch(`${running.url}/weekly-sync?target=local`);
+  assert.equal(weeklyRes.status, 200);
+  assert.ok((await weeklyRes.text()).includes('Weekly Sync Agent Dashboard'));
 
   const apiRes = await fetch(`${running.url}/api/dashboard?mode=normal`);
   assert.equal(apiRes.status, 200);
@@ -157,4 +166,135 @@ test('startDashboardServer serves HTML, health, and filtered dashboard JSON', as
 
   const postRes = await fetch(`${running.url}/api/dashboard`, { method: 'POST' });
   assert.equal(postRes.status, 405);
+});
+
+function writeResult(config: AgentConfig, root: string, scope: RunScope, id: string, input: object, startedAt: string) {
+  const report = normalizeResult(runReport(scope, id), input);
+  report.startedAt = startedAt;
+  finishReport(report, new Date(Date.parse(startedAt) + 1_000).toISOString());
+  writeRunReport(reportDirectory(config, root), report);
+  return report;
+}
+
+test('control center isolates target and mode and retains the previous live failure during recovery', t => {
+  const { config, root } = makeFixture(t);
+  const scope = { agent: 'weekly', target: 'production', mode: 'live', trigger: 'cli' } as const;
+  const now = Date.parse('2026-12-07T16:30:00Z');
+  writeResult(config, root, scope, 'live-failure', { status: 'failed', code: 'SYNC_FAILED' }, '2026-12-06T08:00:00Z');
+  writeResult(config, root, { ...scope, mode: 'test' }, 'test-pass', { status: 'completed' }, '2026-12-07T08:00:00Z');
+  writeResult(config, root, { ...scope, target: 'local' }, 'local-noop', { status: 'completed', alreadyCompleted: true }, '2026-12-07T08:00:00Z');
+  const active = runReport(scope, 'running-recovery');
+  Object.assign(active, { status: 'running', stage: 'Batch 03 CP-02', owner: { host: os.hostname(), pid: process.pid },
+    startedAt: '2026-12-07T16:20:00Z', heartbeatAt: '2026-12-07T16:29:55Z' });
+  writeRunReport(reportDirectory(config, root), active);
+  const production = buildControlCenterSnapshot(config, 'production', root, now);
+  assert.equal(production.agents.length, 4);
+  assert.equal(production.totals.failed, 1);
+  assert.equal(production.totals.running, 1);
+  assert.equal(production.agents[0]?.latest?.runId, 'live-failure');
+  assert.equal(production.agents[0]?.current?.runId, 'running-recovery');
+  const local = buildControlCenterSnapshot(config, 'local', root, now).agents.find(r => r.agent === 'weekly');
+  assert.equal(local?.health, 'healthy');
+  assert.equal(local?.latest?.status, 'no-op');
+  const stale = buildControlCenterSnapshot(config, 'production', root, now + 46_000);
+  assert.equal(stale.agents[0]?.state, 'unknown');
+  assert.equal(stale.agents[0]?.latest?.runId, 'live-failure');
+});
+
+test('a verified idle watcher remains distinct from running and a missed slot is secondary to failure', t => {
+  const { config, root } = makeFixture(t);
+  config.scheduling = { enabled: true, dayOfWeek: 7, localTime: '03:00', timeZone: 'America/New_York', missedPolicy: 'manual-review' };
+  const scope = { agent: 'weekly', target: 'production', mode: 'live', trigger: 'cli' } as const;
+  const watcher = runReport(scope, 'idle-watcher', 'watcher');
+  Object.assign(watcher, { status: 'running', owner: { host: os.hostname(), pid: process.pid },
+    startedAt: '2026-12-01T16:00:00Z', heartbeatAt: '2026-12-07T16:29:55Z' });
+  writeRunReport(reportDirectory(config, root), watcher);
+  writeResult(config, root, scope, 'prior-failure', { status: 'failed' }, '2026-12-04T08:00:00Z');
+  const row = buildControlCenterSnapshot(config, 'production', root, Date.parse('2026-12-07T16:30:00Z')).agents[0];
+  assert.equal(row?.health, 'failed');
+  assert.equal(row?.state, 'not-running');
+  assert.equal(row?.watcher, true);
+  assert.equal(row?.overdue, '2026-12-06T08:00:00.000Z');
+});
+
+test('refresh observes newly written historical reports and artifacts require the exact run target and mode', async t => {
+  const { config, root, logs } = makeFixture(t);
+  const server = await startDashboardServer(config, { port: 0, root });
+  t.after(() => server.close());
+  const overview = `${server.url}/api/control-center`;
+  const before = await (await fetch(overview)).json() as ReturnType<typeof buildControlCenterSnapshot>;
+  assert.equal(before.totals.healthy, 0);
+  fs.writeFileSync(path.join(logs, 'autonomous_normal_new.json'), JSON.stringify({ id: 'new-legacy', mode:'normal', target:'production',
+    status:'completed', startedAt:'2026-12-07T06:30:00-05:00', finishedAt:'2026-12-07T06:31:00-05:00', detail:'private path A:/secrets/token' }));
+  const after = await (await fetch(overview)).json() as ReturnType<typeof buildControlCenterSnapshot>;
+  const weekly = after.agents.find(row => row.agent === 'weekly');
+  assert.equal(weekly?.latest?.startedAt, '2026-12-07T11:30:00.000Z');
+  assert.equal(weekly?.health, 'healthy');
+  const artifact = `${overview}/artifact?agent=weekly&id=new-legacy&format=errors`;
+  assert.match(await (await fetch(`${artifact}&target=production&mode=live`)).text(), /No errors reported/);
+  assert.equal((await fetch(`${artifact}&target=local&mode=live`)).status, 404);
+  assert.equal((await fetch(`${artifact}&target=production&mode=test`)).status, 404);
+  const report = await (await fetch(`${overview}/artifact?agent=weekly&id=new-legacy&format=json`)).text();
+  assert.doesNotMatch(report, /secrets|private path/);
+  assert.equal((await fetch(`${overview}/artifact?agent=weekly&id=..%2Fjournal.json&format=json`)).status, 400);
+
+  await assert.rejects(trackRun(config, { agent:'weekly', target:'local', mode:'live', trigger:'cli' }, async () => {
+    throw new Error('postgres://private:password@secret-host');
+  }, 'run', root));
+  const refreshed = await (await fetch(`${overview}?target=local`)).json() as ReturnType<typeof buildControlCenterSnapshot>;
+  const failure = refreshed.agents.find(row => row.agent === 'weekly')?.latest;
+  assert.equal(failure?.status, 'failed');
+  assert.equal(failure?.artifacts.report, false);
+  const missing = await (await fetch(`${overview}/artifact?agent=weekly&target=local&id=${failure?.runId}&format=report`)).text();
+  assert.match(missing, /Domain report unavailable/);
+  assert.doesNotMatch(missing, /secret-host|new-legacy/);
+});
+
+test('launch validation allowlists operations and protects localhost launch requests and reserved resources', async t => {
+  assert.throws(() => launchCommand({ agent:'weekly', target:'production', mode:'live', action:'run' }), /PRODUCTION_CONFIRMATION_REQUIRED/);
+  assert.throws(() => launchCommand({ agent:'weekly', target:'local', mode:'dry-run', action:'run' }), /UNSUPPORTED_LAUNCH_MODE/);
+  assert.throws(() => launchCommand({ agent:'pulse', target:'local', mode:'dry-run', action:'watch' }), /LIVE_MODE_REQUIRED_FOR_ACTION/);
+  assert.throws(() => launchCommand({ agent:'marketing', target:'production', mode:'live', action:'run', confirmProduction:true }), /UNSUPPORTED_TARGET/);
+  assert.deepEqual(launchCommand({ agent:'movement', target:'local-test', mode:'live', action:'retry', workflow:'move-to-master' }).args,
+    ['moving_master_skipped_new_agent:run','--target','local-test','--workflow','move-to-master','--retry-failed']);
+
+  const { config, root, state } = makeFixture(t);
+  const reservation = path.join(state, 'control_center', 'weekly-movement.launch');
+  fs.mkdirSync(path.dirname(reservation));
+  fs.writeFileSync(reservation, 'reserved');
+  const server = await startDashboardServer(config, { port: 0, root });
+  t.after(() => server.close());
+  const url = `${server.url}/api/control-center/launch`;
+  const body = JSON.stringify({ agent:'weekly', target:'local', mode:'live', action:'run' });
+  const post = (origin: string) => fetch(url, { method:'POST', headers:{ origin,'content-type':'application/json' }, body });
+  assert.equal((await post('http://somewhere.invalid')).status, 403);
+  const duplicate = await post(server.url);
+  assert.equal(duplicate.status, 409);
+  assert.match(await duplicate.text(), /LAUNCH_ALREADY_RESERVED/);
+  assert.equal(fs.readFileSync(reservation, 'utf8'), 'reserved');
+});
+
+test('Marketing preview only reads prerequisites and records recovery presence without reading the journal', t => {
+  const { config, root, state } = makeFixture(t);
+  const renderer = path.join(root, 'renderer');
+  fs.mkdirSync(renderer);
+  const assets = path.join(renderer, 'assets.json');
+  fs.writeFileSync(assets, '{}');
+  fs.writeFileSync(path.join(renderer, 'renderer.js'), 'throw new Error("renderer must not run")');
+  config.marketing = { enabled:true, contractVersion:'fixture', baseUrl:'http://127.0.0.1:1', workerId:'fixture', pollSeconds:15,
+    renderer:{ checkout:renderer, executable:process.execPath, args:['renderer.js'], assetManifest:assets, ffprobe:'ffprobe', timeoutMs:1000 } };
+  const journal = path.join(state, 'marketing_agent', 'journal.json');
+  fs.mkdirSync(path.dirname(journal)); fs.writeFileSync(journal, 'unreadable as JSON');
+  const previous = process.env.MARKETING_WORKER_TOKEN;
+  process.env.MARKETING_WORKER_TOKEN = 'fixture-worker-token';
+  try {
+    const result = previewMarketing(config, root);
+    assert.equal(result.state, 'preview-ready');
+    assert.equal(result.pendingRecovery, true);
+    assert.equal(fs.readFileSync(journal, 'utf8'), 'unreadable as JSON');
+    assert.deepEqual(fs.readdirSync(path.dirname(journal)), ['journal.json']);
+  } finally {
+    if (previous === undefined) delete process.env.MARKETING_WORKER_TOKEN;
+    else process.env.MARKETING_WORKER_TOKEN = previous;
+  }
 });

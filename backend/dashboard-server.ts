@@ -1,15 +1,22 @@
 import http from 'node:http';
+import path from 'node:path';
 import type { AddressInfo } from 'node:net';
 import type { AgentConfig } from './config.ts';
-import { projectRoot } from './config.ts';
+import { errorCode, projectRoot, requireValue } from './config.ts';
 import type { Mode, Target } from './checkpoint.ts';
 import type { DashboardFilter } from './dashboard-data.ts';
-import { buildDashboardSnapshot } from './dashboard-data.ts';
+import { buildControlCenterSnapshot, buildDashboardSnapshot } from './dashboard-data.ts';
+import { CONTROL_CENTER_HTML } from './control-center-page.ts';
+import { agentHistory, findReport, supportsTarget } from './control-center-data.ts';
+import { launchAgent, launchOptions } from './control-center-launch.ts';
+import { agents, modes, reportErrors, reportMarkdown, safeId, targets } from './run-report.ts';
+import type { AgentId, RunMode } from './run-report.ts';
 
 export interface DashboardServerOptions {
   port?: number;
   host?: string;
   root?: string;
+  configFile?: string;
 }
 
 export interface RunningDashboardServer {
@@ -103,6 +110,7 @@ const DASHBOARD_HTML = `<!doctype html>
     button:hover, select:hover {
       border-color: var(--accent);
     }
+    a { color:var(--accent); }
     .kpis {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
@@ -250,6 +258,7 @@ const DASHBOARD_HTML = `<!doctype html>
   <div class="container">
     <header>
       <div>
+        <a href="/">Agent Control Center</a>
         <h1>Weekly Sync Agent Dashboard</h1>
         <p class="subtitle" id="generated-at">Loading weekly step runs...</p>
       </div>
@@ -331,7 +340,10 @@ const DASHBOARD_HTML = `<!doctype html>
     function formatTime(iso) {
       if (!iso) return '—';
       const d = new Date(iso);
-      return Number.isNaN(d.getTime()) ? iso : d.toLocaleString();
+      if (Number.isNaN(d.getTime())) return '—';
+      const p = Object.fromEntries(new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',year:'2-digit',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'})
+        .formatToParts(d).map(part => [part.type,part.value]));
+      return p.month + '/' + p.day + '/' + p.year + ' ' + p.hour + ':' + p.minute + ' ET';
     }
 
     function renderKpis(totals) {
@@ -553,6 +565,8 @@ const DASHBOARD_HTML = `<!doctype html>
     });
     refreshBtn.addEventListener('click', loadDashboard);
 
+    const initialTarget = new URLSearchParams(location.search).get('target');
+    if (['production', 'local', 'local-test'].includes(initialTarget)) targetSelect.value = initialTarget;
     loadDashboard();
   </script>
 </body>
@@ -573,41 +587,90 @@ function parseFilter(url: URL): DashboardFilter {
   return { mode, target, ...(week ? { week } : {}) };
 }
 
-/**
- * Creates the HTTP request handler for the weekly operations dashboard.
- */
-export function createDashboardRequestHandler(config: AgentConfig, root = projectRoot): http.RequestListener {
+const launchMessages: Record<string, string> = {
+  AGENT_BUSY_OR_UNVERIFIED: 'An execution or watcher is active, or process ownership could not be verified.',
+  SHARED_WEEKLY_RESOURCE_BUSY_OR_UNVERIFIED: 'Weekly Sync or Moving Master owns a shared resource, or its ownership could not be verified.',
+  LAUNCH_ALREADY_RESERVED: 'Another launch request holds the launch reservation.',
+  PRODUCTION_CONFIRMATION_REQUIRED: 'Confirm live execution on Production.',
+  DATABASE_TARGET_NOT_CONFIGURED: 'The selected database target is missing or its URL does not match the environment.',
+  LOCAL_TARGETS_SHARE_DATABASE: 'Local and Local Test resolve to the same database.',
+  MARKETING_STOP_REQUESTED: 'A stop request is pending. Start the Marketing watcher to clear it and resume polling.',
+  MARKETING_WATCHER_NOT_VERIFIED: 'No verified Marketing watcher can receive a graceful stop request.',
+};
+
+export function createDashboardRequestHandler(config: AgentConfig, root = projectRoot,
+  configFile = path.join(root, 'agent.config.json')): http.RequestListener {
   return (req, res) => {
-    const method = req.method ?? 'GET';
-    const requestUrl = new URL(req.url ?? '/', 'http://127.0.0.1');
-
-    if (method !== 'GET') {
-      res.writeHead(405, { 'Content-Type': 'application/json; charset=utf-8' });
-      res.end(JSON.stringify({ code: 'METHOD_NOT_ALLOWED' }));
-      return;
-    }
-
-    if (requestUrl.pathname === '/api/health') {
-      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-      res.end(JSON.stringify({ ok: true }));
-      return;
-    }
-
-    if (requestUrl.pathname === '/api/dashboard') {
-      const snapshot = buildDashboardSnapshot(config, parseFilter(requestUrl), root);
-      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-      res.end(JSON.stringify(snapshot));
-      return;
-    }
-
-    if (requestUrl.pathname === '/' || requestUrl.pathname === '/index.html') {
-      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-      res.end(DASHBOARD_HTML);
-      return;
-    }
-
-    res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(JSON.stringify({ code: 'NOT_FOUND' }));
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'");
+    const send = (status: number, type: string, body: string) => {
+      res.writeHead(status, { 'Content-Type': `${type}; charset=utf-8` }); res.end(body);
+    };
+    const json = (status: number, value: unknown) => send(status, 'application/json', JSON.stringify(value));
+    const handle = async () => {
+      const host = req.headers.host;
+      const port = req.socket.localPort;
+      if (!host || !['127.0.0.1', 'localhost', '[::1]'].some(name => host === `${name}:${port}` || (port === 80 && host === name))) {
+        return json(403, { code: 'LOCAL_ORIGIN_REQUIRED' });
+      }
+      const origin = `http://${host}`;
+      const url = new URL(req.url ?? '/', origin);
+      if (url.origin !== origin) return json(403, { code: 'LOCAL_ORIGIN_REQUIRED' });
+      const route = url.pathname;
+      if (req.method === 'POST' && route === '/api/control-center/launch') {
+        if (req.headers.origin !== origin) return json(403, { code: 'LOCAL_ORIGIN_REQUIRED' });
+        if (!/^application\/json(?:\s*;|$)/i.test(req.headers['content-type'] ?? '')) return json(415, { code: 'JSON_REQUIRED' });
+        try {
+          let body = '';
+          for await (const chunk of req.iterator({ destroyOnReturn: false })) {
+            body += chunk;
+            if (Buffer.byteLength(body) > 4096) { req.resume(); return json(413, { code: 'LAUNCH_REQUEST_TOO_LARGE' }); }
+          }
+          const result = await launchAgent(config, JSON.parse(body), configFile, root);
+          return json(result.started ? 202 : 500, result);
+        } catch (error) {
+          const code = error instanceof SyntaxError ? 'INVALID_JSON' : errorCode(error);
+          return json(code === 'LOCAL_OPERATION_FAILED' ? 500 : /BUSY|LOCKED|RESERVED|LOCK_ACTIVE/.test(code) ? 409 : 400,
+            { code, message: launchMessages[code] });
+        }
+      }
+      if (req.method !== 'GET') return json(405, { code: 'METHOD_NOT_ALLOWED' });
+      if (route === '/api/health') return json(200, { ok: true });
+      if (route === '/api/dashboard') return json(200, buildDashboardSnapshot(config, parseFilter(url), root));
+      if (route === '/' || route === '/index.html') return send(200, 'text/html', CONTROL_CENTER_HTML);
+      if (route === '/weekly-sync') return send(200, 'text/html', DASHBOARD_HTML);
+      if (!['/api/control-center', '/api/control-center/history', '/api/control-center/artifact'].includes(route)) {
+        return json(404, { code: 'NOT_FOUND' });
+      }
+      const target = (url.searchParams.get('target') ?? 'production') as Target;
+      if (!targets.includes(target)) return json(400, { code: 'INVALID_OPERATIONS_TARGET' });
+      if (route === '/api/control-center') return json(200, { ...buildControlCenterSnapshot(config, target, root), launchOptions });
+      const agent = url.searchParams.get('agent') as AgentId;
+      const mode = (url.searchParams.get('mode') ?? 'live') as RunMode;
+      if (!Object.hasOwn(agents, agent) || !supportsTarget(agent, target) || !modes.includes(mode)) {
+        return json(400, { code: 'INVALID_ARTIFACT_SCOPE' });
+      }
+      const id = url.searchParams.get('id');
+      const format = url.searchParams.get('format');
+      if (route.endsWith('/artifact') && (!id || !safeId.test(id) || !['json', 'report', 'errors'].includes(format ?? ''))) {
+        return json(400, { code: 'INVALID_ARTIFACT_REQUEST' });
+      }
+      if (route.endsWith('/history')) {
+        const offset = Number(url.searchParams.get('offset') ?? '0');
+        if (!Number.isSafeInteger(offset) || offset < 0) return json(400, { code: 'INVALID_HISTORY_PAGE' });
+        const limit = 50;
+        const history = agentHistory(config, agent, target, root, Date.now(), { mode, limit: offset + limit + 1 }).reports
+          .filter(run => run.mode === mode);
+        return json(200, { runs: history.slice(offset, offset + limit), hasMore: history.length > offset + limit });
+      }
+      const run = findReport(config, agent, target, mode, id!, root);
+      if (!run) return json(404, { code: 'RUN_NOT_FOUND' });
+      if (format === 'json') return json(200, run);
+      if (format === 'errors') return send(200, 'text/plain', reportErrors(run));
+      return send(200, 'text/plain', run.artifacts.report ? reportMarkdown(run) : `Run ${run.runId}\n\nDomain report unavailable for this run.\n${run.summary}\n`);
+    };
+    void handle().catch(() => { if (!res.headersSent) json(500, { code: 'DASHBOARD_DATA_UNAVAILABLE' }); else res.end(); });
   };
 }
 
@@ -619,9 +682,10 @@ export async function startDashboardServer(
   options: DashboardServerOptions = {},
 ): Promise<RunningDashboardServer> {
   const host = options.host ?? '127.0.0.1';
+  requireValue(['127.0.0.1', '::1', 'localhost'].includes(host), 'LOCAL_BIND_REQUIRED');
   const requestedPort = options.port ?? config.server.port;
   const root = options.root ?? projectRoot;
-  const server = http.createServer(createDashboardRequestHandler(config, root));
+  const server = http.createServer(createDashboardRequestHandler(config, root, options.configFile));
 
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject);
@@ -633,7 +697,7 @@ export async function startDashboardServer(
 
   const address = server.address() as AddressInfo;
   const port = address.port;
-  const url = `http://${host}:${port}`;
+  const url = `http://${host === '::1' ? '[::1]' : host}:${port}`;
 
   return {
     server,

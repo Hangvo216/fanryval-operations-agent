@@ -11,6 +11,8 @@ import type {
 } from './checkpoint.ts';
 import { CHECKPOINT_IDS } from './checkpoint.ts';
 import { isoWeek, localTimestamp, weekPattern } from './week.ts';
+import { safeCode } from './run-report.ts';
+export { buildControlCenterSnapshot } from './control-center-data.ts';
 
 export type DashboardOutcome = 'pass' | 'failed' | 'error';
 
@@ -156,7 +158,7 @@ function readRunLogs(logDirectory: string): DashboardRunItem[] {
 
   const runs: DashboardRunItem[] = [];
   for (const entry of entries) {
-    if (!entry.isFile() || !entry.name.endsWith('.json')) continue;
+    if (!entry.isFile() || !/^autonomous_(normal|test)_.+\.json$/.test(entry.name)) continue;
     const data = safeReadJson(path.join(logDirectory, entry.name));
     if (!data) continue;
 
@@ -165,7 +167,7 @@ function readRunLogs(logDirectory: string): DashboardRunItem[] {
       ? data.target
       : 'local';
     const rawStatus = typeof data.status === 'string' ? data.status : 'failed';
-    const code = typeof data.code === 'string' && data.code.trim().length > 0 ? data.code : null;
+    const code = safeCode(data.code);
     const startedAt = typeof data.startedAt === 'string' ? data.startedAt : localTimestamp(0);
     const finishedAt = typeof data.finishedAt === 'string' ? data.finishedAt : null;
     const totalSteps = typeof data.totalSteps === 'number' && Number.isFinite(data.totalSteps) && data.totalSteps >= 0
@@ -240,8 +242,10 @@ function readCheckpoints(stateDirectory: string): DashboardCheckpointSummary[] {
           outcome: classifyCheckpointOutcome(entry?.status ?? 'pending', entry?.error ?? null),
           attempts: typeof entry?.attempts === 'number' ? entry.attempts : 0,
           durationMs: typeof entry?.durationMs === 'number' ? entry.durationMs : null,
-          error: typeof entry?.error === 'string' ? entry.error : null,
-          detail: typeof entry?.detail === 'string' ? entry.detail : null,
+          error: safeCode(entry?.error),
+          detail: typeof entry?.detail === 'string'
+            && /^(?:Bypassed in test mode|Bypassed via --skip-sync|(?:Prepared|Matched) created=\d+, updated=\d+|Reconciled prior committed import via readback|Database import committed|Summary recorded and report finalized|(?:Dispatched|Verified sync|Adopted [a-z_-]+ sync) [\w.+-]{1,120})$/.test(entry.detail)
+            ? entry.detail : null,
         };
       });
 

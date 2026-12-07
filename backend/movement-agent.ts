@@ -3,7 +3,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { AgentConfig } from './config.ts';
-import { AgentError, errorCode, projectRoot, resolveMovementConfig, storagePaths } from './config.ts';
+import { AgentError, errorCode, projectRoot, requireValue, resolveMovementConfig, storagePaths } from './config.ts';
+import { reportStage } from './run-report.ts';
 import { acquireScopeLock, atomicWriteFile } from './checkpoint.ts';
 import { localTimestamp } from './week.ts';
 import { supervisorAdapter } from './supervisor.ts';
@@ -313,6 +314,7 @@ function effectiveStatus(doc: MovementCheckpointDocument, execDir: string, stale
 }
 
 function appendLogLine(logPath: string, level: 'INFO' | 'WARN' | 'ERROR', event: string, detail?: Record<string, unknown>): void {
+  if (/^(?:export|movement|workflow|execution)[a-z0-9_-]{0,37}$/i.test(event)) reportStage(event.replace(/_/g, '-'));
   fs.mkdirSync(path.dirname(logPath), { recursive: true });
   const payload = {
     timestamp: localTimestamp(),
@@ -1513,6 +1515,7 @@ async function runDryRunPreview(options: MovementRunOptions): Promise<Consolidat
       throw new AgentError('EXECUTION_NOT_FOUND');
     }
     const existing = loadCheckpoint(existingDir);
+    requireValue(existing.target === target && !existing.dryRun, 'MOVEMENT_RECOVERY_SCOPE_MISMATCH');
     const tempOut = fs.mkdtempSync(path.join(os.tmpdir(), 'fanryval-movement-dryrun-'));
     try {
       for (const wfKey of ['workflow_a', 'workflow_b'] as const) {
@@ -1634,7 +1637,7 @@ export async function executeMovementAgent(options: MovementRunOptions): Promise
       } else {
         for (const dir of listExecutionDirsNewestFirst(executionsRoot)) {
           const doc = loadCheckpoint(dir);
-          if (isResumableExplicitly(doc, dir, lockStaleMs)) {
+          if (doc.target === target && !doc.dryRun && isResumableExplicitly(doc, dir, lockStaleMs)) {
             targetDir = dir;
             break;
           }
@@ -1664,6 +1667,7 @@ export async function executeMovementAgent(options: MovementRunOptions): Promise
       }
 
       const doc = loadCheckpoint(targetDir);
+      requireValue(doc.target === target && !doc.dryRun, 'MOVEMENT_RECOVERY_SCOPE_MISMATCH');
       return await runExistingExecution({
         config,
         root,
@@ -1689,7 +1693,7 @@ export async function executeMovementAgent(options: MovementRunOptions): Promise
 
     for (const prevDir of listExecutionDirsNewestFirst(executionsRoot)) {
       const prevDoc = loadCheckpoint(prevDir);
-      if (isInterruptedOrIncompleteForAutoResume(prevDoc, prevDir, lockStaleMs)) {
+      if (prevDoc.target === target && !prevDoc.dryRun && isInterruptedOrIncompleteForAutoResume(prevDoc, prevDir, lockStaleMs)) {
         const prevReport = await runExistingExecution({
           config,
           root,

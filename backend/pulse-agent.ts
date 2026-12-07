@@ -3,6 +3,7 @@ import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { acquireScopeLock, atomicWriteFile } from './checkpoint.ts';
+import { reportStage } from './run-report.ts';
 import { localCompactTimestamp, localTimestamp } from './week.ts';
 import type { Target } from './checkpoint.ts';
 import { AgentError, errorCode, isWithin, projectRoot, requireValue, resolvePhysical, storagePaths } from './config.ts';
@@ -104,7 +105,7 @@ function isResponse(value: unknown, request: ImportRequest): value is ImportResp
   return status === 'no-change' && positiveInteger(value.count);
 }
 
-function pulseScope(config: AgentConfig, target: Target, root: string) {
+export function pulseScope(config: AgentConfig, target: Target, root: string) {
   const pulse = config.pulseImport;
   requireValue(pulse, 'PULSE_IMPORT_NOT_CONFIGURED');
   const databaseUrl = resolveDatabaseUrl(config, target);
@@ -194,6 +195,7 @@ export async function executePulseImport(options: PulseRunOptions) {
     fs.mkdirSync(scope.logs, { recursive: true });
 
     function log(event: string, details: object = {}) {
+      if (['run-started', 'run-error', 'run-finished'].includes(event)) reportStage(event);
       fs.appendFileSync(logPath, `${JSON.stringify({ at: localTimestamp(), runId, event, ...details })}\n`, { mode: 0o600 });
     }
 
@@ -415,7 +417,8 @@ export async function executePulseImport(options: PulseRunOptions) {
   }
 }
 
-export function watchPulseImports(options: PulseRunOptions, onError: (error: unknown) => void) {
+export function watchPulseImports(options: PulseRunOptions, onError: (error: unknown) => void,
+  execute = () => executePulseImport(options)) {
   const schedule = options.config.pulseImport?.scheduling;
   requireValue(schedule?.enabled, 'PULSE_SCHEDULE_NOT_ENABLED');
   let busy = false;
@@ -423,7 +426,7 @@ export function watchPulseImports(options: PulseRunOptions, onError: (error: unk
     if (busy) return;
     busy = true;
     try {
-      const result = await executePulseImport(options);
+      const result = await execute();
       if (result.status === 'attention-required') onError(new AgentError('PULSE_RUN_REQUIRES_ATTENTION'));
     } catch (error) {
       if (errorCode(error) !== 'CONCURRENT_RUN_IN_PROGRESS') onError(error);
