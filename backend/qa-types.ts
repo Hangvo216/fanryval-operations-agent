@@ -109,10 +109,12 @@ export interface QaRemediationResultV1 {
 
 export type QaChangeScope = 'frontend' | 'backend' | 'database' | 'tests';
 export type QaTestEnvironment = 'local';
+export type QaReasoningEffort = 'none' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max' | 'ultra';
 
 export interface QaProviderConfig {
   executable?: string;
   model?: string;
+  reasoningEffort?: QaReasoningEffort;
   timeoutMs?: number;
   remediationCapable?: boolean;
   workspaceDir?: string;
@@ -145,8 +147,14 @@ export interface ResolvedQaConfig {
   maxEvidenceBytes: number;
   maxReportBytes: number;
   providers: {
-    codex: Required<Pick<QaProviderConfig, 'executable' | 'timeoutMs' | 'remediationCapable' | 'workspaceDir'>> & { model?: string };
-    antigravity: Required<Pick<QaProviderConfig, 'executable' | 'timeoutMs' | 'remediationCapable' | 'workspaceDir'>> & { model?: string };
+    codex: Required<Pick<QaProviderConfig, 'executable' | 'timeoutMs' | 'remediationCapable' | 'workspaceDir'>> & {
+      model?: string;
+      reasoningEffort?: QaReasoningEffort;
+    };
+    antigravity: Required<Pick<QaProviderConfig, 'executable' | 'timeoutMs' | 'remediationCapable' | 'workspaceDir'>> & {
+      model?: string;
+      reasoningEffort?: QaReasoningEffort;
+    };
   };
 }
 

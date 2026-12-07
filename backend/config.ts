@@ -176,25 +176,192 @@ function validatePulseImportConfig(value: unknown): void {
 const ALLOWED_QA_CHANGE_SCOPES = new Set(['frontend', 'backend', 'database', 'tests']);
 const ALLOWED_QA_TEST_ENVIRONMENTS = new Set(['local']);
 
-export function isAllowedFocusedTestCommand(command: string): boolean {
+function tokenizeFocusedCommand(command: string): string[] | null {
   const trimmed = command.trim();
-  if (trimmed.length === 0 || trimmed.length > 512) return false;
-  if (/[;&|`$\x00-\x1f]/.test(trimmed)) return false;
-  if (/\*/.test(trimmed)) return false;
-  if (/\b(supabase\s+db\s+(push|reset)|migrate|migration)\b/i.test(trimmed)) return false;
-  if (/^(npm|pnpm|yarn)\s+(run\s+)?test$/i.test(trimmed)) return false;
-  if (/^(npx\s+)?playwright\s+test$/i.test(trimmed)) return false;
+  if (trimmed.length === 0 || trimmed.length > 512) return null;
+  if (/[;&|`$<>\r\n\x00-\x1f\\*?[\]~]/.test(trimmed)) return null;
+
+  const tokens: string[] = [];
+  let current = '';
+  let quote: '"' | "'" | null = null;
+  for (let i = 0; i < trimmed.length; i++) {
+    const ch = trimmed[i]!;
+    if (quote) {
+      if (ch === quote) {
+        quote = null;
+      } else {
+        current += ch;
+      }
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      continue;
+    }
+    if (/\s/.test(ch)) {
+      if (current.length > 0) {
+        tokens.push(current);
+        current = '';
+      }
+      continue;
+    }
+    current += ch;
+  }
+  if (quote !== null) return null;
+  if (current.length > 0) tokens.push(current);
+  return tokens.length > 0 ? tokens : null;
+}
+
+function isSafeRepoRelativePath(value: string, workspaceDir?: string): boolean {
+  if (!value || value.startsWith('-') || value.startsWith('/') || value.includes('\\')) return false;
+  if (/^[A-Za-z]:/.test(value) || value.includes('://')) return false;
+  if (value.includes('..') || value.startsWith('./') || value === '.') return false;
+  if (!/^[A-Za-z0-9._/-]+$/.test(value)) return false;
+  const normalized = path.posix.normalize(value);
+  if (normalized !== value || normalized.startsWith('..') || normalized.startsWith('/')) return false;
+  if (workspaceDir) {
+    const resolvedRoot = resolvePhysical(workspaceDir);
+    const resolvedTarget = resolvePhysical(path.resolve(resolvedRoot, value));
+    if (!isWithin(resolvedRoot, resolvedTarget)) return false;
+  }
   return true;
 }
 
+function isSafeContractArgPath(value: string): boolean {
+  if (!value || value.startsWith('-') || value.includes('://') || /[\x00-\x1f]/.test(value)) return false;
+  if (value.includes('..')) return false;
+  return /^[A-Za-z0-9._/:-]+$/.test(value);
+}
+
+function isStrictCanonicalPlaywrightFilter(value: string): boolean {
+  return /^[A-Za-z][A-Za-z0-9_-]*-\d+$/.test(value);
+}
+
+export function isAllowedFocusedTestCommand(command: string, workspaceDir?: string): boolean {
+  const tokens = tokenizeFocusedCommand(command);
+  if (!tokens) return false;
+  // Reject env assignments or production overrides anywhere in the command
+  if (tokens.some(t => /^[A-Za-z_][A-Za-z0-9_]*=/.test(t) && !t.startsWith('--'))) return false;
+  if (tokens.some(t => /PLAYWRIGHT_TARGET|PLAYWRIGHT_ALLOW_PRODUCTION_WRITES|fanryval/i.test(t))) return false;
+
+  const [cmd, ...rest] = tokens;
+  if (cmd === 'npx') {
+    // 1. Unit (Vitest): npx vitest run <spec-path>
+    if (rest.length === 3 && rest[0] === 'vitest' && rest[1] === 'run') {
+      const spec = rest[2]!;
+      return isSafeRepoRelativePath(spec, workspaceDir)
+        && spec.startsWith('src/')
+        && /\.(test|spec)\.(js|jsx|ts|tsx)$/.test(spec);
+    }
+    // 2. Integration (Vitest + local Supabase): npx vitest run --config vitest.integration.config.js <spec-path>
+    if (
+      rest.length === 5
+      && rest[0] === 'vitest'
+      && rest[1] === 'run'
+      && rest[2] === '--config'
+      && rest[3] === 'vitest.integration.config.js'
+    ) {
+      const spec = rest[4]!;
+      return isSafeRepoRelativePath(spec, workspaceDir)
+        && (spec.startsWith('tests/integration/') || spec.startsWith('tests/security/'))
+        && /\.(test|spec)\.(js|jsx|ts|tsx)$/.test(spec);
+    }
+    // 3 & 4. Playwright Guest / Signed-in (desktop):
+    // npx playwright test --config=playwright.(guest|signedin).config.js --project=desktop <master-spec-path> -g "<CanonicalID>"
+    if (
+      rest.length === 7
+      && rest[0] === 'playwright'
+      && rest[1] === 'test'
+      && (rest[2] === '--config=playwright.guest.config.js' || rest[2] === '--config=playwright.signedin.config.js')
+      && rest[3] === '--project=desktop'
+      && rest[5] === '-g'
+    ) {
+      const spec = rest[4]!;
+      const filter = rest[6]!;
+      const expectedPrefix = rest[2] === '--config=playwright.guest.config.js' ? 'tests/guest/' : 'tests/signedin/';
+      return isSafeRepoRelativePath(spec, workspaceDir)
+        && spec.startsWith(expectedPrefix)
+        && /\.spec\.(js|ts)$/.test(spec)
+        && isStrictCanonicalPlaywrightFilter(filter);
+    }
+    // 5. Playwright Root Chromium (admin/boundaries):
+    // npx playwright test --project=chromium <master-spec-path> -g "<CanonicalID>"
+    if (
+      rest.length === 6
+      && rest[0] === 'playwright'
+      && rest[1] === 'test'
+      && rest[2] === '--project=chromium'
+      && rest[4] === '-g'
+    ) {
+      const spec = rest[3]!;
+      const filter = rest[5]!;
+      return isSafeRepoRelativePath(spec, workspaceDir)
+        && spec.startsWith('tests/')
+        && /\.spec\.(js|ts)$/.test(spec)
+        && isStrictCanonicalPlaywrightFilter(filter);
+    }
+    // 6a. Targeted ESLint: npx eslint <changed-files>
+    if (rest.length >= 2 && rest[0] === 'eslint') {
+      const files = rest.slice(1);
+      return files.every(file =>
+        isSafeRepoRelativePath(file, workspaceDir)
+        && (file.startsWith('src/') || file.startsWith('tests/') || file.startsWith('scripts/') || file.startsWith('supabase/functions/'))
+        && /\.(js|jsx|ts|tsx|mjs|cjs)$/.test(file),
+      );
+    }
+    return false;
+  }
+
+  if (cmd === 'node') {
+    // 6b. Exact documented contract validator test
+    if (rest.length === 2 && rest[0] === '--test' && rest[1] === 'scripts/__tests__/qa-remediation-contract.test.js') {
+      return true;
+    }
+    // 6c. Exact documented contract validator invocations
+    if (
+      rest.length === 6
+      && rest[0] === 'scripts/qa-remediation-contract.js'
+      && rest[1] === 'validate-request'
+      && rest[2] === '--request'
+      && rest[4] === '--evidence-dir'
+    ) {
+      return isSafeContractArgPath(rest[3]!) && isSafeContractArgPath(rest[5]!);
+    }
+    if (
+      rest.length === 6
+      && rest[0] === 'scripts/qa-remediation-contract.js'
+      && rest[1] === 'validate-result'
+      && rest[2] === '--request'
+      && rest[4] === '--result'
+    ) {
+      return isSafeContractArgPath(rest[3]!) && isSafeContractArgPath(rest[5]!);
+    }
+    return false;
+  }
+
+  return false;
+}
+
+const ALLOWED_QA_REASONING_EFFORTS = new Set(['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra']);
+
 function validateQaProviderConfig(value: unknown): void {
-  object(value, [], ['executable', 'model', 'timeoutMs', 'remediationCapable', 'workspaceDir']);
+  object(value, [], ['executable', 'model', 'reasoningEffort', 'timeoutMs', 'remediationCapable', 'workspaceDir']);
   if (value.executable !== undefined) {
     requireValue(typeof value.executable === 'string' && value.executable.length > 0 && value.executable.length < 1024
       && !/[\x00-\x1f]/.test(value.executable), 'INVALID_QA_PROVIDER_EXECUTABLE');
   }
   if (value.model !== undefined) {
-    requireValue(typeof value.model === 'string' && value.model.length > 0 && value.model.length <= 128, 'INVALID_QA_PROVIDER_MODEL');
+    requireValue(
+      typeof value.model === 'string' && /^[A-Za-z0-9._:/-]{1,128}$/.test(value.model),
+      'INVALID_QA_PROVIDER_MODEL',
+    );
+  }
+  if (value.reasoningEffort !== undefined) {
+    requireValue(
+      typeof value.reasoningEffort === 'string' && ALLOWED_QA_REASONING_EFFORTS.has(value.reasoningEffort),
+      'INVALID_QA_PROVIDER_REASONING_EFFORT',
+    );
+    requireValue(typeof value.model === 'string' && value.model.length > 0, 'QA_PROVIDER_EFFORT_REQUIRES_MODEL');
   }
   if (value.timeoutMs !== undefined) {
     requireValue(Number.isInteger(value.timeoutMs) && Number(value.timeoutMs) >= 10_000 && Number(value.timeoutMs) <= 3_600_000,
@@ -294,6 +461,7 @@ export function resolveQaConfig(config: AgentConfig): ResolvedQaConfig {
         remediationCapable: qa?.providers?.codex?.remediationCapable ?? false,
         workspaceDir: qa?.providers?.codex?.workspaceDir ?? 'A:\\CODING\\music-history-codex',
         ...(qa?.providers?.codex?.model ? { model: qa.providers.codex.model } : {}),
+        ...(qa?.providers?.codex?.reasoningEffort ? { reasoningEffort: qa.providers.codex.reasoningEffort } : {}),
       },
       antigravity: {
         executable: qa?.providers?.antigravity?.executable ?? 'agy',
@@ -301,6 +469,7 @@ export function resolveQaConfig(config: AgentConfig): ResolvedQaConfig {
         remediationCapable: qa?.providers?.antigravity?.remediationCapable ?? false,
         workspaceDir: qa?.providers?.antigravity?.workspaceDir ?? 'A:\\CODING\\music-history-antigravity',
         ...(qa?.providers?.antigravity?.model ? { model: qa.providers.antigravity.model } : {}),
+        ...(qa?.providers?.antigravity?.reasoningEffort ? { reasoningEffort: qa.providers.antigravity.reasoningEffort } : {}),
       },
     },
   };
