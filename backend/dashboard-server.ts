@@ -227,6 +227,15 @@ const DASHBOARD_HTML = `<!doctype html>
       gap: 10px;
       margin-bottom: 16px;
     }
+    .batch-group {
+      border-top: 1px solid var(--border);
+      padding-top: 16px;
+      margin-top: 16px;
+    }
+    .batch-title {
+      margin: 0 0 4px;
+      font-size: 1rem;
+    }
     .cp-card {
       background: var(--panel-alt);
       border: 1px solid var(--border);
@@ -260,7 +269,7 @@ const DASHBOARD_HTML = `<!doctype html>
       <div>
         <a href="/">Agent Control Center</a>
         <h1>Weekly Sync Agent Dashboard</h1>
-        <p class="subtitle" id="generated-at">Loading weekly step runs...</p>
+        <p class="subtitle" id="generated-at">Loading weekly batch checkpoints...</p>
       </div>
       <div class="controls">
         <label>
@@ -294,7 +303,7 @@ const DASHBOARD_HTML = `<!doctype html>
 
     <section class="section">
       <div class="section-header">
-        <h2 class="section-title">Steps Run by Week (Pass / Failed / Error)</h2>
+        <h2 class="section-title">Batches by Week</h2>
         <span class="subtitle" id="week-count-label"></span>
       </div>
       <div id="weeks-container"></div>
@@ -346,17 +355,33 @@ const DASHBOARD_HTML = `<!doctype html>
       return p.month + '/' + p.day + '/' + p.year + ' ' + p.hour + ':' + p.minute + ' ET';
     }
 
-    function renderKpis(totals) {
+    function checkpointCounts(scopes) {
+      const counts = { batches: 0, completed: 0, failed: 0, inProgress: 0, pending: 0, skipped: 0 };
+      for (const scope of scopes) {
+        if (!scope.batch) continue;
+        counts.batches++;
+        for (const cp of scope.checkpoints) {
+          if (cp.status === 'completed') counts.completed++;
+          else if (cp.status === 'failed') counts.failed++;
+          else if (cp.status === 'in_progress') counts.inProgress++;
+          else if (cp.status === 'skipped') counts.skipped++;
+          else counts.pending++;
+        }
+      }
+      return counts;
+    }
+
+    function renderKpis(weeks) {
       const container = document.getElementById('kpis');
       container.replaceChildren();
-
+      const counts = checkpointCounts(weeks.flatMap(week => week.checkpoints));
       const items = [
-        { label: 'Weeks', value: totals.weeks, sub: totals.totalRuns + ' total runs', cls: '' },
-        { label: 'Total Steps Run', value: totals.totalSteps, sub: 'Across all visible runs', cls: '' },
-        { label: 'Pass', value: totals.passSteps, sub: totals.passRuns + ' passed runs', cls: 'pass' },
-        { label: 'Failed', value: totals.failedSteps, sub: totals.failedRuns + ' failed runs', cls: 'failed' },
-        { label: 'Error', value: totals.errorSteps, sub: totals.errorRuns + ' errored runs', cls: 'error' },
-        { label: 'Pass Rate', value: totals.passRate + '%', sub: 'Completed / total runs', cls: '' },
+        { label: 'Weeks', value: weeks.length, sub: 'With recorded activity', cls: '' },
+        { label: 'Batch checkpoints', value: counts.batches, sub: 'Across visible weeks', cls: '' },
+        { label: 'Completed', value: counts.completed, sub: 'Checkpoints', cls: 'pass' },
+        { label: 'Failed', value: counts.failed, sub: 'Checkpoints', cls: 'failed' },
+        { label: 'In progress', value: counts.inProgress, sub: 'Checkpoints', cls: '' },
+        { label: 'Pending', value: counts.pending, sub: 'Checkpoints', cls: '' },
       ];
 
       for (const item of items) {
@@ -382,25 +407,6 @@ const DASHBOARD_HTML = `<!doctype html>
       }
     }
 
-    function buildBar(week) {
-      const track = el('div', 'bar-track');
-      const total = week.totalRuns || 0;
-      if (total === 0) return track;
-      const segments = [
-        ['bar-pass', week.passRuns],
-        ['bar-failed', week.failedRuns],
-        ['bar-error', week.errorRuns],
-      ];
-      for (const [cls, count] of segments) {
-        if (count <= 0) continue;
-        const seg = el('div', cls);
-        seg.style.width = ((count / total) * 100).toFixed(2) + '%';
-        seg.title = cls.replace('bar-', '') + ': ' + count;
-        track.appendChild(seg);
-      }
-      return track;
-    }
-
     function renderWeeksTable(weeks) {
       const container = document.getElementById('weeks-container');
       const label = document.getElementById('week-count-label');
@@ -408,7 +414,7 @@ const DASHBOARD_HTML = `<!doctype html>
       container.replaceChildren();
 
       if (weeks.length === 0) {
-        container.appendChild(el('div', 'empty', 'No weekly runs found for the selected filters.'));
+        container.appendChild(el('div', 'empty', 'No weeks found for the selected filters.'));
         return;
       }
 
@@ -419,7 +425,7 @@ const DASHBOARD_HTML = `<!doctype html>
       const table = el('table');
       const thead = el('thead');
       const headRow = el('tr');
-      for (const h of ['Week', 'Distribution', 'Runs', 'Steps Run', 'Pass', 'Failed', 'Error', 'Pass Rate', 'Error Codes']) {
+      for (const h of ['Week', 'Batches', 'Completed', 'Failed', 'In progress', 'Pending', 'Skipped']) {
         headRow.appendChild(el('th', '', h));
       }
       thead.appendChild(headRow);
@@ -435,20 +441,10 @@ const DASHBOARD_HTML = `<!doctype html>
         });
 
         tr.appendChild(el('td', 'mono', w.week));
-        const barCell = el('td');
-        barCell.appendChild(buildBar(w));
-        tr.appendChild(barCell);
-        tr.appendChild(el('td', '', w.totalRuns));
-        tr.appendChild(el('td', '', w.totalSteps));
-        tr.appendChild(el('td', '', w.passSteps + ' (' + w.passRuns + ' runs)'));
-        tr.appendChild(el('td', '', w.failedSteps + ' (' + w.failedRuns + ' runs)'));
-        tr.appendChild(el('td', '', w.errorSteps + ' (' + w.errorRuns + ' runs)'));
-        tr.appendChild(el('td', '', w.passRate + '%'));
-
-        const codesText = w.errorCodes.length > 0
-          ? w.errorCodes.slice(0, 3).map(c => c.code + ' (' + c.count + ')').join(', ')
-          : '—';
-        tr.appendChild(el('td', 'mono', codesText));
+        const counts = checkpointCounts(w.checkpoints);
+        for (const key of ['batches', 'completed', 'failed', 'inProgress', 'pending', 'skipped']) {
+          tr.appendChild(el('td', '', counts[key]));
+        }
         tbody.appendChild(tr);
       }
 
@@ -466,25 +462,26 @@ const DASHBOARD_HTML = `<!doctype html>
       if (!week) {
         title.textContent = 'Week Details';
         subtitle.textContent = '';
-        container.appendChild(el('div', 'empty', 'Select a week above to inspect its step runs and errors.'));
+        container.appendChild(el('div', 'empty', 'Select a week above to inspect its batches and checkpoints.'));
         return;
       }
 
       title.textContent = 'Week Details: ' + week.week;
-      subtitle.textContent = week.totalSteps + ' steps across ' + week.totalRuns + ' run(s)';
+      const counts = checkpointCounts(week.checkpoints);
+      subtitle.textContent = counts.batches + ' batch checkpoint set(s)';
 
-      if (week.errorCodes.length > 0) {
-        const pills = el('div', 'pill-list');
-        for (const item of week.errorCodes) {
-          pills.appendChild(el('span', 'pill', item.code + ': ' + item.count));
-        }
-        container.appendChild(pills);
-      }
-
-      if (week.checkpoints && week.checkpoints.length > 0) {
-        for (const scope of week.checkpoints) {
-          const scopeLabel = el('p', 'subtitle', 'Checkpoints (' + scope.mode + ' / ' + scope.target + (scope.channel ? ' / ' + scope.channel : '') + (scope.runLabel ? ' / ' + scope.runLabel : '') + ')');
-          container.appendChild(scopeLabel);
+      const batchScopes = week.checkpoints.filter(scope => scope.batch);
+      if (batchScopes.length > 0) {
+        const scopes = batchScopes.sort((a, b) =>
+          (a.runLabel || '').localeCompare(b.runLabel || '') || a.mode.localeCompare(b.mode)
+          || a.target.localeCompare(b.target) || (a.batch || '').localeCompare(b.batch || '', undefined, { numeric: true }));
+        for (const scope of scopes) {
+          const group = el('section', 'batch-group');
+          const title = 'Batch ' + scope.batch;
+          group.appendChild(el('h3', 'batch-title', title));
+          group.appendChild(el('p', 'subtitle', scope.mode + ' / ' + scope.target
+            + (scope.channel ? ' / ' + scope.channel : '') + (scope.runLabel ? ' / ' + scope.runLabel : ' / original run')
+            + ' · ' + scope.status + ' · updated ' + formatTime(scope.updatedAt)));
           const grid = el('div', 'cp-grid');
           for (const cp of scope.checkpoints) {
             const card = el('div', 'cp-card');
@@ -495,49 +492,17 @@ const DASHBOARD_HTML = `<!doctype html>
             card.appendChild(el('div', '', cp.name));
             const meta = 'Status: ' + cp.status + ' | Attempts: ' + cp.attempts + (cp.error ? ' | ' + cp.error : '');
             card.appendChild(el('div', 'card-sub', meta));
+            if (cp.detail) card.appendChild(el('div', 'card-sub', cp.detail));
             grid.appendChild(card);
           }
-          container.appendChild(grid);
+          group.appendChild(grid);
+          container.appendChild(group);
         }
+      } else {
+        container.appendChild(el('div', 'empty', 'No batch checkpoints recorded for this week and filter.'));
       }
-
-      if (week.runs.length === 0) {
-        container.appendChild(el('div', 'empty', 'No execution logs recorded for this week.'));
-        return;
-      }
-
-      const table = el('table');
-      const thead = el('thead');
-      const headRow = el('tr');
-      for (const h of ['Started', 'Mode', 'Target', 'Channel', 'Steps', 'Outcome', 'Error Code', 'Counts (Exp / Act)', 'Duration']) {
-        headRow.appendChild(el('th', '', h));
-      }
-      thead.appendChild(headRow);
-      table.appendChild(thead);
-
-      const tbody = el('tbody');
-      for (const run of week.runs) {
-        const tr = el('tr');
-        tr.appendChild(el('td', '', formatTime(run.startedAt) + (run.runLabel ? ' / ' + run.runLabel : '')));
-        tr.appendChild(el('td', '', run.mode));
-        tr.appendChild(el('td', '', run.target));
-        tr.appendChild(el('td', 'mono', run.channel || '—'));
-        tr.appendChild(el('td', '', run.totalSteps));
-
-        const badgeTd = el('td');
-        badgeTd.appendChild(el('span', 'badge ' + run.outcome, run.outcome));
-        tr.appendChild(badgeTd);
-
-        tr.appendChild(el('td', 'mono', run.code || '—'));
-
-        const expText = run.expected ? run.expected.created + '/' + run.expected.updated : '—';
-        const actText = run.actual ? run.actual.created + '/' + run.actual.updated : '—';
-        tr.appendChild(el('td', 'mono', expText + ' → ' + actText));
-        tr.appendChild(el('td', '', formatDuration(run.durationMs)));
-        tbody.appendChild(tr);
-      }
-      table.appendChild(tbody);
-      container.appendChild(table);
+      const unbatched = week.checkpoints.length - batchScopes.length;
+      if (unbatched > 0) container.appendChild(el('p', 'subtitle', unbatched + ' week-wide or unbatched checkpoint set(s) are outside this batch view.'));
     }
 
     async function loadDashboard() {
@@ -552,7 +517,7 @@ const DASHBOARD_HTML = `<!doctype html>
 
       document.getElementById('generated-at').textContent = 'Updated ' + formatTime(data.generatedAt);
       renderWeekOptions(data.availableWeeks, data.filters.week);
-      renderKpis(data.totals);
+      renderKpis(data.weeks);
       renderWeeksTable(data.weeks);
       renderDrilldown(data.weeks);
     }

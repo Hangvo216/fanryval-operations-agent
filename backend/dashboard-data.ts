@@ -54,6 +54,7 @@ export interface DashboardCheckpointEntry {
 
 export interface DashboardCheckpointSummary {
   runLabel?: string;
+  batch: string | null;
   scopeKey: string;
   week: string;
   mode: Mode;
@@ -251,6 +252,7 @@ function readCheckpoints(stateDirectory: string): DashboardCheckpointSummary[] {
 
       summaries.push({
         ...(typeof doc.runLabel === 'string' ? { runLabel: doc.runLabel } : {}),
+        batch: typeof doc.batch === 'string' ? doc.batch : null,
         scopeKey: typeof doc.scopeKey === 'string' ? doc.scopeKey : scopeDir.name,
         week: typeof doc.week === 'string' ? doc.week : weekDir.name,
         mode: doc.mode === 'test' ? 'test' : 'normal',
