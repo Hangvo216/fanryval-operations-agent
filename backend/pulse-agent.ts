@@ -9,11 +9,13 @@ import type { AgentConfig } from './config.ts';
 import { MAX_PULSE_CSV_BYTES, pulseDrive, PulseReadError } from './pulse-drive.ts';
 import type { PulseDrive, PulseDriveFile } from './pulse-drive.ts';
 import { runSupervisorProcess } from './supervisor-process.ts';
+import { databaseTargetIdentity, resolveDatabaseUrl } from './database-target.ts';
 
 const ENTRY_POINT = 'scripts/pulse-import.js';
 const MAX_APPLY_ATTEMPTS = 2;
 const PULSE_START_DELAY_MS = 5 * 60_000;
-const localOrigins = { local: 'http://127.0.0.1:54321', 'local-test': 'http://127.0.0.1:57421' };
+// Preserve existing local ledger scopes so a credential change cannot replay old Drive files.
+const localScopeOrigins = { local: 'http://127.0.0.1:54321', 'local-test': 'http://127.0.0.1:57421' };
 const fileIdPattern = /^[A-Za-z0-9_-]{1,128}$/;
 const hashPattern = /^[a-f0-9]{64}$/;
 const codePattern = /^[A-Z][A-Z_0-9]{1,80}$/;
@@ -104,14 +106,15 @@ function isResponse(value: unknown, request: ImportRequest): value is ImportResp
 function pulseScope(config: AgentConfig, target: Target, root: string) {
   const pulse = config.pulseImport;
   requireValue(pulse, 'PULSE_IMPORT_NOT_CONFIGURED');
-  const origin = target === 'production' ? pulse.productionOrigin : localOrigins[target];
-  requireValue(origin, 'PULSE_PRODUCTION_NOT_CONFIGURED');
+  const databaseUrl = resolveDatabaseUrl(config, target);
+  requireValue(databaseUrl, target === 'production' ? 'PRODUCTION_TARGET_NOT_CONFIGURED' : 'DATABASE_TARGET_NOT_CONFIGURED');
+  const identity = target === 'production' ? databaseTargetIdentity(databaseUrl) : localScopeOrigins[target];
   const storage = storagePaths(config, root);
-  const key = `${target}-${createHash('sha256').update(origin).digest('hex').slice(0, 16)}`;
+  const key = `${target}-${createHash('sha256').update(identity).digest('hex').slice(0, 16)}`;
   const state = resolvePhysical(path.join(storage.stateDirectory, 'pulse_import_agent', key));
   const logs = resolvePhysical(path.join(storage.logDirectory, 'pulse_import_agent', key));
   requireValue(isWithin(storage.stateDirectory, state) && isWithin(storage.logDirectory, logs), 'UNSAFE_PULSE_STORAGE');
-  return { pulse, origin, state, logs, ledgerPath: path.join(state, 'ledger.json'), latestPath: path.join(logs, 'latest.json') };
+  return { pulse, databaseUrl, state, logs, ledgerPath: path.join(state, 'ledger.json'), latestPath: path.join(logs, 'latest.json') };
 }
 
 function readLedger(filename: string): LedgerEntry[] {
@@ -132,13 +135,13 @@ function readLedger(filename: string): LedgerEntry[] {
   }
 }
 
-function createImporter(config: AgentConfig, target: Target, origin: string) {
+function createImporter(config: AgentConfig, target: Target, databaseUrl: string) {
   const checkout = config.importer.checkout;
   const entryPoint = resolvePhysical(path.join(checkout, ENTRY_POINT));
   const command = { executable: config.importer.executable, args: [...config.importer.args, entryPoint], cwd: checkout };
   return async (request: ImportRequest): Promise<ImportResponse> => {
     requireValue(isWithin(resolvePhysical(checkout), entryPoint) && fs.existsSync(entryPoint), 'PULSE_IMPORTER_NOT_FOUND');
-    const result = await runSupervisorProcess(command, 90_000, { ...request, target, origin }, 12 * 1024 * 1024);
+    const result = await runSupervisorProcess(command, 90_000, { ...request, target, databaseUrl }, 12 * 1024 * 1024);
     if (result.diagnostics.outcome === 'timeout') throw new PulseReadError('PULSE_IMPORTER_TIMEOUT');
     requireValue(result.diagnostics.exitCode === 0 && isResponse(result.json, request), 'PULSE_IMPORTER_INVALID_RESULT');
     if (request.action !== 'apply' && result.json.status === 'error' && result.json.code === 'PULSE_READ_UNAVAILABLE') {
@@ -181,7 +184,7 @@ export async function executePulseImport(options: PulseRunOptions) {
   const heartbeat = setInterval(lock.heartbeat, 15_000).unref();
   try {
     const ledger = readLedger(scope.ledgerPath);
-    const importCsv = options.importer ?? createImporter(config, target, scope.origin);
+    const importCsv = options.importer ?? createImporter(config, target, scope.databaseUrl);
     const files: FileResult[] = [];
     const moves: { fileId: string; name: string; folderId: string; status: 'pending' | 'moved'; code?: string }[] = [];
     const previewedHashes = new Set<string>();

@@ -250,7 +250,7 @@ export async function main(args: string[]) {
     if (command === 'pulse_import_agent:status') return getPulseStatus(config, target);
     requireValue(config.pulseImport, 'PULSE_IMPORT_NOT_CONFIGURED');
     requireValue(config.pulseImport.folderId, 'PULSE_DRIVE_FOLDER_NOT_CONFIGURED');
-    requireValue(target !== 'production' || config.pulseImport.productionOrigin, 'PULSE_PRODUCTION_NOT_CONFIGURED');
+    requireValue(target !== 'production' || resolveDatabaseUrl(config, target), 'PRODUCTION_TARGET_NOT_CONFIGURED');
     const pulseOptions = { config, target, dryRun, retryFailed };
     if (command === 'pulse_import_agent:watch') {
       const stop = watchPulseImports(pulseOptions, error => {
