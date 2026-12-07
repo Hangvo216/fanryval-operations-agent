@@ -18,9 +18,11 @@ import type { QaLedger, QaRemediationRequestV1, QaRemediationResultV1 } from '..
 function makeTempConfig(root: string, workspaceDir: string, overrides?: Partial<NonNullable<AgentConfig['qa']>>): AgentConfig {
   fs.mkdirSync(path.join(root, 'runtime', 'state'), { recursive: true });
   fs.mkdirSync(path.join(root, 'runtime', 'logs'), { recursive: true });
+  const syncCheckout = path.join(root, 'sync-checkout');
+  fs.mkdirSync(syncCheckout, { recursive: true });
   return {
     schemaVersion: 1,
-    sync: { checkout: root, executable: process.execPath, args: [], entryPoint: 'weekly_sync.py' },
+    sync: { checkout: syncCheckout, executable: process.execPath, args: [], entryPoint: 'weekly_sync.py' },
     importer: {
       checkout: workspaceDir,
       executable: process.execPath,
