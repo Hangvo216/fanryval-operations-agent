@@ -587,6 +587,10 @@ function parseFilter(url: URL): DashboardFilter {
   return { mode, target, ...(week ? { week } : {}) };
 }
 
+function formatCliCommand(input: Parameters<typeof launchCommand>[0]) {
+  return ['node', 'backend/cli.ts', ...launchCommand(input).args].join(' ');
+}
+
 const launchMessages: Record<string, string> = {
   AGENT_BUSY_OR_UNVERIFIED: 'An execution or watcher is active, or process ownership could not be verified.',
   SHARED_WEEKLY_RESOURCE_BUSY_OR_UNVERIFIED: 'Weekly Sync or Moving Master owns a shared resource, or its ownership could not be verified.',
@@ -600,6 +604,10 @@ const launchMessages: Record<string, string> = {
 
 export function createDashboardRequestHandler(config: AgentConfig, root = projectRoot,
   configFile = path.join(root, 'agent.config.json')): http.RequestListener {
+  const customConfig = path.resolve(configFile) !== path.resolve(root, 'agent.config.json');
+  const localCommands = Object.fromEntries(Object.entries(launchOptions).map(([agent, { defaultMode }]) => [
+    agent, formatCliCommand({ agent, target: 'local', action: 'run', mode: defaultMode }),
+  ]));
   return (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -640,9 +648,8 @@ export function createDashboardRequestHandler(config: AgentConfig, root = projec
         const { agent, target, action, mode, workflow } = Object.fromEntries(url.searchParams);
         try {
           // Formatting a command is read-only. The launch route checks actual confirmation separately.
-          const { args } = launchCommand({ agent, target, action, mode, workflow, confirmProduction: true });
-          return json(200, { command: ['node', 'backend/cli.ts', ...args].join(' '),
-            customConfig: path.resolve(configFile) !== path.resolve(root, 'agent.config.json') });
+          const command = formatCliCommand({ agent, target, action, mode, workflow, confirmProduction: true });
+          return json(200, { command, customConfig });
         } catch (error) {
           return json(400, { code: errorCode(error) });
         }
@@ -656,7 +663,9 @@ export function createDashboardRequestHandler(config: AgentConfig, root = projec
       }
       const target = (url.searchParams.get('target') ?? 'production') as Target;
       if (!targets.includes(target)) return json(400, { code: 'INVALID_OPERATIONS_TARGET' });
-      if (route === '/api/control-center') return json(200, { ...buildControlCenterSnapshot(config, target, root), launchOptions });
+      if (route === '/api/control-center') {
+        return json(200, { ...buildControlCenterSnapshot(config, target, root), launchOptions, localCommands, customConfig });
+      }
       const agent = url.searchParams.get('agent') as AgentId;
       const mode = (url.searchParams.get('mode') ?? 'live') as RunMode;
       if (!Object.hasOwn(agents, agent) || !supportsTarget(agent, target) || !modes.includes(mode)) {

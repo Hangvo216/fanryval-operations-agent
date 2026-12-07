@@ -34,6 +34,9 @@ export const CONTROL_CENTER_HTML = String.raw`<!doctype html>
   #detail { width:min(94vw,1040px); } dialog::backdrop { background:#070a10cc; } .dialog-head { margin-bottom:14px; }
   .fields { display:grid; grid-template-columns:1fr 1fr; gap:12px; } .fields label { display:grid; gap:6px; } .fields select { width:100%; }
   .dialog-actions { margin-top:16px; } .launch-note { color:var(--muted); margin-top:12px; } #confirm-row { margin:12px 0; }
+  .row-command { margin-top:8px; display:grid; gap:3px; justify-items:start; }
+  .row-command code { font-size:.8rem; overflow-wrap:anywhere; }
+  .row-command .action { font-size:.8rem; }
   .command { margin-top:14px; } .command .actions { justify-content:space-between; }
   .command input { width:100%; margin:6px 0; padding:9px; background:var(--page); color:var(--text); border:1px solid var(--line);
     border-radius:6px; font: 0.85rem/1.5 ui-monospace,monospace; }
@@ -128,6 +131,25 @@ function tableRow(body, cells) {
 function emptyRow(message) {
   const row = element('tr'); const cell = element('td',message,'empty'); cell.colSpan = 7; row.append(cell); $('rows').replaceChildren(row);
 }
+function rowCommand(command) {
+  const block = element('div',null,'row-command');
+  const code = element('code',command);
+  const button = action('Copy command',async () => {
+    try {
+      await navigator.clipboard.writeText(command);
+      button.textContent = 'Copied';
+    } catch {
+      const range = document.createRange();
+      range.selectNodeContents(code);
+      const selection = window.getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+      button.textContent = 'Selected for copying';
+    }
+  });
+  block.append(element('small',snapshot.customConfig ? 'Local CLI command · add --config' : 'Local CLI command'),code,button);
+  return block;
+}
 function render() {
   if (!snapshot) return;
   const { totals, agents, target } = snapshot;
@@ -141,6 +163,7 @@ function render() {
   for (const row of rows) {
     const name = element('div'); name.append(element('strong',row.name));
     if (!row.supported) name.append(element('small','Unsupported on ' + labels[target]));
+    if (snapshot.localCommands?.[row.agent]) name.append(rowCommand(snapshot.localCommands[row.agent]));
     const health = element('div'); health.append(badge(row.health));
     if (row.overdue) health.append(element('small','Missed ' + time(row.overdue) + ' ET','warning'));
     const running = element('div'); running.append(row.watcher && row.state === 'not-running' ? element('span','Watcher idle','badge running') : badge(row.state));
