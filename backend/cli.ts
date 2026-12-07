@@ -28,8 +28,11 @@ import type { MovementTarget, WorkflowSelection } from './movement-types.ts';
 import { executePulseImport, getPulseStatus, watchPulseImports } from './pulse-agent.ts';
 import { checkPulseDriveAccess } from './pulse-drive.ts';
 import { marketingStatus, runMarketing, stopMarketing, watchMarketing } from './marketing-agent.ts';
+import { executeQaAgent, getQaDeferredQueue, getQaHistory, getQaStatus } from './qa-agent.ts';
+import type { QaMode, QaProviderName } from './qa-types.ts';
 
 const PULSE_COMMANDS = ['pulse_import_agent:run', 'pulse_import_agent:watch', 'pulse_import_agent:status'] as const;
+const QA_COMMANDS = ['qa_agent:run', 'qa_agent:status', 'qa_agent:history', 'qa_agent:deferred'] as const;
 
 const COMMANDS = [
   'marketing_agent:run', 'marketing_agent:start', 'marketing_agent:stop', 'marketing_agent:status',
@@ -48,6 +51,7 @@ const COMMANDS = [
   'moving_master_skipped_new_agent:preflight',
   'pulse_import_agent:drive-check',
   ...PULSE_COMMANDS,
+  ...QA_COMMANDS,
 ] as const;
 
 const RUN_COMMANDS = ['weekly_sync_agent:normal', 'weekly_sync_agent:test'] as const;
@@ -81,6 +85,11 @@ export async function main(args: string[]) {
   let executionId: string | undefined;
   let dryRun = false;
   let historyLimit = 20;
+  let qaUseCodex = false;
+  let qaUseAg = false;
+  let qaMode: QaMode | undefined;
+  let qaResumeRunId: string | undefined;
+  let qaReinvestigate = false;
   const seen = new Set<string>();
 
   for (let i = 0; i < options.length; i++) {
@@ -146,8 +155,22 @@ export async function main(args: string[]) {
       operationsTarget = value as MovementTarget;
     } else if (option === '--retry-failed' && (command === 'moving_master_skipped_new_agent:run' || pulseRun)) {
       retryFailed = true;
-    } else if (option === '--dry-run' && (command === 'moving_master_skipped_new_agent:run' || pulseRun)) {
+    } else if (option === '--dry-run' && (command === 'moving_master_skipped_new_agent:run' || pulseRun || command === 'qa_agent:run')) {
       dryRun = true;
+    } else if (option === '--use-codex' && command === 'qa_agent:run') {
+      qaUseCodex = true;
+    } else if (option === '--use-ag' && command === 'qa_agent:run') {
+      qaUseAg = true;
+    } else if (option === '--mode' && command === 'qa_agent:run') {
+      const value = options[++i];
+      requireValue(value === 'investigate_only' || value === 'remediate_confirmed', 'INVALID_QA_MODE');
+      qaMode = value;
+    } else if (option === '--resume-run' && command === 'qa_agent:run') {
+      const value = options[++i];
+      requireValue(typeof value === 'string' && !value.startsWith('--') && value.length > 0, 'OPTION_VALUE_REQUIRED');
+      qaResumeRunId = value;
+    } else if (option === '--reinvestigate' && command === 'qa_agent:run') {
+      qaReinvestigate = true;
     } else if (option === '--execution-id' && [
       'moving_master_skipped_new_agent:run',
       'moving_master_skipped_new_agent:status',
@@ -156,7 +179,7 @@ export async function main(args: string[]) {
       const value = options[++i];
       requireValue(typeof value === 'string' && !value.startsWith('--') && value.length > 0, 'OPTION_VALUE_REQUIRED');
       executionId = value;
-    } else if (option === '--limit' && command === 'moving_master_skipped_new_agent:history') {
+    } else if (option === '--limit' && (command === 'moving_master_skipped_new_agent:history' || command === 'qa_agent:history')) {
       const value = options[++i];
       const parsed = Number(value);
       requireValue(value && Number.isInteger(parsed) && parsed >= 1 && parsed <= 200, 'INVALID_HISTORY_LIMIT');
@@ -215,6 +238,36 @@ export async function main(args: string[]) {
     const result = await checkPulseDriveAccess(config.pulseImport?.folderId);
     if (result.status !== 'verified') process.exitCode = 1;
     return result;
+  }
+
+  if (QA_COMMANDS.includes(command as typeof QA_COMMANDS[number])) {
+    if (command === 'qa_agent:status') return getQaStatus(config);
+    if (command === 'qa_agent:history') return getQaHistory(config, historyLimit);
+    if (command === 'qa_agent:deferred') return getQaDeferredQueue(config);
+    requireValue(!(qaUseCodex && qaUseAg), 'QA_PROVIDER_FLAG_CONFLICT');
+    const qaProvider: QaProviderName | undefined = qaUseCodex ? 'codex' : qaUseAg ? 'antigravity' : undefined;
+    if (!qaResumeRunId) {
+      requireValue(qaProvider !== undefined, 'QA_PROVIDER_FLAG_REQUIRED');
+    }
+    const controller = new AbortController();
+    const shutdown = () => controller.abort();
+    for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, shutdown);
+    try {
+      const report = await executeQaAgent({
+        config,
+        provider: qaProvider,
+        mode: qaMode,
+        resumeRunId: qaResumeRunId,
+        reinvestigate: qaReinvestigate,
+        dryRun,
+        signal: controller.signal,
+      });
+      if (report.status === 'partial') process.exitCode = 2;
+      else if (report.status !== 'completed') process.exitCode = 1;
+      return report;
+    } finally {
+      for (const signal of ['SIGINT', 'SIGTERM'] as const) process.removeListener(signal, shutdown);
+    }
   }
 
   if (pulseCommand) {

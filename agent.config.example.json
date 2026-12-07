@@ -35,5 +35,32 @@
   "movement": {
     "exportEntryPoint": "scripts/export-master-skipped-new.js",
     "movementEntryPoint": "verified_movement.py"
+  },
+  "qa": {
+    "museParentFolderId": null,
+    "completionMarkerFile": "run-summary.json",
+    "defaultMode": "investigate_only",
+    "authorization": {
+      "allowed_change_scopes": [],
+      "allowed_test_commands": [],
+      "allowed_test_environments": []
+    },
+    "maxBatchCases": 25,
+    "maxEvidenceBytes": 10485760,
+    "maxReportBytes": 5242880,
+    "providers": {
+      "codex": {
+        "executable": "codex",
+        "workspaceDir": "A:/CODING/music-history-codex",
+        "timeoutMs": 900000,
+        "remediationCapable": false
+      },
+      "antigravity": {
+        "executable": "agy",
+        "workspaceDir": "A:/CODING/music-history-antigravity",
+        "timeoutMs": 900000,
+        "remediationCapable": false
+      }
+    }
   }
 }

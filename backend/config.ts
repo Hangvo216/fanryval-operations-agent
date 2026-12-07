@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { validateSchedule } from './schedule-config.ts';
 import { validateMarketingConfig } from './marketing-settings.ts';
 import type { MarketingConfig } from './marketing-settings.ts';
+import type { QaConfig, ResolvedQaConfig } from './qa-types.ts';
 import type { SchedulePreference } from './schedule-config.ts';
 
 export const projectRoot = fileURLToPath(new URL('../', import.meta.url));
@@ -59,6 +60,7 @@ export interface AgentConfig {
   movement?: MovementConfig;
   pulseImport?: PulseImportConfig;
   marketing?: MarketingConfig;
+  qa?: QaConfig;
 }
 
 function object(value: unknown, keys: string[], optionalKeys: string[] = []): asserts value is Record<string, unknown> {
@@ -171,8 +173,141 @@ function validatePulseImportConfig(value: unknown): void {
   }
 }
 
+const ALLOWED_QA_CHANGE_SCOPES = new Set(['frontend', 'backend', 'database', 'tests']);
+const ALLOWED_QA_TEST_ENVIRONMENTS = new Set(['local']);
+
+export function isAllowedFocusedTestCommand(command: string): boolean {
+  const trimmed = command.trim();
+  if (trimmed.length === 0 || trimmed.length > 512) return false;
+  if (/[;&|`$\x00-\x1f]/.test(trimmed)) return false;
+  if (/\*/.test(trimmed)) return false;
+  if (/\b(supabase\s+db\s+(push|reset)|migrate|migration)\b/i.test(trimmed)) return false;
+  if (/^(npm|pnpm|yarn)\s+(run\s+)?test$/i.test(trimmed)) return false;
+  if (/^(npx\s+)?playwright\s+test$/i.test(trimmed)) return false;
+  return true;
+}
+
+function validateQaProviderConfig(value: unknown): void {
+  object(value, [], ['executable', 'model', 'timeoutMs', 'remediationCapable', 'workspaceDir']);
+  if (value.executable !== undefined) {
+    requireValue(typeof value.executable === 'string' && value.executable.length > 0 && value.executable.length < 1024
+      && !/[\x00-\x1f]/.test(value.executable), 'INVALID_QA_PROVIDER_EXECUTABLE');
+  }
+  if (value.model !== undefined) {
+    requireValue(typeof value.model === 'string' && value.model.length > 0 && value.model.length <= 128, 'INVALID_QA_PROVIDER_MODEL');
+  }
+  if (value.timeoutMs !== undefined) {
+    requireValue(Number.isInteger(value.timeoutMs) && Number(value.timeoutMs) >= 10_000 && Number(value.timeoutMs) <= 3_600_000,
+      'INVALID_QA_PROVIDER_TIMEOUT');
+  }
+  if (value.remediationCapable !== undefined) {
+    requireValue(typeof value.remediationCapable === 'boolean', 'INVALID_QA_PROVIDER_FLAG');
+  }
+  if (value.workspaceDir !== undefined) {
+    localPath(value.workspaceDir);
+    requireValue(path.isAbsolute(value.workspaceDir), 'ABSOLUTE_PATH_REQUIRED');
+  }
+}
+
+function validateQaConfig(value: unknown): void {
+  object(value, ['museParentFolderId'], [
+    'completionMarkerFile', 'workspaceDir', 'defaultProvider', 'defaultMode',
+    'authorization', 'maxBatchCases', 'maxEvidenceBytes', 'maxReportBytes', 'providers',
+  ]);
+  requireValue(
+    value.museParentFolderId === null
+    || (typeof value.museParentFolderId === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(value.museParentFolderId)),
+    'INVALID_QA_DRIVE_FOLDER_ID',
+  );
+  if (value.completionMarkerFile !== undefined) {
+    requireValue(typeof value.completionMarkerFile === 'string' && value.completionMarkerFile.length > 0
+      && value.completionMarkerFile.length <= 256 && !/[\\/\x00-\x1f]/.test(value.completionMarkerFile),
+    'INVALID_QA_COMPLETION_MARKER');
+  }
+  if (value.workspaceDir !== undefined) {
+    localPath(value.workspaceDir);
+    requireValue(path.isAbsolute(value.workspaceDir), 'ABSOLUTE_PATH_REQUIRED');
+  }
+  if (value.defaultProvider !== undefined) {
+    requireValue(value.defaultProvider === 'codex' || value.defaultProvider === 'antigravity', 'INVALID_QA_PROVIDER');
+  }
+  if (value.defaultMode !== undefined) {
+    requireValue(value.defaultMode === 'investigate_only' || value.defaultMode === 'remediate_confirmed', 'INVALID_QA_MODE');
+  }
+  if (value.authorization !== undefined) {
+    object(value.authorization, ['allowed_change_scopes', 'allowed_test_commands', 'allowed_test_environments']);
+    const scopes = value.authorization.allowed_change_scopes;
+    requireValue(
+      Array.isArray(scopes) && scopes.every(item => typeof item === 'string' && ALLOWED_QA_CHANGE_SCOPES.has(item)),
+      'INVALID_QA_CHANGE_SCOPE',
+    );
+    const envs = value.authorization.allowed_test_environments;
+    requireValue(
+      Array.isArray(envs) && envs.every(item => typeof item === 'string' && ALLOWED_QA_TEST_ENVIRONMENTS.has(item)),
+      'INVALID_QA_TEST_ENVIRONMENT',
+    );
+    const commands = value.authorization.allowed_test_commands;
+    requireValue(
+      Array.isArray(commands) && commands.every(item => typeof item === 'string' && isAllowedFocusedTestCommand(item)),
+      'INVALID_QA_TEST_COMMAND',
+    );
+  }
+  if (value.maxBatchCases !== undefined) {
+    requireValue(Number.isInteger(value.maxBatchCases) && Number(value.maxBatchCases) >= 1 && Number(value.maxBatchCases) <= 200,
+      'INVALID_QA_MAX_BATCH_CASES');
+  }
+  if (value.maxEvidenceBytes !== undefined) {
+    requireValue(Number.isInteger(value.maxEvidenceBytes) && Number(value.maxEvidenceBytes) >= 1024
+      && Number(value.maxEvidenceBytes) <= 50 * 1024 * 1024, 'INVALID_QA_MAX_EVIDENCE_BYTES');
+  }
+  if (value.maxReportBytes !== undefined) {
+    requireValue(Number.isInteger(value.maxReportBytes) && Number(value.maxReportBytes) >= 1024
+      && Number(value.maxReportBytes) <= 20 * 1024 * 1024, 'INVALID_QA_MAX_REPORT_BYTES');
+  }
+  if (value.providers !== undefined) {
+    object(value.providers, [], ['codex', 'antigravity']);
+    if (value.providers.codex !== undefined) validateQaProviderConfig(value.providers.codex);
+    if (value.providers.antigravity !== undefined) validateQaProviderConfig(value.providers.antigravity);
+  }
+}
+
+export function resolveQaConfig(config: AgentConfig): ResolvedQaConfig {
+  const qa = config.qa;
+  return {
+    museParentFolderId: qa?.museParentFolderId ?? null,
+    completionMarkerFile: qa?.completionMarkerFile ?? null,
+    workspaceDir: qa?.workspaceDir ?? config.importer.checkout,
+    defaultProvider: qa?.defaultProvider ?? 'codex',
+    defaultMode: qa?.defaultMode ?? 'investigate_only',
+    authorization: {
+      allowed_change_scopes: [...(qa?.authorization?.allowed_change_scopes ?? [])],
+      allowed_test_commands: [...(qa?.authorization?.allowed_test_commands ?? [])],
+      allowed_test_environments: [...(qa?.authorization?.allowed_test_environments ?? [])],
+    },
+    maxBatchCases: qa?.maxBatchCases ?? 25,
+    maxEvidenceBytes: qa?.maxEvidenceBytes ?? 10 * 1024 * 1024,
+    maxReportBytes: qa?.maxReportBytes ?? 5 * 1024 * 1024,
+    providers: {
+      codex: {
+        executable: qa?.providers?.codex?.executable ?? 'codex',
+        timeoutMs: qa?.providers?.codex?.timeoutMs ?? 900_000,
+        remediationCapable: qa?.providers?.codex?.remediationCapable ?? false,
+        workspaceDir: qa?.providers?.codex?.workspaceDir ?? 'A:\\CODING\\music-history-codex',
+        ...(qa?.providers?.codex?.model ? { model: qa.providers.codex.model } : {}),
+      },
+      antigravity: {
+        executable: qa?.providers?.antigravity?.executable ?? 'agy',
+        timeoutMs: qa?.providers?.antigravity?.timeoutMs ?? 900_000,
+        remediationCapable: qa?.providers?.antigravity?.remediationCapable ?? false,
+        workspaceDir: qa?.providers?.antigravity?.workspaceDir ?? 'A:\\CODING\\music-history-antigravity',
+        ...(qa?.providers?.antigravity?.model ? { model: qa.providers.antigravity.model } : {}),
+      },
+    },
+  };
+}
+
 export function validateConfig(value: unknown): AgentConfig {
-  object(value, ['schemaVersion', 'sync', 'importer', 'storage', 'server', 'scheduling'], ['movement', 'pulseImport', 'marketing']);
+  object(value, ['schemaVersion', 'sync', 'importer', 'storage', 'server', 'scheduling'], ['movement', 'pulseImport', 'marketing', 'qa']);
   requireValue(value.schemaVersion === 1, 'UNSUPPORTED_CONFIG_VERSION');
   object(value.sync, ['checkout', 'executable', 'args', 'entryPoint']);
   object(value.importer, ['checkout', 'executable', 'args', 'prepareEntryPoint', 'reviewEntryPoint']);
@@ -200,6 +335,7 @@ export function validateConfig(value: unknown): AgentConfig {
   }
   if (value.pulseImport !== undefined) validatePulseImportConfig(value.pulseImport);
   if (value.marketing !== undefined) validateMarketingConfig(value.marketing);
+  if (value.qa !== undefined) validateQaConfig(value.qa);
   return value as unknown as AgentConfig;
 }
 
@@ -234,6 +370,9 @@ export function storagePaths(config: AgentConfig, root = projectRoot) {
   const movement = resolveMovementConfig(config);
   const checkouts = new Set([config.sync.checkout, config.importer.checkout, movement.exportCheckout, movement.movementCheckout]);
   if (config.marketing) checkouts.add(config.marketing.renderer.checkout);
+  if (config.qa?.workspaceDir) checkouts.add(config.qa.workspaceDir);
+  if (config.qa?.providers?.codex?.workspaceDir) checkouts.add(config.qa.providers.codex.workspaceDir);
+  if (config.qa?.providers?.antigravity?.workspaceDir) checkouts.add(config.qa.providers.antigravity.workspaceDir);
   for (const target of [state, logs]) {
     requireValue(isWithin(runtimeRoot, target) && target !== runtimeRoot, 'UNSAFE_STORAGE_PATH');
     for (const checkout of checkouts) {
