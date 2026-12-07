@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { errorCode, loadConfig, projectRoot, requireValue, resolveMovementConfig, storagePaths } from './config.ts';
+import { errorCode, loadConfig, projectRoot, requireValue, storagePaths } from './config.ts';
 import { movementPreflight, preflight, supportedCommands, supportedMovementCommands } from './preflight.ts';
 import { ownerOperationsPort, resolveDatabaseUrl } from './autonomous-owner.ts';
 import { executeAutonomously } from './autonomous.ts';
@@ -59,34 +59,6 @@ const MOVEMENT_COMMANDS = [
   'moving_master_skipped_new_agent:summary',
   'moving_master_skipped_new_agent:preflight',
 ] as const;
-
-function hasEnvFileKey(checkout: string, key: string): boolean {
-  for (const file of ['.env.development.local', '.env.production.local', '.env.local', '.env']) {
-    const filePath = path.join(checkout, file);
-    if (!fs.existsSync(filePath)) continue;
-    const content = fs.readFileSync(filePath, 'utf8');
-    if (new RegExp(`^${key}=.+$`, 'm').test(content)) return true;
-  }
-  return false;
-}
-
-function isProductionMovementConfigured(checkout: string): boolean {
-  const hasUrl = Boolean(
-    process.env.PROD_SUPABASE_URL?.trim() ||
-    process.env.SUPABASE_URL?.trim() ||
-    process.env.VITE_SUPABASE_URL?.trim() ||
-    hasEnvFileKey(checkout, 'PROD_SUPABASE_URL') ||
-    hasEnvFileKey(checkout, 'SUPABASE_URL') ||
-    hasEnvFileKey(checkout, 'VITE_SUPABASE_URL'),
-  );
-  const hasKey = Boolean(
-    process.env.PROD_SUPABASE_SERVICE_ROLE_KEY?.trim() ||
-    process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() ||
-    hasEnvFileKey(checkout, 'PROD_SUPABASE_SERVICE_ROLE_KEY') ||
-    hasEnvFileKey(checkout, 'SUPABASE_SERVICE_ROLE_KEY'),
-  );
-  return hasUrl && hasKey;
-}
 
 export async function main(args: string[]) {
   const [command, ...options] = args;
@@ -280,9 +252,8 @@ export async function main(args: string[]) {
       return getMovementSummary(config, executionId);
     }
     const target: MovementTarget = operationsTarget ?? 'local';
-    const movementCfg = resolveMovementConfig(config);
     requireValue(
-      target !== 'production' || isProductionMovementConfigured(movementCfg.exportCheckout),
+      target !== 'production' || resolveDatabaseUrl(config, target),
       'PRODUCTION_TARGET_NOT_CONFIGURED',
     );
     requireValue(movementPreflight(config).configurationReady, 'PREFLIGHT_BLOCKED');

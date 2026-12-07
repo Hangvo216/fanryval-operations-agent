@@ -7,6 +7,7 @@ import { AgentError, errorCode, projectRoot, resolveMovementConfig, storagePaths
 import { acquireScopeLock, atomicWriteFile } from './checkpoint.ts';
 import { supervisorAdapter } from './supervisor.ts';
 import { runSupervisorProcess } from './supervisor-process.ts';
+import { resolveDatabaseUrl } from './database-target.ts';
 import { buildConsolidatedReport, renderConsolidatedMarkdown, validateAndReconcileMovementReport } from './movement-report.ts';
 import type {
   ConflictingRecordEntry,
@@ -586,41 +587,24 @@ export function createDefaultMovementPort(config: AgentConfig): MovementSubproce
         '--execution-id', input.executionId,
         '--timestamp', input.timestampPrefix,
         input.target === 'production' ? '--prod' : '--local',
+        '--db-stdin',
         ...(input.dryRun ? ['--dry-run'] : []),
         ...(input.resume ? ['--resume'] : []),
       ];
-
-      // Note: runSupervisorProcess inherits process.env; for local-test override if TEST_SUPABASE_* is supplied.
-      const prevUrl = process.env.LOCAL_SUPABASE_URL;
-      const prevKey = process.env.LOCAL_SUPABASE_SERVICE_ROLE_KEY;
-      if (input.target === 'local-test') {
-        if (process.env.TEST_SUPABASE_URL) process.env.LOCAL_SUPABASE_URL = process.env.TEST_SUPABASE_URL;
-        if (process.env.TEST_SUPABASE_SERVICE_ROLE_KEY) {
-          process.env.LOCAL_SUPABASE_SERVICE_ROLE_KEY = process.env.TEST_SUPABASE_SERVICE_ROLE_KEY;
-        }
-      }
-
-      try {
-        const res = await runSupervisorProcess(
-          { executable: config.importer.executable, args, cwd: movement.exportCheckout },
-          movement.subprocessTimeoutMs,
-          undefined,
-          MAX_STDOUT_BYTES,
-        );
-        return {
-          exitCode: res.diagnostics.exitCode,
-          outcome: res.diagnostics.outcome,
-          json: res.json,
-          stderrText: `stderrSha256=${res.diagnostics.stderrSha256},errors=${res.diagnostics.errorLines}`,
-        };
-      } finally {
-        if (input.target === 'local-test') {
-          if (prevUrl === undefined) delete process.env.LOCAL_SUPABASE_URL;
-          else process.env.LOCAL_SUPABASE_URL = prevUrl;
-          if (prevKey === undefined) delete process.env.LOCAL_SUPABASE_SERVICE_ROLE_KEY;
-          else process.env.LOCAL_SUPABASE_SERVICE_ROLE_KEY = prevKey;
-        }
-      }
+      const databaseUrl = resolveDatabaseUrl(config, input.target);
+      if (!databaseUrl) throw new AgentError('PRODUCTION_TARGET_NOT_CONFIGURED');
+      const res = await runSupervisorProcess(
+        { executable: config.importer.executable, args, cwd: movement.exportCheckout },
+        movement.subprocessTimeoutMs,
+        { target: input.target, databaseUrl },
+        MAX_STDOUT_BYTES,
+      );
+      return {
+        exitCode: res.diagnostics.exitCode,
+        outcome: res.diagnostics.outcome,
+        json: res.json,
+        stderrText: `stderrSha256=${res.diagnostics.stderrSha256},errors=${res.diagnostics.errorLines}`,
+      };
     },
 
     async runMovement(input) {

@@ -37,7 +37,7 @@ Optional `movement` block in `agent.config.json`:
 
 Notes:
 - Ensure `music-history` checkout configured for `exportCheckout` contains `scripts/export-master-skipped-new.js` (present on branch `anti/moving_agent`).
-- Database credentials (`LOCAL_SUPABASE_URL` / `LOCAL_SUPABASE_SERVICE_ROLE_KEY`, `PROD_SUPABASE_URL` / `PROD_SUPABASE_SERVICE_ROLE_KEY`, or `TEST_SUPABASE_URL` / `TEST_SUPABASE_SERVICE_ROLE_KEY` for `local-test`) are resolved from environment variables or `music-history/.env*` files and are never persisted in agent artifacts or logs.
+- Database targets use the same resolver as weekly sync and Pulse: `TEST_DATABASE_URL` for `local-test` (default `127.0.0.1:57422`), `DATABASE_URL` or `music-history/.env.local` for `local` (default `127.0.0.1:54322`), and `PRODUCTION_DATABASE_URL` or `music-history/.env.production.local` for `production`. The agent passes the selected URL to the export subprocess over stdin; no separate Supabase API key is needed.
 - Run `npm run moving_master_skipped_new_agent:preflight` to verify filesystem readiness without executing exports or movements.
 
 ## CLI Commands
