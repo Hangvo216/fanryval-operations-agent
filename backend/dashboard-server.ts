@@ -236,6 +236,10 @@ const DASHBOARD_HTML = `<!doctype html>
       margin: 0 0 4px;
       font-size: 1rem;
     }
+    .batch-numbers {
+      max-width: 360px;
+      line-height: 1.5;
+    }
     .cp-card {
       background: var(--panel-alt);
       border: 1px solid var(--border);
@@ -371,13 +375,18 @@ const DASHBOARD_HTML = `<!doctype html>
       return counts;
     }
 
+    function batchNumbers(scopes) {
+      return [...new Set(scopes.map(scope => scope.batch).filter(Boolean))]
+        .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+    }
+
     function renderKpis(weeks) {
       const container = document.getElementById('kpis');
       container.replaceChildren();
       const counts = checkpointCounts(weeks.flatMap(week => week.checkpoints));
       const items = [
         { label: 'Weeks', value: weeks.length, sub: 'With recorded activity', cls: '' },
-        { label: 'Batch checkpoints', value: counts.batches, sub: 'Across visible weeks', cls: '' },
+        { label: 'Batch checkpoint sets', value: counts.batches, sub: 'Across visible weeks', cls: '' },
         { label: 'Completed', value: counts.completed, sub: 'Checkpoints', cls: 'pass' },
         { label: 'Failed', value: counts.failed, sub: 'Checkpoints', cls: 'failed' },
         { label: 'In progress', value: counts.inProgress, sub: 'Checkpoints', cls: '' },
@@ -425,7 +434,7 @@ const DASHBOARD_HTML = `<!doctype html>
       const table = el('table');
       const thead = el('thead');
       const headRow = el('tr');
-      for (const h of ['Week', 'Batches', 'Completed', 'Failed', 'In progress', 'Pending', 'Skipped']) {
+      for (const h of ['Week', 'Batch numbers', 'Checkpoint sets', 'Completed', 'Failed', 'In progress', 'Pending', 'Skipped']) {
         headRow.appendChild(el('th', '', h));
       }
       thead.appendChild(headRow);
@@ -441,6 +450,7 @@ const DASHBOARD_HTML = `<!doctype html>
         });
 
         tr.appendChild(el('td', 'mono', w.week));
+        tr.appendChild(el('td', 'mono batch-numbers', batchNumbers(w.checkpoints).join(', ') || '—'));
         const counts = checkpointCounts(w.checkpoints);
         for (const key of ['batches', 'completed', 'failed', 'inProgress', 'pending', 'skipped']) {
           tr.appendChild(el('td', '', counts[key]));
@@ -468,7 +478,7 @@ const DASHBOARD_HTML = `<!doctype html>
 
       title.textContent = 'Week Details: ' + week.week;
       const counts = checkpointCounts(week.checkpoints);
-      subtitle.textContent = counts.batches + ' batch checkpoint set(s)';
+      subtitle.textContent = batchNumbers(week.checkpoints).length + ' batch number(s) · ' + counts.batches + ' checkpoint set(s)';
 
       const batchScopes = week.checkpoints.filter(scope => scope.batch);
       if (batchScopes.length > 0) {
