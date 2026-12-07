@@ -5,6 +5,7 @@ import path from 'node:path';
 import type { AgentConfig } from './config.ts';
 import { AgentError, errorCode, projectRoot, resolveMovementConfig, storagePaths } from './config.ts';
 import { acquireScopeLock, atomicWriteFile } from './checkpoint.ts';
+import { localTimestamp } from './week.ts';
 import { supervisorAdapter } from './supervisor.ts';
 import { runSupervisorProcess } from './supervisor-process.ts';
 import { resolveDatabaseUrl } from './database-target.ts';
@@ -314,7 +315,7 @@ function effectiveStatus(doc: MovementCheckpointDocument, execDir: string, stale
 function appendLogLine(logPath: string, level: 'INFO' | 'WARN' | 'ERROR', event: string, detail?: Record<string, unknown>): void {
   fs.mkdirSync(path.dirname(logPath), { recursive: true });
   const payload = {
-    timestamp: new Date().toISOString(),
+    timestamp: localTimestamp(),
     level,
     event,
     ...(detail ? { detail: JSON.parse(sanitizeText(JSON.stringify(detail))) } : {}),
@@ -391,7 +392,7 @@ function createCheckpointDoc(input: {
 }
 
 function saveCheckpoint(execDir: string, doc: MovementCheckpointDocument): void {
-  doc.updatedAt = new Date().toISOString();
+  doc.updatedAt = localTimestamp();
   atomicWriteFile(path.join(execDir, 'checkpoint.json'), `${JSON.stringify(doc, null, 2)}\n`);
 }
 
@@ -454,7 +455,7 @@ function updateStateIndex(config: AgentConfig, root: string, report: Consolidate
   const indexPath = path.join(movementAgentRoot(config, root), 'state_index.json');
   let index: StateIndexDocument = {
     schemaVersion: 1,
-    updatedAt: new Date().toISOString(),
+    updatedAt: localTimestamp(),
     executions: [],
   };
   if (fs.existsSync(indexPath)) {
@@ -478,7 +479,7 @@ function updateStateIndex(config: AgentConfig, root: string, report: Consolidate
     totalVerifiedSuccessful: report.overall.totalVerifiedSuccessful,
     totalUnresolved: report.overall.totalUnresolved,
   });
-  index.updatedAt = new Date().toISOString();
+  index.updatedAt = localTimestamp();
   index.executions = filtered.slice(0, 200);
   atomicWriteFile(indexPath, `${JSON.stringify(index, null, 2)}\n`);
 }
@@ -497,7 +498,7 @@ function updateUnresolvedLedger(config: AgentConfig, root: string, doc: Movement
     }
   }
 
-  const now = new Date().toISOString();
+  const now = localTimestamp();
   const byKey = new Map<string, UnresolvedLedgerEntry>();
   for (const entry of entries) {
     byKey.set(`${entry.executionId}:${entry.workflowKey}:${entry.exportId}`, entry);
@@ -919,7 +920,7 @@ function finalizeWorkflowFromReport(
   } else {
     wf.stage = 'COMPLETED';
   }
-  wf.completedAt = new Date().toISOString();
+  wf.completedAt = localTimestamp();
 }
 
 function computeOverallStatus(doc: MovementCheckpointDocument): OverallExecutionStatus {
@@ -1053,7 +1054,7 @@ async function runExportStage(params: {
     const wf = doc.workflows[wfKey];
     if ((wfKey === 'workflow_a' && needsA) || (wfKey === 'workflow_b' && needsB)) {
       wf.stage = 'EXPORTING';
-      wf.startedAt ??= new Date().toISOString();
+      wf.startedAt ??= localTimestamp();
       wf.error = null;
     }
   }
@@ -1168,7 +1169,7 @@ async function runWorkflowMovementStage(params: {
     wf.unresolvedRecordIds = wf.conflictingRecords.map(c => c.id);
     wf.stage = 'FAILED';
     wf.error = wf.conflictingRecords.length > 0 ? 'CONFLICTING_MOVEMENT_DIRECTION' : (wf.error ?? 'NO_MOVEMENT_INPUT_CSV');
-    wf.completedAt = new Date().toISOString();
+    wf.completedAt = localTimestamp();
     save();
     return;
   }
@@ -1179,7 +1180,7 @@ async function runWorkflowMovementStage(params: {
   }
   if (inputParsed.rows.length === 0) {
     wf.stage = wf.conflictingRecords.length > 0 || wf.invalidExportRecords > 0 ? 'FAILED' : 'NO_OP';
-    wf.completedAt = new Date().toISOString();
+    wf.completedAt = localTimestamp();
     save();
     return;
   }
@@ -1210,11 +1211,11 @@ async function runWorkflowMovementStage(params: {
     const useResume = hasPriorAttempt && !useRetryUnresolved;
 
     wf.stage = 'MOVING';
-    wf.startedAt ??= new Date().toISOString();
+    wf.startedAt ??= localTimestamp();
     wf.error = null;
     save();
 
-    const attemptStartedAt = new Date().toISOString();
+    const attemptStartedAt = localTimestamp();
     appendLogLine(logPath, 'INFO', 'movement-subprocess-start', {
       executionId: doc.executionId,
       workflow: wf.movementWorkflow,
@@ -1234,7 +1235,7 @@ async function runWorkflowMovementStage(params: {
       retryUnresolved: useRetryUnresolved,
     });
 
-    const attemptFinishedAt = new Date().toISOString();
+    const attemptFinishedAt = localTimestamp();
     const jsonObj = res.json && typeof res.json === 'object' ? (res.json as Record<string, any>) : null;
     const attemptDir = typeof jsonObj?.attempt_directory === 'string' ? jsonObj.attempt_directory : null;
     const reportPath = attemptDir ? path.join(attemptDir, 'movement_verification_report.json') : null;
@@ -1365,7 +1366,7 @@ function finalizeExecutionArtifacts(
   execDir: string,
   doc: MovementCheckpointDocument,
 ): ConsolidatedVerificationReport {
-  doc.finishedAt = new Date().toISOString();
+  doc.finishedAt = localTimestamp();
   if (!doc.overallStatus || ['PENDING', 'RUNNING', 'INTERRUPTED'].includes(doc.overallStatus)) {
     doc.overallStatus = computeOverallStatus(doc);
   }
@@ -1486,7 +1487,7 @@ async function runDryRunPreview(options: MovementRunOptions): Promise<Consolidat
   const now = options.now ?? new Date();
   const timestampPrefix = formatLocalTimestamp(now);
   const executionId = options.executionId ?? `${timestampPrefix}_dryrun`;
-  const startedAt = now.toISOString();
+  const startedAt = localTimestamp(now);
   const preservedUnresolved = countPreservedUnresolved(config, root);
 
   const doc = createCheckpointDoc({
@@ -1550,7 +1551,7 @@ async function runDryRunPreview(options: MovementRunOptions): Promise<Consolidat
           ) as SubprocessMovementReport;
         }
       }
-      doc.finishedAt = new Date().toISOString();
+      doc.finishedAt = localTimestamp();
       doc.overallStatus = computeOverallStatus(doc);
       return buildConsolidatedReport(doc, existingDir);
     } finally {
@@ -1588,7 +1589,7 @@ async function runDryRunPreview(options: MovementRunOptions): Promise<Consolidat
       wf.exportErrors = item.errors ?? [];
       wf.stage = item.wouldExportCount > 0 ? 'PENDING' : 'NO_OP';
     }
-    doc.finishedAt = new Date().toISOString();
+    doc.finishedAt = localTimestamp();
     doc.overallStatus = computeOverallStatus(doc);
     return buildConsolidatedReport(doc, path.join(movementExecutionsRoot(config, root), executionId));
   } finally {
@@ -1655,10 +1656,10 @@ export async function executeMovementAgent(options: MovementRunOptions): Promise
             outcome: 'NO_INCOMPLETE_EXECUTION',
             preservedUnresolvedCount: countPreservedUnresolved(config, root),
           },
-          startedAt: now.toISOString(),
+          startedAt: localTimestamp(now),
         });
         noOpDoc.overallStatus = 'NO_OP';
-        noOpDoc.finishedAt = new Date().toISOString();
+        noOpDoc.finishedAt = localTimestamp();
         return buildConsolidatedReport(noOpDoc, path.join(executionsRoot, noOpDoc.executionId));
       }
 
@@ -1748,7 +1749,7 @@ export async function executeMovementAgent(options: MovementRunOptions): Promise
       target,
       dryRun: false,
       previousExecutionRecovery: previousRecovery,
-      startedAt: now.toISOString(),
+      startedAt: localTimestamp(now),
     });
     saveCheckpoint(execDir, doc);
     saveExecutionManifest(execDir, config, doc);

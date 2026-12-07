@@ -7,7 +7,7 @@ import { acquireScopeLock, atomicWriteFile, firstIncompleteCheckpoint, loadCheck
 import type { Counts } from './checkpoint.ts';
 import { projectRoot, requireValue } from './config.ts';
 import type { AgentConfig } from './config.ts';
-import { isoWeek } from './week.ts';
+import { isoWeek, localTimestamp } from './week.ts';
 import { activeWeekRun, activateWeekRun, newWeekRun } from './week-rerun.ts';
 
 export const BATCHES = Array.from({ length: 20 }, (_, i) => String(i + 1).padStart(2, '0'));
@@ -100,14 +100,14 @@ export async function executeBatchPipeline(input: ExecuteOptions & { config: Age
       if (previous.status === 'completed' && batchPipelineStatus(input.config, target, root, week, runLabel ?? 'original')
         .batches.every(batch => batch.status === 'completed')) return { ...previous, alreadyCompleted: true, totalSteps: 0 };
     }
-    const startedAt = new Date().toISOString();
+    const startedAt = localTimestamp();
     const results: Summary[] = [];
     const sum = (field: 'expected' | 'actual'): Counts | null => results.every(result => result[field])
       ? results.reduce((total, result) => ({ created: total.created + result[field]!.created,
         updated: total.updated + result[field]!.updated }), { created: 0, updated: 0 }) : null;
     const save = (status: string, code: string | null = null, syncExecutionId: string | null = null) => {
       const report = { id, mode: 'normal' as const, target, week, ...(runLabel ? { runLabel } : {}), status, code, syncExecutionId,
-        startedAt, finishedAt: status === 'in_progress' ? null : new Date().toISOString(),
+        startedAt, finishedAt: status === 'in_progress' ? null : localTimestamp(),
         expected: results.length === BATCHES.length ? sum('expected') : null,
         actual: results.length === BATCHES.length ? sum('actual') : null,
         totalSteps: results.reduce((total, result) => total + result.totalSteps, 0),
@@ -143,7 +143,7 @@ export async function executeBatchPipeline(input: ExecuteOptions & { config: Age
       }, port).catch(async error => {
         const failed: Summary = { id: randomUUID(), mode: 'normal', target, batch, week, ...(runLabel ? { runLabel } : {}), status: 'failed',
           code: port.code(error), syncExecutionId: null, expected: null, actual: null, totalSteps: 0,
-          startedAt, finishedAt: new Date().toISOString() };
+          startedAt, finishedAt: localTimestamp() };
         await port.record(failed);
         await port.notify(failed);
         return failed;

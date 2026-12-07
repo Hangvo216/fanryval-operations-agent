@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { AgentError } from './config.ts';
+import { localTimestamp } from './week.ts';
 import type {
   ConsolidatedVerificationReport,
   MovementCheckpointDocument,
@@ -267,7 +268,7 @@ export function buildConsolidatedReport(
   doc: MovementCheckpointDocument,
   executionDir: string,
 ): ConsolidatedVerificationReport {
-  const finishedAt = doc.finishedAt ?? new Date().toISOString();
+  const finishedAt = doc.finishedAt ?? localTimestamp();
   const startMs = Date.parse(doc.startedAt);
   const endMs = Date.parse(finishedAt);
   const durationMs = Number.isFinite(startMs) && Number.isFinite(endMs) ? Math.max(0, endMs - startMs) : 0;

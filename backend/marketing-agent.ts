@@ -3,6 +3,7 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { atomicWriteFile } from './checkpoint.ts';
+import { localTimestamp } from './week.ts';
 import { AgentError, isWithin, projectRoot, requireValue, resolvePhysical, storagePaths } from './config.ts';
 import type { AgentConfig } from './config.ts';
 import { digest, failureCode, objectKey, retryableCodes, retryDelay, uuid, validateClaim, validateMarketingJob } from './marketing-contract.ts';
@@ -45,7 +46,7 @@ export function marketingStatus(config: AgentConfig, root = projectRoot) {
     lockPresent: fs.existsSync(p.lock), stopRequested: fs.existsSync(p.stop), liveness: 'unverified' };
 }
 export function stopMarketing(config: AgentConfig, root = projectRoot) {
-  save(paths(config, root).stop, { requestedAt: new Date().toISOString() });
+  save(paths(config, root).stop, { requestedAt: localTimestamp() });
   return { status: 'stop-requested', behavior: 'Finish the active attempt, then stop polling.' };
 }
 function mediaOf(r: RenderResult): Media {
@@ -57,18 +58,18 @@ export async function runMarketing(o: MarketingOptions): Promise<MarketingStatus
   fs.mkdirSync(p.state, { recursive: true }); fs.mkdirSync(p.logs, { recursive: true });
   // Do not reclaim by age or PID: renderer descendants may outlive the worker.
   try { fs.mkdirSync(p.lock); } catch (e: any) { if (e.code === 'EEXIST') throw new AgentError('MARKETING_WORKER_LOCKED'); throw e; }
-  save(path.join(p.lock, 'owner.json'), { pid: process.pid, startedAt: new Date().toISOString() });
+  save(path.join(p.lock, 'owner.json'), { pid: process.pid, startedAt: localTimestamp() });
   let retainLock = false;
   const scope = digest(o.config.marketing ?? 'injected-contract-fixture');
   let journal = read<Journal>(p.journal);
   const previous = read<MarketingStatus>(p.status);
   const started = Date.now();
-  const s: MarketingStatus = { state: 'polling', connected: null, observedAt: new Date().toISOString(),
+  const s: MarketingStatus = { state: 'polling', connected: null, observedAt: localTimestamp(),
     lastHeartbeat: previous?.lastHeartbeat ?? null, lastSuccess: previous?.lastSuccess ?? null,
     queueHealth: null, jobId: null, attempt: null, stage: null, progress: null, code: null,
     durationMs: 0, rendererVersion: null };
   const emit = (state = s.state) => {
-    s.state = state; s.observedAt = new Date().toISOString(); s.durationMs = Date.now() - started; save(p.status, s);
+    s.state = state; s.observedAt = localTimestamp(); s.durationMs = Date.now() - started; save(p.status, s);
     // Strict projection: no claim tokens, snapshots, answer keys or upstream text.
     fs.appendFileSync(path.join(p.logs, 'events.jsonl'), `${JSON.stringify(s)}\n`, { mode: 0o600 });
   };
@@ -108,7 +109,7 @@ export async function runMarketing(o: MarketingOptions): Promise<MarketingStatus
           const c = validateClaim(journal.claim); s.jobId = c.job_id; s.attempt = c.attempt; cleanLocal(c);
         }
         s.rendererVersion = journal.result?.renderer_version ?? null; s.progress = 100; s.stage = 'complete';
-        s.lastSuccess = new Date().toISOString(); clearJournal(); emit('succeeded'); return s;
+        s.lastSuccess = localTimestamp(); clearJournal(); emit('succeeded'); return s;
       }
       if (remote.status === 'lost' || remote.status === 'absent') {
         if (journal.claim) {
@@ -153,7 +154,7 @@ export async function runMarketing(o: MarketingOptions): Promise<MarketingStatus
       requireValue(Number.isFinite(Date.parse(expiry)) && Date.parse(expiry) > Date.now(), 'LEASE_LOST');
       if (closed) return;
       c.lease_expires_at = expiry; leaseDeadline = Date.parse(expiry); armDeadline();
-      s.lastHeartbeat = new Date().toISOString(); emit();
+      s.lastHeartbeat = localTimestamp(); emit();
     };
     const scheduleBeat = () => {
       beatTimer = setTimeout(() => {
@@ -190,7 +191,7 @@ export async function runMarketing(o: MarketingOptions): Promise<MarketingStatus
       j.phase = 'finalizing'; save(p.journal, j); s.stage = 'finalizing'; s.progress = Math.max(s.progress ?? 0, 98); emit();
       await cp.finalize(c, key, media, signal);
       // A lost acknowledgement is reconciled by inspect before the next action.
-      s.lastSuccess = new Date().toISOString(); s.progress = 100; s.stage = 'complete';
+      s.lastSuccess = localTimestamp(); s.progress = 100; s.stage = 'complete';
       clearJournal(); emit('succeeded');
       return s;
     } catch (e) {

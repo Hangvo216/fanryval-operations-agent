@@ -6,6 +6,7 @@ import { projectRoot, requireValue, storagePaths } from './config.ts';
 import { weeklyCalendar } from './scheduling.ts';
 import type { Summary } from './autonomous.ts';
 import { acquireScopeLock, atomicWriteFile } from './checkpoint.ts';
+import { localTimestamp } from './week.ts';
 
 interface ScheduledWeekMarker {
   week: string;
@@ -51,13 +52,13 @@ export async function runScheduledSlot(
         return { status: 'retry-exhausted' as const, week: slot.week, attempts: marker.attempts };
       }
       marker.attempts += 1;
-      marker.lastAttemptAt = new Date(now).toISOString();
+      marker.lastAttemptAt = localTimestamp(now);
       marker.status = 'in_progress';
     } else {
-      const ts = new Date(now).toISOString();
+      const ts = localTimestamp(now);
       marker = {
         week: slot.week,
-        scheduledFor: slot.at ?? new Date(now).toISOString(),
+        scheduledFor: slot.at ? localTimestamp(Date.parse(slot.at)) : ts,
         startedAt: ts,
         lastAttemptAt: ts,
         attempts: 1,
@@ -69,12 +70,12 @@ export async function runScheduledSlot(
     try {
       const summary = await run();
       marker.status = summary.status;
-      marker.lastAttemptAt = new Date().toISOString();
+      marker.lastAttemptAt = localTimestamp();
       atomicWriteFile(markerPath, `${JSON.stringify(marker, null, 2)}\n`);
       return { status: 'dispatched' as const, week: slot.week, attempts: marker.attempts, summary };
     } catch (error) {
       marker.status = 'failed';
-      marker.lastAttemptAt = new Date().toISOString();
+      marker.lastAttemptAt = localTimestamp();
       atomicWriteFile(markerPath, `${JSON.stringify(marker, null, 2)}\n`);
       throw error;
     }

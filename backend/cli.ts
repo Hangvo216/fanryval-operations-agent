@@ -7,7 +7,7 @@ import { ownerOperationsPort, resolveDatabaseUrl } from './autonomous-owner.ts';
 import { executeAutonomously } from './autonomous.ts';
 import { BATCHES, batchPipelineStatus, executeBatchPipeline } from './batch-pipeline.ts';
 import { activeWeekRun } from './week-rerun.ts';
-import { isoWeek } from './week.ts';
+import { isoWeek, localTimestamp } from './week.ts';
 import type { FromStep } from './autonomous.ts';
 import { watchScheduledOperations } from './autonomous-scheduler.ts';
 import {
@@ -110,7 +110,7 @@ export async function main(args: string[]) {
     } else if (option === '--run' && ['weekly_sync_agent:normal', 'weekly_sync_agent:status'].includes(command ?? '')) {
       const value = options[++i];
       requireValue(value === 'original' || typeof value === 'string'
-        && new RegExp(`^${isoWeek()}__rerun_\\d{8}T\\d{9}Z_[a-f0-9]{8}$`).test(value), 'INVALID_RUN_LABEL');
+        && new RegExp(`^${isoWeek()}__rerun_\\d{8}T\\d{9}(?:Z|[+-]\\d{4})_[a-f0-9]{8}$`).test(value), 'INVALID_RUN_LABEL');
       selectedRun = value;
     } else if (option === '--skip-sync' && command === 'weekly_sync_agent:normal') {
       skipSync = true;
@@ -372,7 +372,7 @@ export async function main(args: string[]) {
     const active = new Map<string, string>();
     const startedAt = Date.now();
     let phase = 'preparing the first batch';
-    const logProgress = (message: string) => process.stderr.write(`[${new Date().toISOString()}] ${message}\n`);
+    const logProgress = (message: string) => process.stderr.write(`[${localTimestamp()}] ${message}\n`);
     logProgress(`[weekly-sync] Starting ${mode} run (target: ${target}${mode === 'normal' && !channel ? `, batches: ${BATCHES.length}` : ''})`);
     const heartbeat = setInterval(() => {
       const elapsedSeconds = Math.floor((Date.now() - startedAt) / 1_000);

@@ -10,7 +10,7 @@ import type {
   Target,
 } from './checkpoint.ts';
 import { CHECKPOINT_IDS } from './checkpoint.ts';
-import { isoWeek, weekPattern } from './week.ts';
+import { isoWeek, localTimestamp, weekPattern } from './week.ts';
 
 export type DashboardOutcome = 'pass' | 'failed' | 'error';
 
@@ -166,7 +166,7 @@ function readRunLogs(logDirectory: string): DashboardRunItem[] {
       : 'local';
     const rawStatus = typeof data.status === 'string' ? data.status : 'failed';
     const code = typeof data.code === 'string' && data.code.trim().length > 0 ? data.code : null;
-    const startedAt = typeof data.startedAt === 'string' ? data.startedAt : new Date(0).toISOString();
+    const startedAt = typeof data.startedAt === 'string' ? data.startedAt : localTimestamp(0);
     const finishedAt = typeof data.finishedAt === 'string' ? data.finishedAt : null;
     const totalSteps = typeof data.totalSteps === 'number' && Number.isFinite(data.totalSteps) && data.totalSteps >= 0
       ? Math.trunc(data.totalSteps)
@@ -392,7 +392,7 @@ export function buildDashboardSnapshot(
   totals.passRate = roundRate(totals.passRuns, totals.totalRuns);
 
   return {
-    generatedAt: new Date().toISOString(),
+    generatedAt: localTimestamp(),
     filters: {
       mode: modeFilter,
       target: targetFilter,

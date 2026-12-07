@@ -3,6 +3,7 @@ import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { acquireScopeLock, atomicWriteFile } from './checkpoint.ts';
+import { localCompactTimestamp, localTimestamp } from './week.ts';
 import type { Target } from './checkpoint.ts';
 import { AgentError, errorCode, isWithin, projectRoot, requireValue, resolvePhysical, storagePaths } from './config.ts';
 import type { AgentConfig } from './config.ts';
@@ -178,7 +179,7 @@ export function getPulseStatus(config: AgentConfig, target: Target, root = proje
 export async function executePulseImport(options: PulseRunOptions) {
   const { config, target, root = projectRoot, dryRun = false, retryFailed = false } = options;
   const scope = pulseScope(config, target, root);
-  const runId = `${new Date().toISOString().replace(/[:.]/g, '-')}-${randomUUID()}`;
+  const runId = `${localCompactTimestamp()}-${randomUUID()}`;
   const lockPath = path.join(scope.state, 'run.lock.json');
   const lock = acquireScopeLock(lockPath, runId);
   const heartbeat = setInterval(lock.heartbeat, 15_000).unref();
@@ -188,12 +189,12 @@ export async function executePulseImport(options: PulseRunOptions) {
     const files: FileResult[] = [];
     const moves: { fileId: string; name: string; folderId: string; status: 'pending' | 'moved'; code?: string }[] = [];
     const previewedHashes = new Set<string>();
-    const startedAt = new Date().toISOString();
+    const startedAt = localTimestamp();
     const logPath = path.join(scope.logs, `${runId}.jsonl`);
     fs.mkdirSync(scope.logs, { recursive: true });
 
     function log(event: string, details: object = {}) {
-      fs.appendFileSync(logPath, `${JSON.stringify({ at: new Date().toISOString(), runId, event, ...details })}\n`, { mode: 0o600 });
+      fs.appendFileSync(logPath, `${JSON.stringify({ at: localTimestamp(), runId, event, ...details })}\n`, { mode: 0o600 });
     }
 
     function record(result: FileResult) {
@@ -327,7 +328,7 @@ export async function executePulseImport(options: PulseRunOptions) {
         return saveOutcome(entry, 'failed', error instanceof AgentError ? error.code : 'INVALID_CSV_ENCODING');
       }
       let reviewed: ImportResponse;
-      const startsAt = new Date(Date.now() + PULSE_START_DELAY_MS).toISOString();
+      const startsAt = localTimestamp(Date.now() + PULSE_START_DELAY_MS);
       const request = { action: 'review' as const, csv, startsAt };
       try { reviewed = await read('review', () => importCsv(request), file.id); }
       catch (error) { return { ...identity, status: 'failed', code: errorCode(error) }; }
@@ -403,7 +404,7 @@ export async function executePulseImport(options: PulseRunOptions) {
     const counts = { successful: 0, skipped: 0, failed: 0, unresolved: 0, ready: 0 };
     for (const file of files) counts[file.status]++;
     const status = failure || counts.failed || counts.unresolved || moves.some(move => move.status === 'pending') ? 'attention-required' : 'completed';
-    const report = { runId, status, target, dryRun, startedAt, finishedAt: new Date().toISOString(), counts, files, moves, failure };
+    const report = { runId, status, target, dryRun, startedAt, finishedAt: localTimestamp(), counts, files, moves, failure };
     saveJson(path.join(scope.logs, `${runId}.json`), report);
     if (!dryRun) saveJson(scope.latestPath, report);
     log('run-finished', { status, counts });

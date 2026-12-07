@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { AgentConfig } from './config.ts';
 import { AgentError, projectRoot, storagePaths, requireValue } from './config.ts';
-import { isoWeek } from './week.ts';
+import { isoWeek, localTimestamp } from './week.ts';
 
 export type CheckpointId = 'CP-01' | 'CP-02' | 'CP-03' | 'CP-04' | 'CP-05' | 'CP-06';
 export type CheckpointStatus = 'pending' | 'in_progress' | 'completed' | 'failed' | 'skipped';
@@ -132,7 +132,7 @@ export function scopeDirectory(config: AgentConfig, scope: ScopeInput, root = pr
   const week = scope.week ?? isoWeek();
   const key = computeScopeKey(scope);
   const { stateDirectory } = storagePaths(config, root);
-  if (scope.runLabel) requireValue(new RegExp(`^${week}__rerun_\\d{8}T\\d{9}Z_[a-f0-9]{8}$`).test(scope.runLabel), 'INVALID_RUN_LABEL');
+  if (scope.runLabel) requireValue(new RegExp(`^${week}__rerun_\\d{8}T\\d{9}(?:Z|[+-]\\d{4})_[a-f0-9]{8}$`).test(scope.runLabel), 'INVALID_RUN_LABEL');
   const dir = path.join(stateDirectory, 'weekly_sync_agent', scope.runLabel ?? week, key);
   return {
     week,
@@ -179,7 +179,7 @@ export function acquireScopeLock(lockPath: string, runId: string, staleMs = 15 *
   const tryCreate = () => {
     const fd = fs.openSync(lockPath, 'wx', 0o600);
     try {
-      const now = new Date().toISOString();
+      const now = localTimestamp();
       fs.writeFileSync(fd, `${JSON.stringify({ pid: process.pid, host, runId, acquiredAt: now, updatedAt: now })}\n`, 'utf8');
       fs.fsyncSync(fd);
     } finally {
@@ -219,7 +219,7 @@ export function acquireScopeLock(lockPath: string, runId: string, staleMs = 15 *
       try {
         const current = JSON.parse(fs.readFileSync(lockPath, 'utf8'));
         if (current?.runId !== runId) return;
-        current.updatedAt = new Date().toISOString();
+        current.updatedAt = localTimestamp();
         atomicWriteFile(lockPath, `${JSON.stringify(current)}\n`);
       } catch {
         // Ignore heartbeat failure if lock was already removed.
@@ -255,7 +255,7 @@ function defaultEntry(id: CheckpointId, mode: Mode): CheckpointEntry {
 }
 
 export function createCheckpointDocument(scope: ScopeInput, week: string, scopeKey: string): CheckpointDocument {
-  const now = new Date().toISOString();
+  const now = localTimestamp();
   const checkpoints = Object.fromEntries(CHECKPOINT_IDS.map(id => [id, defaultEntry(id, scope.mode)])) as Record<CheckpointId, CheckpointEntry>;
   return {
     schemaVersion: 1,
@@ -296,7 +296,7 @@ export function savePlanArtifact(planPath: string, payload: unknown): ArtifactMe
   atomicWriteFile(planPath, serialized);
   const bytes = Buffer.byteLength(serialized, 'utf8');
   const sha256 = createHash('sha256').update(serialized, 'utf8').digest('hex');
-  return { path: planPath, sha256, bytes, savedAt: new Date().toISOString() };
+  return { path: planPath, sha256, bytes, savedAt: localTimestamp() };
 }
 
 export function loadAndVerifyPlanArtifact(meta?: ArtifactMeta): { valid: true; payload: unknown } | { valid: false; reason: string } {
@@ -427,7 +427,7 @@ export function renderReportMarkdown(doc: CheckpointDocument): string {
 }
 
 export function persistCheckpoint(paths: { checkpointPath: string; reportPath: string }, doc: CheckpointDocument): void {
-  doc.updatedAt = new Date().toISOString();
+  doc.updatedAt = localTimestamp();
   atomicWriteFile(paths.checkpointPath, `${JSON.stringify(doc, null, 2)}\n`);
   atomicWriteFile(paths.reportPath, renderReportMarkdown(doc));
 }

@@ -57,7 +57,7 @@ test('overwrite creates a separate 20-batch run, preserves original bytes, and r
   }).flat();
   const second = await f.run({ overwriteWeek: true });
   assert.equal(second.status, 'completed');
-  assert.match(second.runLabel!, /^2026-W49__rerun_\d{8}T\d{9}Z_[a-f0-9]{8}$/);
+  assert.match(second.runLabel!, /^2026-W49__rerun_\d{8}T\d{9}[+-]\d{4}_[a-f0-9]{8}$/);
   assert.deepEqual(f.counts(), { preparations: 1, syncs: 40, imports: 40 });
   assert.deepEqual(fs.readFileSync(original.reportPath), originalReport);
   assert.deepEqual(fs.readFileSync(path.join(original.dir, 'pipeline.json')), originalPipeline);

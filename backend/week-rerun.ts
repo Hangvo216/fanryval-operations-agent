@@ -5,6 +5,7 @@ import { atomicWriteFile, scopeDirectory } from './checkpoint.ts';
 import { projectRoot, requireValue } from './config.ts';
 import type { AgentConfig } from './config.ts';
 import type { Target } from './checkpoint.ts';
+import { localCompactTimestamp } from './week.ts';
 
 export function activeWeekRun(config: AgentConfig, target: Target, week: string, root = projectRoot): string | undefined {
   const paths = scopeDirectory(config, { mode: 'normal', target, week }, root);
@@ -17,7 +18,7 @@ export function activeWeekRun(config: AgentConfig, target: Target, week: string,
 }
 
 export function newWeekRun(week: string, now: number): string {
-  const timestamp = new Date(now).toISOString().replace(/[-:.]/g, '');
+  const timestamp = localCompactTimestamp(now);
   return `${week}__rerun_${timestamp}_${randomUUID().slice(0, 8)}`;
 }
 

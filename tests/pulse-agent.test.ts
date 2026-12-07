@@ -82,7 +82,7 @@ test('Pulse recognizes a committed batch after a lost response without applying 
   const run = () => executePulseImport({ ...options, async importer(request) {
     actions.push(request.action);
     if (request.action === 'review') {
-      assert.match(request.startsAt, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
+      assert.match(request.startsAt, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}[+-]\d{2}:\d{2}$/);
       const delay = Date.parse(request.startsAt) - Date.now();
       assert.ok(delay >= 295_000 && delay <= 300_000);
       reviewed = batchFor(request.startsAt);

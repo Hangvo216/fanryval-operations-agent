@@ -22,7 +22,7 @@ import type {
   Mode,
   Selection,
 } from './checkpoint.ts';
-import { isoWeek } from './week.ts';
+import { isoWeek, localTimestamp } from './week.ts';
 
 export type { Counts, FromStep, Mode, Selection };
 export type Execution = { id: string; mode: Mode; target: 'local-test' | 'local' | 'production'; channel?: string; batch?: string; selection?: Selection; runLabel?: string };
@@ -122,7 +122,7 @@ export async function executeAutonomously(input: ExecuteOptions, port: Operation
     ...(input.batch ? { batch: input.batch } : {}),
     ...(input.selection ? { selection: input.selection } : {}),
   };
-  const startedAt = new Date().toISOString();
+  const startedAt = localTimestamp();
   const week = isoWeek(input.now !== undefined ? new Date(input.now) : new Date());
   const baseDelayMs = input.retryDelayMs ?? 250;
 
@@ -219,7 +219,7 @@ export async function executeAutonomously(input: ExecuteOptions, port: Operation
       activeCheckpoint = id;
       const cp = doc.checkpoints[id];
       cp.status = 'in_progress';
-      cp.startedAt = new Date().toISOString();
+      cp.startedAt = localTimestamp();
       cp.finishedAt = null;
       cp.durationMs = null;
       cp.error = null;
@@ -231,7 +231,7 @@ export async function executeAutonomously(input: ExecuteOptions, port: Operation
     const completeCp = (id: CheckpointId, startedMs: number, opts?: { reconciled?: boolean; detail?: string | null }) => {
       const cp = doc.checkpoints[id];
       cp.status = 'completed';
-      cp.finishedAt = new Date().toISOString();
+      cp.finishedAt = localTimestamp();
       cp.durationMs = Math.max(0, Date.now() - startedMs);
       if (opts?.reconciled !== undefined) cp.reconciled = opts.reconciled;
       if (opts?.detail !== undefined) cp.detail = opts.detail;
@@ -245,7 +245,7 @@ export async function executeAutonomously(input: ExecuteOptions, port: Operation
       if (!activeCheckpoint) return;
       const cp = doc.checkpoints[activeCheckpoint];
       cp.status = 'failed';
-      cp.finishedAt = new Date().toISOString();
+      cp.finishedAt = localTimestamp();
       cp.error = errCode;
       activeCheckpoint = null;
       input.onCheckpointProgress?.({ ...cp });
@@ -360,7 +360,7 @@ export async function executeAutonomously(input: ExecuteOptions, port: Operation
         }
         doc.committedImports.push({
           executionId: execution.id,
-          committedAt: new Date().toISOString(),
+          committedAt: localTimestamp(),
           expected,
           reconciled: reconciledCommit,
         });
@@ -388,7 +388,7 @@ export async function executeAutonomously(input: ExecuteOptions, port: Operation
           status = 'discrepancy';
           code = 'IMPORT_COUNT_DISCREPANCY';
           doc.checkpoints['CP-05'].status = 'failed';
-          doc.checkpoints['CP-05'].finishedAt = new Date().toISOString();
+          doc.checkpoints['CP-05'].finishedAt = localTimestamp();
           doc.checkpoints['CP-05'].error = code;
           activeCheckpoint = null;
           input.onCheckpointProgress?.({ ...doc.checkpoints['CP-05'] });
@@ -402,7 +402,7 @@ export async function executeAutonomously(input: ExecuteOptions, port: Operation
       failActiveCp(code);
     }
 
-    const finishedAt = new Date().toISOString();
+    const finishedAt = localTimestamp();
     const summary: Summary = {
       ...execution,
       status,

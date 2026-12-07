@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { acquireScopeLock, atomicWriteFile } from './checkpoint.ts';
+import { localCompactTimestamp, localTimestamp } from './week.ts';
 import {
   AgentError,
   errorCode,
@@ -55,6 +56,7 @@ export interface QaRunOptions {
   dryRun?: boolean;
   drive?: QaDriveClient;
   runner?: QaProviderRunner;
+  prepareWorkspace?: typeof prepareNewQaWorkspace;
   signal?: AbortSignal;
 }
 
@@ -94,7 +96,7 @@ function saveQaLedger(ledgerPath: string, deferredPath: string, ledger: QaLedger
   atomicWriteFile(deferredPath, `${JSON.stringify({ version: 1, items: ledger.deferred }, null, 2)}\n`);
 }
 
-function validateRuntimeAuthorization(auth: QaAuthorization): void {
+function validateRuntimeAuthorization(auth: QaAuthorization, workspaceDir?: string): void {
   const allowedScopes = new Set(['frontend', 'backend', 'database', 'tests']);
   for (const scope of auth.allowed_change_scopes) {
     requireValue(allowedScopes.has(scope), 'INVALID_QA_CHANGE_SCOPE');
@@ -103,7 +105,7 @@ function validateRuntimeAuthorization(auth: QaAuthorization): void {
     requireValue(env === 'local', 'INVALID_QA_TEST_ENVIRONMENT');
   }
   for (const cmd of auth.allowed_test_commands) {
-    requireValue(isAllowedFocusedTestCommand(cmd), 'INVALID_QA_TEST_COMMAND');
+    requireValue(isAllowedFocusedTestCommand(cmd, workspaceDir), 'INVALID_QA_TEST_COMMAND');
   }
 }
 
@@ -189,8 +191,8 @@ export async function executeQaAgent(options: QaRunOptions): Promise<QaConsolida
   }
 
   const paths = qaPaths(config, root);
-  const runId = `qa-${new Date().toISOString().replace(/[:.]/g, '-')}-${randomUUID().slice(0, 8)}`;
-  const startedAt = new Date().toISOString();
+  const runId = `qa-${localCompactTimestamp()}-${randomUUID().slice(0, 8)}`;
+  const startedAt = localTimestamp();
   const lock = acquireScopeLock(paths.lockPath, runId);
   const heartbeat = setInterval(lock.heartbeat, 15_000).unref();
 
@@ -217,7 +219,7 @@ export async function executeQaAgent(options: QaRunOptions): Promise<QaConsolida
         allowed_test_commands: [...priorRun.authorization.allowed_test_commands],
         allowed_test_environments: [...priorRun.authorization.allowed_test_environments],
       };
-      validateRuntimeAuthorization(authorization);
+      validateRuntimeAuthorization(authorization, priorRun.workspace_dir);
       const verified = verifyResumedQaWorkspace({
         workspaceDir: priorRun.workspace_dir,
         expectedBranchName: priorRun.branch_name,
@@ -235,16 +237,18 @@ export async function executeQaAgent(options: QaRunOptions): Promise<QaConsolida
         allowed_test_commands: [...qaCfg.authorization.allowed_test_commands],
         allowed_test_environments: [...qaCfg.authorization.allowed_test_environments],
       };
-      validateRuntimeAuthorization(authorization);
+      const targetWorkspaceDir = options.workspaceDir ?? qaCfg.providers[provider].workspaceDir;
+      validateRuntimeAuthorization(authorization, targetWorkspaceDir);
 
       const pendingReconciliation = ledger.runs.find(r => r.status === 'reconciliation_required');
       if (pendingReconciliation && mode === 'remediate_confirmed') {
         throw new AgentError('QA_RECONCILIATION_REQUIRED');
       }
 
-      const prepared = prepareNewQaWorkspace({
+      const prepareWorkspaceFn = options.prepareWorkspace ?? prepareNewQaWorkspace;
+      const prepared = prepareWorkspaceFn({
         provider,
-        workspaceDir: options.workspaceDir ?? qaCfg.providers[provider].workspaceDir,
+        workspaceDir: targetWorkspaceDir,
         forbiddenMainCheckouts: [config.importer.checkout],
         dryRun,
       });
@@ -473,7 +477,7 @@ export async function executeQaAgent(options: QaRunOptions): Promise<QaConsolida
             remediation_status: caseRes.remediation_status,
             verification_status: caseRes.verification_status,
             run_id: runId,
-            updated_at: new Date().toISOString(),
+            updated_at: localTimestamp(),
           });
 
           const needsDeferred = caseRes.classification === 'uncertain_deferred'
@@ -494,7 +498,7 @@ export async function executeQaAgent(options: QaRunOptions): Promise<QaConsolida
               reason: caseRes.deferred_reason ?? `Status ${caseRes.remediation_status}/${caseRes.verification_status} requires follow-up.`,
               evidence: caseRes.evidence,
               next_action: caseRes.next_action,
-              recorded_at: new Date().toISOString(),
+              recorded_at: localTimestamp(),
               resolved: false,
             });
           }
@@ -521,13 +525,13 @@ export async function executeQaAgent(options: QaRunOptions): Promise<QaConsolida
           reason: reconciliationReason ?? 'Case was not processed before run ended.',
           evidence: reqCase.evidence,
           next_action: 'Inspect provider logs/errors and re-run after resolving the blocker.',
-          recorded_at: new Date().toISOString(),
+          recorded_at: localTimestamp(),
           resolved: false,
         });
       }
     }
 
-    const finishedAt = new Date().toISOString();
+    const finishedAt = localTimestamp();
     const report = buildConsolidatedReport({
       runId,
       status,
