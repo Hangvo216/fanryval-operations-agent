@@ -34,6 +34,9 @@ export const CONTROL_CENTER_HTML = String.raw`<!doctype html>
   #detail { width:min(94vw,1040px); } dialog::backdrop { background:#070a10cc; } .dialog-head { margin-bottom:14px; }
   .fields { display:grid; grid-template-columns:1fr 1fr; gap:12px; } .fields label { display:grid; gap:6px; } .fields select { width:100%; }
   .dialog-actions { margin-top:16px; } .launch-note { color:var(--muted); margin-top:12px; } #confirm-row { margin:12px 0; }
+  .command { margin-top:14px; } .command .actions { justify-content:space-between; }
+  .command input { width:100%; margin:6px 0; padding:9px; background:var(--page); color:var(--text); border:1px solid var(--line);
+    border-radius:6px; font: 0.85rem/1.5 ui-monospace,monospace; }
   pre { white-space:pre-wrap; overflow-wrap:anywhere; background:var(--page); padding:16px; border-radius:6px; margin-bottom:0; }
   @media (max-width:850px) { main { padding:25px 15px; } .stats { grid-template-columns:repeat(3,1fr); } }
   @media (max-width:400px) { .stats,.fields { grid-template-columns:repeat(2,1fr); } .stat { padding:8px; } }
@@ -68,6 +71,12 @@ export const CONTROL_CENTER_HTML = String.raw`<!doctype html>
       <label id="workflow-row">Workflow <select id="workflow"><option value="all">All</option><option value="move-to-master">Move to Master</option><option value="move-to-skipped-new">Move to Skipped New</option></select></label>
     </div>
     <p id="launch-note" class="launch-note"></p>
+    <div class="command">
+      <div class="actions"><label for="run-command">CLI command</label><button id="copy-command" type="button" disabled>Copy command</button></div>
+      <input id="run-command" type="text" readonly aria-describedby="command-help">
+      <small id="command-help">Run from the agent checkout.</small>
+      <small id="command-feedback" role="status"></small>
+    </div>
     <div id="confirm-row" hidden><label><input type="checkbox" id="confirm"> Confirm live execution on Production</label></div>
     <div class="dialog-actions"><button class="primary" id="submit-launch" type="submit">Launch</button></div>
     <p id="launch-feedback" class="feedback" role="status"></p>
@@ -83,7 +92,7 @@ const format = new Intl.DateTimeFormat('en-US', { timeZone:'America/New_York', y
 const labels = { production:'Production', local:'Local', 'local-test':'Local Test', live:'Live', 'dry-run':'Dry run', test:'Test', fixture:'Fixture',
   failed:'Failed', warning:'Warning', overdue:'Overdue', healthy:'Healthy', unknown:'Unknown', running:'Running', 'not-running':'Not running',
   run:'Run now', resume:'Resume', retry:'Retry failed', watch:'Start watcher', stop:'Request graceful stop' };
-let snapshot, refreshId = 0, detailId = 0, selectedAgent;
+let snapshot, refreshId = 0, detailId = 0, commandId = 0, selectedAgent;
 function element(tag, text, cls) {
   const node = document.createElement(tag);
   if (text != null) node.textContent = text;
@@ -225,6 +234,30 @@ async function showHistory(row,target,mode,offset = 0) {
     $('detail-content').append(pages);
   } catch { if (id === detailId) $('detail-content').replaceChildren(element('p','History unavailable. Refresh and try again.','warning')); }
 }
+function launchSelection() {
+  const selection = { agent:selectedAgent.agent,target:$('launch-target').value,action:$('launch-action').value,mode:$('launch-mode').value };
+  if (selection.agent === 'movement') selection.workflow = $('workflow').value;
+  return selection;
+}
+async function updateCommand() {
+  const id = ++commandId;
+  const input = $('run-command');
+  const copy = $('copy-command');
+  input.value = ''; input.placeholder = 'Loading command…'; copy.disabled = true;
+  $('command-help').textContent = 'Run from the agent checkout.';
+  $('command-feedback').textContent = '';
+  try {
+    const response = await fetch('/api/control-center/command?' + new URLSearchParams(launchSelection()));
+    if (!response.ok) throw new Error();
+    const { command, customConfig } = await response.json();
+    if (id !== commandId) return;
+    input.value = command;
+    copy.disabled = false;
+    if (customConfig) $('command-help').textContent = 'Run from the agent checkout and append --config with the dashboard’s config file.';
+  } catch {
+    if (id === commandId) input.placeholder = 'Command unavailable';
+  }
+}
 function launchFields() {
   const choices = snapshot.launchOptions[selectedAgent.agent]; const action = $('launch-action').value;
   const selectedMode = $('launch-mode').value;
@@ -234,6 +267,7 @@ function launchFields() {
   const confirm = $('launch-target').value === 'production' && $('launch-mode').value === 'live';
   $('confirm-row').hidden = !confirm; $('confirm').checked = false; $('confirm').required = confirm;
   $('submit-launch').textContent = action === 'stop' ? 'Request stop' : 'Launch';
+  void updateCommand();
 }
 function showLaunch(row) {
   selectedAgent = row;
@@ -250,8 +284,7 @@ function showLaunch(row) {
 }
 $('launch-form').onsubmit = async event => {
   event.preventDefault();
-  const input = { agent:selectedAgent.agent,target:$('launch-target').value,action:$('launch-action').value,mode:$('launch-mode').value,confirmProduction:$('confirm').checked };
-  if (input.agent === 'movement') input.workflow = $('workflow').value;
+  const input = { ...launchSelection(), confirmProduction:$('confirm').checked };
   $('submit-launch').disabled = true;
   $('launch-feedback').textContent = 'Checking prerequisites…';
   try {
@@ -264,6 +297,19 @@ $('launch-form').onsubmit = async event => {
   finally { $('submit-launch').disabled = false; void load(); }
 };
 for (const id of ['launch-action','launch-target','launch-mode']) $(id).onchange = launchFields;
+$('workflow').onchange = updateCommand;
+$('copy-command').onclick = async () => {
+  const input = $('run-command');
+  const id = commandId;
+  try {
+    await navigator.clipboard.writeText(input.value);
+    if (id === commandId) $('command-feedback').textContent = 'Copied.';
+  } catch {
+    if (id !== commandId) return;
+    input.focus(); input.select();
+    $('command-feedback').textContent = 'Command selected. Use your clipboard shortcut to copy.';
+  }
+};
 $('cancel-launch').onclick = () => $('launch').close();
 $('close-detail').onclick = () => { detailId++; $('detail').close(); };
 $('target').onchange = () => { snapshot = undefined; $('stats').replaceChildren(); $('notice').textContent = ''; emptyRow('Loading agent status…'); void load(); };

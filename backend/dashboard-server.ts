@@ -8,7 +8,7 @@ import type { DashboardFilter } from './dashboard-data.ts';
 import { buildControlCenterSnapshot, buildDashboardSnapshot } from './dashboard-data.ts';
 import { CONTROL_CENTER_HTML } from './control-center-page.ts';
 import { agentHistory, findReport, supportsTarget } from './control-center-data.ts';
-import { launchAgent, launchOptions } from './control-center-launch.ts';
+import { launchAgent, launchCommand, launchOptions } from './control-center-launch.ts';
 import { agents, modes, reportErrors, reportMarkdown, safeId, targets } from './run-report.ts';
 import type { AgentId, RunMode } from './run-report.ts';
 
@@ -636,6 +636,17 @@ export function createDashboardRequestHandler(config: AgentConfig, root = projec
         }
       }
       if (req.method !== 'GET') return json(405, { code: 'METHOD_NOT_ALLOWED' });
+      if (route === '/api/control-center/command') {
+        const { agent, target, action, mode, workflow } = Object.fromEntries(url.searchParams);
+        try {
+          // Formatting a command is read-only. The launch route checks actual confirmation separately.
+          const { args } = launchCommand({ agent, target, action, mode, workflow, confirmProduction: true });
+          return json(200, { command: ['node', 'backend/cli.ts', ...args].join(' '),
+            customConfig: path.resolve(configFile) !== path.resolve(root, 'agent.config.json') });
+        } catch (error) {
+          return json(400, { code: errorCode(error) });
+        }
+      }
       if (route === '/api/health') return json(200, { ok: true });
       if (route === '/api/dashboard') return json(200, buildDashboardSnapshot(config, parseFilter(url), root));
       if (route === '/' || route === '/index.html') return send(200, 'text/html', CONTROL_CENTER_HTML);
