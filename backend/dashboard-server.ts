@@ -247,6 +247,21 @@ const DASHBOARD_HTML = `<!doctype html>
       padding: 10px 12px;
       font-size: 0.8rem;
     }
+    .cp-card.dimmed {
+      opacity: 0.45;
+      filter: brightness(0.7);
+    }
+    .checkpoint-filters {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      margin: 14px 0;
+    }
+    .checkpoint-filters button[aria-pressed="true"] {
+      border-color: var(--accent);
+      background: rgba(88, 166, 255, 0.18);
+    }
     .cp-top {
       display: flex;
       justify-content: space-between;
@@ -326,6 +341,7 @@ const DASHBOARD_HTML = `<!doctype html>
     const state = {
       snapshot: null,
       selectedWeek: null,
+      checkpointFilters: {},
     };
 
     const modeSelect = document.getElementById('filter-mode');
@@ -378,6 +394,12 @@ const DASHBOARD_HTML = `<!doctype html>
     function batchNumbers(scopes) {
       return [...new Set(scopes.map(scope => scope.batch).filter(Boolean))]
         .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+    }
+
+    function checkpointGroup(cp) {
+      if (cp.outcome === 'pass') return 'pass';
+      if (cp.outcome === 'failed' || cp.outcome === 'error') return 'failed';
+      return 'other';
     }
 
     function renderKpis(weeks) {
@@ -481,6 +503,24 @@ const DASHBOARD_HTML = `<!doctype html>
       subtitle.textContent = batchNumbers(week.checkpoints).length + ' batch number(s) · ' + counts.batches + ' checkpoint set(s)';
 
       const batchScopes = week.checkpoints.filter(scope => scope.batch);
+      const selectedFilter = state.checkpointFilters[week.week] || 'all';
+      if (batchScopes.length > 0) {
+        const groups = batchScopes.flatMap(scope => scope.checkpoints).map(checkpointGroup);
+        const filters = el('div', 'checkpoint-filters');
+        filters.appendChild(el('span', 'subtitle', 'Highlight checkpoints:'));
+        for (const [value, label] of [['all', 'All'], ['pass', 'Pass'], ['failed', 'Failed'], ['other', 'Other']]) {
+          const count = value === 'all' ? groups.length : groups.filter(group => group === value).length;
+          const button = el('button', '', label + ' (' + count + ')');
+          button.type = 'button';
+          button.setAttribute('aria-pressed', String(selectedFilter === value));
+          button.addEventListener('click', () => {
+            state.checkpointFilters[week.week] = value;
+            renderDrilldown(weeks);
+          });
+          filters.appendChild(button);
+        }
+        container.appendChild(filters);
+      }
       if (batchScopes.length > 0) {
         const scopes = batchScopes.sort((a, b) =>
           (a.runLabel || '').localeCompare(b.runLabel || '') || a.mode.localeCompare(b.mode)
@@ -494,7 +534,8 @@ const DASHBOARD_HTML = `<!doctype html>
             + ' · ' + scope.status + ' · updated ' + formatTime(scope.updatedAt)));
           const grid = el('div', 'cp-grid');
           for (const cp of scope.checkpoints) {
-            const card = el('div', 'cp-card');
+            const dimmed = selectedFilter !== 'all' && checkpointGroup(cp) !== selectedFilter;
+            const card = el('div', dimmed ? 'cp-card dimmed' : 'cp-card');
             const top = el('div', 'cp-top');
             top.appendChild(el('span', 'mono', cp.id));
             top.appendChild(el('span', 'badge ' + cp.outcome, cp.outcome));
