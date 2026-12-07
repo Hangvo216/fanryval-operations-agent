@@ -18,6 +18,7 @@ export const launchOptions = {
   movement: { actions: ['run', 'resume', 'retry'], modes: ['dry-run', 'live'], defaultMode: 'dry-run' },
   pulse: { actions: ['run', 'retry', 'watch'], modes: ['dry-run', 'live'], defaultMode: 'dry-run' },
   marketing: { actions: ['run', 'watch', 'stop'], modes: ['live'], defaultMode: 'live' },
+  qa: { actions: [], modes: ['live'], defaultMode: 'live' },
 } as const;
 
 export function launchCommand(input: any) {
@@ -26,6 +27,7 @@ export function launchCommand(input: any) {
   requireValue(typeof input.agent === 'string' && Object.hasOwn(agents, input.agent) && targets.includes(input.target), 'INVALID_LAUNCH_SCOPE');
   const agent = input.agent as AgentId, target = input.target as Target;
   const action = input.action as string, mode = input.mode as RunMode;
+  requireValue(agent !== 'qa', 'UNSUPPORTED_LAUNCH_ACTION');
   requireValue(supportsTarget(agent, target), 'UNSUPPORTED_TARGET');
   requireValue((launchOptions[agent].actions as readonly string[]).includes(action), 'UNSUPPORTED_LAUNCH_ACTION');
   requireValue((launchOptions[agent].modes as readonly string[]).includes(mode), 'UNSUPPORTED_LAUNCH_MODE');

@@ -163,6 +163,7 @@ function render() {
   for (const row of rows) {
     const name = element('div'); name.append(element('strong',row.name));
     if (!row.supported) name.append(element('small','Unsupported on ' + labels[target]));
+    if (row.agent === 'qa') name.append(element('small','Local workspace · choose a provider in the CLI'));
     if (snapshot.localCommands?.[row.agent]) name.append(rowCommand(snapshot.localCommands[row.agent]));
     const health = element('div'); health.append(badge(row.health));
     if (row.overdue) health.append(element('small','Missed ' + time(row.overdue) + ' ET','warning'));
@@ -180,7 +181,7 @@ function render() {
     actions.append(action('Report',latest && (() => showArtifact(row,target,latest,'report'))),
       action('Error log',latest && (() => showArtifact(row,target,latest,'errors'))),
       action('History',row.supported && (() => showHistory(row,target,'live'))),
-      action('Launch',() => showLaunch(row)));
+      action('Launch',row.agent === 'qa' ? null : () => showLaunch(row)));
     if (row.agent === 'weekly') {
       const details = element('a','Details'); details.href = '/weekly-sync?target=' + encodeURIComponent(target); actions.append(details);
     }

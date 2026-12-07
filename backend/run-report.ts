@@ -9,7 +9,7 @@ import { AgentError, errorCode, isWithin, projectRoot, requireValue, resolvePhys
 import type { AgentConfig } from './config.ts';
 
 export const agents = {
-  weekly: 'Weekly Sync', movement: 'Moving Master / Skipped New', pulse: 'Pulse Import', marketing: 'Marketing',
+  weekly: 'Weekly Sync', movement: 'Moving Master / Skipped New', pulse: 'Pulse Import', marketing: 'Marketing', qa: 'QA Muse Test',
 };
 export type AgentId = keyof typeof agents;
 export const targets: Target[] = ['production', 'local', 'local-test'];

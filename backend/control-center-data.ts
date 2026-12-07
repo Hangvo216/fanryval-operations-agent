@@ -5,7 +5,7 @@ import { projectRoot, storagePaths } from './config.ts';
 import type { AgentConfig } from './config.ts';
 import { getPulseStatus, pulseScope } from './pulse-agent.ts';
 import { weeklyCalendar } from './scheduling.ts';
-import { agents, finishReport, modes, normalizeResult, ownerLiveness, reportDirectory, runReport, safeId, safeRuntimePath, utc } from './run-report.ts';
+import { agents, count, finishReport, modes, normalizeResult, ownerLiveness, reportDirectory, runReport, safeCode, safeId, safeRuntimePath, utc } from './run-report.ts';
 import type { AgentId, RunMode, RunReport } from './run-report.ts';
 
 export function entries(dir: string) {
@@ -45,6 +45,45 @@ function legacyReport(agent: AgentId, target: Target, raw: Record<string, any>, 
   report.startedAt = utc(raw.startedAt);
   const end = utc(raw.finishedAt);
   if (end) finishReport(report, end);
+  return report;
+}
+
+function qaReport(record: Record<string, any>, raw: Record<string, any> | null): RunReport | null {
+  const id = record.run_id;
+  if (typeof id !== 'string' || !safeId.test(id)) return null;
+  if (raw && (raw.schema_version !== 1 || raw.run_id !== id)) raw = null;
+  const report = runReport({ agent: 'qa', target: 'local', mode: 'live', trigger: 'unknown' }, id);
+  report.startedAt = utc(record.started_at);
+  const finished = utc(record.finished_at ?? raw?.finished_at);
+  if (finished) finishReport(report, finished);
+  const status = record.status;
+  report.status = status === 'completed' ? 'succeeded' : status === 'partial' || status === 'blocked' ? 'partial'
+    : status === 'failed' || status === 'reconciliation_required' ? 'failed' : status === 'in_progress' ? 'running' : 'unknown';
+  report.outcome = report.status === 'succeeded' ? 'healthy' : report.status === 'partial' ? 'warning'
+    : report.status === 'failed' ? 'failed' : 'unknown';
+  report.summary = status === 'completed' ? 'QA investigation completed' : status === 'partial' ? 'QA investigation needs review'
+    : status === 'blocked' ? 'QA investigation blocked' : status === 'reconciliation_required' ? 'QA workspace reconciliation required'
+      : status === 'failed' ? 'QA investigation failed' : status === 'in_progress' ? 'QA investigation in progress' : 'Outcome unavailable';
+  report.pendingRecovery = status === 'reconciliation_required';
+  report.sourceRunId = typeof record.source_run_id === 'string' && safeId.test(record.source_run_id) ? record.source_run_id : null;
+  const observed = (key: string, value: unknown) => { const n = count(value); if (n !== null) report.details[key] = n; };
+  observed('cases', raw?.cases?.length);
+  observed('deferredItems', raw?.deferred_items?.length);
+  observed('unprocessedCases', raw?.unprocessed_case_ids?.length);
+  observed('providerErrors', raw?.provider_errors?.length);
+  const deferred = count(raw?.deferred_items?.length);
+  if (deferred && report.status === 'partial') report.summary = `${deferred} QA cases deferred for review`;
+  report.warningCount = deferred;
+  const providerErrors = count(raw?.provider_errors?.length);
+  report.errorCount = report.status === 'failed' ? Math.max(1, providerErrors ?? 0)
+    : providerErrors ?? (report.status === 'succeeded' ? 0 : null);
+  for (const error of Array.isArray(raw?.provider_errors) ? raw.provider_errors : []) {
+    const code = safeCode(error?.code);
+    if (code) report.errorCodes[code] = (report.errorCodes[code] ?? 0) + 1;
+  }
+  if (report.status === 'failed') report.error = { code: status === 'reconciliation_required' ? 'QA_RECONCILIATION_REQUIRED' : 'QA_RUN_FAILED', message: report.summary };
+  report.errorLog = report.error || Object.keys(report.errorCodes).length ? 'available' : report.errorCount === 0 ? 'empty' : 'unavailable';
+  report.artifacts.report = raw !== null;
   return report;
 }
 
@@ -159,6 +198,21 @@ function sources(config: AgentConfig, agent: AgentId, target: Target, root: stri
     // The journal may contain a lease token and private data. Only its presence is observed.
     pending = fs.existsSync(safeRuntimePath(state, 'journal.json'));
     ambiguousOwner = fs.existsSync(safeRuntimePath(state, 'worker.lock'));
+  } else if (agent === 'qa' && target === 'local') {
+    const state = safeRuntimePath(stateDirectory, 'qa_agent');
+    const logs = safeRuntimePath(logDirectory, 'qa_agent');
+    const ledger = readJson(state, 'ledger.json');
+    const runs = Array.isArray(ledger?.runs) ? ledger.runs : [];
+    for (const record of runs) {
+      if (typeof record?.run_id !== 'string' || !safeId.test(record.run_id)) continue;
+      const report = qaReport(record, readJson(logs, `${record.run_id}.json`));
+      if (report) reports.push(report);
+    }
+    const lock = addLock(state, 'run.lock.json');
+    for (const unfinished of reports.filter(report => report.status === 'running')) {
+      if (!lock || lock.runId !== unfinished.runId || lock.liveness === 'ended') reports.push(interruptedReport(unfinished));
+    }
+    pending = runs.some(record => record?.status === 'reconciliation_required');
   }
   return { reports, locks, pending, ambiguousOwner };
 }
@@ -207,7 +261,7 @@ export function findReport(config: AgentConfig, agent: AgentId, target: Target, 
 }
 
 export function supportsTarget(agent: AgentId, target: Target) {
-  return agent !== 'marketing' || target === 'local';
+  return (agent !== 'marketing' && agent !== 'qa') || target === 'local';
 }
 
 function overdueFor(config: AgentConfig, agent: AgentId, runs: RunReport[], now: number) {
@@ -236,7 +290,7 @@ export function summarizeAgent(config: AgentConfig, agent: AgentId, target: Targ
   const base = { agent, name: agents[agent], supported: supportsTarget(agent, target) };
   const unavailable = { ...base, health: 'unknown' as Health, state: 'unknown', watcher: false, current: null,
     latest: null, overdue: null, pendingRecovery: false, executionIssue: null, issue: 'Run history or runtime state is inaccessible' };
-  if (!base.supported) return { ...unavailable, issue: 'Target is unsupported' };
+  if (!base.supported) return { ...unavailable, issue: agent === 'qa' ? 'QA runs in a local workspace; select Local' : 'Target is unsupported' };
   try {
     const data = agentHistory(config, agent, target, root, now);
     const latest = data.reports.find(r => r.kind === 'run' && r.mode === 'live' && !['queued', 'running'].includes(r.status)) ?? null;

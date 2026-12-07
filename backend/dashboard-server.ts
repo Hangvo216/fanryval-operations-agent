@@ -621,9 +621,10 @@ const launchMessages: Record<string, string> = {
 export function createDashboardRequestHandler(config: AgentConfig, root = projectRoot,
   configFile = path.join(root, 'agent.config.json')): http.RequestListener {
   const customConfig = path.resolve(configFile) !== path.resolve(root, 'agent.config.json');
-  const localCommands = Object.fromEntries(Object.entries(launchOptions).map(([agent, { defaultMode }]) => [
+  const localCommands = Object.fromEntries(Object.entries(launchOptions).filter(([agent]) => agent !== 'qa').map(([agent, { defaultMode }]) => [
     agent, formatCliCommand({ agent, target: 'local', action: 'run', mode: defaultMode }),
   ]));
+  localCommands.qa = 'node backend/cli.ts qa_agent:run --use-codex --mode investigate_only';
   return (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('X-Content-Type-Options', 'nosniff');
