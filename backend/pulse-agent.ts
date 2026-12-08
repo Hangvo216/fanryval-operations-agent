@@ -347,7 +347,8 @@ export async function executePulseImport(options: PulseRunOptions) {
       }
       if (reviewed.status !== 'reviewed') return { ...identity, status: 'failed',
         code: 'code' in reviewed ? reviewed.code : 'PULSE_IMPORTER_INVALID_RESULT' };
-      if (!reviewed.batch.every(row => row.payload.starts_at === startsAt)) {
+      const expectedStartMs = Date.parse(startsAt);
+      if (!reviewed.batch.every(row => typeof row.payload.starts_at === 'string' && Date.parse(row.payload.starts_at) === expectedStartMs)) {
         return { ...identity, status: 'failed', code: 'PULSE_START_TIME_NOT_REVIEWED' };
       }
       if (dryRun) {

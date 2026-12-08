@@ -161,6 +161,18 @@ test('Pulse blocks an importer that reviewed a different starts_at', async t => 
   assert.equal(report.counts.successful, 0);
 });
 
+test('Pulse accepts an importer that normalizes starts_at to UTC ISO-8601', async t => {
+  const options = fixture(t);
+  const report = await executePulseImport({ ...options, async importer(request) {
+    if (request.action === 'review') {
+      return { status: 'reviewed', batch: batchFor(new Date(Date.parse(request.startsAt)).toISOString()) };
+    }
+    return request.action === 'apply' ? { status: 'applied', count: 1 } : { status: 'satisfied' };
+  } });
+  assert.equal(report.counts.successful, 1);
+  assert.equal(report.files[0]?.code, 'IMPORTED_AND_VERIFIED');
+});
+
 test('Pulse rejects overlapping runs against the same target', async t => {
   const options = fixture(t, []);
   let release!: () => void;
