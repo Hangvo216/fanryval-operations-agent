@@ -27,6 +27,28 @@ test('database loader selects actual review durations and normalizes PostgreSQL 
   assert.deepEqual(actual, { songs: [], queue: [normalizeReviewRecord(review)] });
 });
 
+test('database loader preserves stored song durations for readback', async () => {
+  const client = { async query(sql: string) {
+    if (sql.includes('FROM public.songs')) {
+      assert.match(sql, /\bduration\b/);
+      return { rows: [
+        { youtube_id: 'video-1', view_count: '123', duration: 187 },
+        { youtube_id: 'video-2', view_count: '0', duration: 0 },
+        { youtube_id: 'video-3', view_count: null, duration: null },
+      ] };
+    }
+    return { rows: [] };
+  } };
+  const { songs } = await loadDbRecords(client, ['video-1', 'video-2', 'video-3']);
+  assert.deepEqual(songs.map((song: { view_count: number | null; duration: number | null }) => ({
+    view_count: song.view_count, duration: song.duration,
+  })), [
+    { view_count: 123, duration: 187 },
+    { view_count: 0, duration: 0 },
+    { view_count: null, duration: null },
+  ]);
+});
+
 test('review comparison accepts equivalent instants but preserves real field differences', () => {
   const expected = normalizeReviewRecord(review);
   for (const published_at of ['2026-12-04 00:00:00+00', '2026-12-04T00:00:00.000Z', '2026-12-03T19:00:00-05:00']) {
@@ -59,10 +81,14 @@ test('owner readback accepts saved ISO plans and still rejects missing rows and 
   fs.mkdirSync(path.dirname(pgFile), { recursive: true });
   fs.writeFileSync(pgFile, `export class Client {
     async connect() {} async end() {}
-    async query(sql) {
+    async query(sql, params) {
       if (sql === 'SELECT current_database() AS db') return { rows: [{ db: 'postgres' }] };
-      if (sql.includes('FROM public.songs')) return { rows: [] };
-      if (sql.includes('FROM public.youtube_song_review_queue')) return { rows: [${JSON.stringify({ ...review, published_at: '2026-12-04 00:00:00+00' })}] };
+      if (sql.includes('FROM public.songs')) return { rows: params[0].includes('video-2')
+        ? [${JSON.stringify({ youtube_id: 'video-2', artist_id: 'artist-1', title: 'Song', release_date: '2026-12-04', view_count: 123, first_seen_date: null, last_checked_date: null, duration: 264 })}]
+        : [] };
+      if (sql.includes('FROM public.youtube_song_review_queue')) return { rows: params[0].includes('video-1')
+        ? [${JSON.stringify({ ...review, published_at: '2026-12-04 00:00:00+00' })}]
+        : [] };
       throw new Error('Unexpected SQL');
     }
   }`);
@@ -80,4 +106,13 @@ test('owner readback accepts saved ISO plans and still rejects missing rows and 
   assert.deepEqual(await owner.readback(payload(review), 'readback-only'), { created: 1, updated: 0 });
   await assert.rejects(owner.readback(payload({ ...review, duration: 188 }), 'readback-only'), /READBACK_MISMATCH/);
   await assert.rejects(owner.readback(payload(null), 'readback-only'), /READBACK_MISMATCH/);
+  const staleSnapshotSong = {
+    youtube_id: 'video-2', artist_id: 'artist-1', title: 'Song', release_date: '2026-12-04',
+    view_count: 123, first_seen_date: null, last_checked_date: null, duration: null,
+  };
+  const unchangedPayload = { plan: { artists: [{ videoIds: ['video-2'], effects: [{
+    youtube_id: 'video-2', action: 'skip_existing_song', before: { song: staleSnapshotSong, review: null },
+    after: { song: staleSnapshotSong, review: null }, unchanged: true,
+  }] }] } };
+  assert.deepEqual(await owner.readback(unchangedPayload, 'readback-only'), { created: 0, updated: 0 });
 });

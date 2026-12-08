@@ -37,7 +37,7 @@ export async function loadDbRecords(client: any, videoIds: string[]) {
   if (videoIds.length === 0) return { songs: [], queue: [] };
   const songRes = await client.query(
     `SELECT youtube_id, artist_id, title, release_date::text AS release_date, view_count,
-            first_seen_date::text AS first_seen_date, last_checked_date::text AS last_checked_date
+            first_seen_date::text AS first_seen_date, last_checked_date::text AS last_checked_date, duration
      FROM public.songs WHERE youtube_id = ANY($1::text[])`, [videoIds]);
   const queueRes = await client.query(
     `SELECT youtube_id, artist_id, artist_name, video_title, channel_name, published_at::text AS published_at,
@@ -46,7 +46,7 @@ export async function loadDbRecords(client: any, videoIds: string[]) {
      FROM public.youtube_song_review_queue WHERE youtube_id = ANY($1::text[])`, [videoIds]);
   const normalizeViews = (row: any) => ({ ...row, view_count: row.view_count === null ? null : Number(row.view_count) });
   return {
-    songs: songRes.rows.map((row: any) => pick({ ...normalizeViews(row), duration: null }, fields)),
+    songs: songRes.rows.map((row: any) => pick(normalizeViews(row), fields)),
     queue: queueRes.rows.map((row: any) => pick(normalizeReviewRecord(normalizeViews(row)), queueFields)),
   };
 }
@@ -352,6 +352,9 @@ export function ownerOperationsPort(config: AgentConfig, options: { target: Exec
       const queueById = new Map(queue.map((q: any) => [q.youtube_id, q]));
       for (const artist of work.plan.artists) {
         for (const effect of artist.effects) {
+          // Unchanged effects were not imported; older plans may also have
+          // recorded an unknown song duration as null for these rows.
+          if (effect.unchanged) continue;
           const actualSong = songById.get(effect.youtube_id) ?? null;
           const actualReview = queueById.get(effect.youtube_id) ?? null;
           if (contract.canonical(actualSong) !== contract.canonical(effect.after.song)
