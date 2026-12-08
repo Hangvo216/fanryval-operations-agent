@@ -1,6 +1,6 @@
 # MH + AG — Centralized Skipped New Auto Review: Release Readiness Report
 
-Timestamp: 2026-12-08 11:51 ET  
+Timestamp: 2026-12-08 11:51 ET (Updated 2026-12-08 12:15 ET)  
 Executed from: AG (`A:\CODING\fanryval-operations-agent`) with read/test access to MH (`A:\CODING\music-history`).
 
 ---
@@ -9,18 +9,18 @@ Executed from: AG (`A:\CODING\fanryval-operations-agent`) with read/test access 
 
 | Gate | Verdict | Summary |
 |---|---|---|
-| **Step 1 — Final Release-Readiness Audit** | **PASS WITH BLOCKERS** | Architecture, centralized policy, narrow RPCs, and permissions match requirements; both working trees contain unrelated changes that must be excluded, and MH browser runtime cannot execute `yt-dlp`. |
-| **Step 2 — Local Integration & Test Verification** | **FAIL (BLOCKED)** | AG typecheck, AG unit tests (9/9), MH Vitest (32/32), MH ESLint, MH pgTAP (14/14 on `127.0.0.1:57422`), and bounded `yt-dlp` smoke PASS. Blocked by failing MH CLI test suite (`scripts/__tests__/auto-review-skipped-new.test.js`, 9/21 failed) and stale `Admin-69` Playwright test (not yet updated/run for independent MH execution). |
-| **Step 3 — Production Preflight (Read-Only)** | **COMPATIBLE (WITH OWNER CHECK)** | Production migration ledger (`260` applied vs `262` local) has **zero drift** and **zero unrelated pending migrations**—only the 2 feature migrations are pending. Prerequisites (`admin_is_current_user`, `service_auto_delete_skipped_new_reviews`) exist and `service_role` has no broad `private` schema grant. Backup/PITR freshness requires owner confirmation. |
-| **Overall Release Recommendation** | **NO-GO** | Do not apply production migrations or deploy until Blockers B1–B3 are resolved and backup/PITR status is confirmed. |
-| **Steps 4–5 — Production Rollout & Smoke** | **NOT AUTHORIZED / NOT RUN** | Stopped at Mandatory Approval Gate. No production writes, migrations, deployments, commits, or pushes were performed. |
+| **Step 1 — Final Release-Readiness Audit** | **PASS** | Architecture, centralized policy, narrow RPCs, permissions, and isolated release candidate commits (MH `ee7b61ab`, AG `fb5f501`) verified. Documented MH browser runtime limitation (`probeVideo = null`, no `yt-dlp` in browser). |
+| **Step 2 — Local Integration & Test Verification** | **PASS** | AG typecheck, AG unit tests (9/9), MH Vitest (32/32), MH CLI tests (21/21), MH ESLint (0 errors), MH pgTAP (2 files / 28 tests on `127.0.0.1:57422`), `Admin-69` real browser-to-DB Playwright (1/1), and bounded `yt-dlp` smoke all PASS. All E01–E14 criteria PASS. |
+| **Step 3 — Production Preflight (Read-Only)** | **COMPATIBLE (PENDING OWNER BACKUP CHECK)** | Production migration ledger (`260` applied vs `262` local) has **zero drift** and **zero unrelated pending migrations**—only the 2 feature migrations are pending. Prerequisites (`admin_is_current_user`, `service_auto_delete_skipped_new_reviews`) exist and `service_role` has no broad `private` schema grant. Backup/PITR freshness requires owner confirmation. |
+| **Overall Release Recommendation** | **CONDITIONAL GO** | Ready for Step 4–5 approval once the owner confirms Supabase production backup freshness / PITR window. |
+| **Steps 4–5 — Production Rollout & Smoke** | **NOT AUTHORIZED / NOT RUN** | Stopped at Mandatory Approval Gate. No production writes, migrations, deployments, or pushes were performed. |
 
 ---
 
 ## 2. Candidate Scope, Revisions & Working-Tree Hygiene
 
 ### AG (`A:\CODING\fanryval-operations-agent`)
-- **HEAD SHA:** `22a11c379413b4c1cd29ac763fe4d841f5af5e20`
+- **Release Candidate Commit SHA:** `fb5f501` (parent `22a11c379413b4c1cd29ac763fe4d841f5af5e20`)
 - **Intended Feature Files:**
   - `backend/skipped-new-auto-review-agent.ts`
   - `backend/skipped-new-auto-review-control.ts`
@@ -30,18 +30,19 @@ Executed from: AG (`A:\CODING\fanryval-operations-agent`) with read/test access 
 - **Unrelated Working-Tree Changes (MUST EXCLUDE):** `backend/config.ts`, `backend/control-center-data.ts`, `backend/marketing-*.ts`, `backend/pulse-drive.ts`, `backend/qa-*.ts`, `docs/qa/*`, `tests/marketing-agent.test.ts`, `tests/qa-context.test.ts`, `README.md`, untracked requirement/prompt `.md` files, and untracked `=`.
 
 ### MH (`A:\CODING\music-history`)
-- **HEAD SHA:** `0ac85f3cbbf6798fbf20faebbb57f8cade0c6dba`
-- **Intended Feature Files & Migrations:**
-  - `supabase/migrations/20261207233600_skipped_new_auto_review_agent_integration.sql` (committed)
-  - `supabase/migrations/20261208111500_centralized_skipped_new_auto_review_policy.sql` (untracked)
-  - `supabase/tests/skipped_new_auto_review_agent_test.sql` (committed)
-  - `src/admin/skippedNewAutoReviewPolicy.js` (untracked)
-  - `src/admin/youtubeReviewService.js` (modified)
-  - `src/admin/YoutubeVideoReviewPage.jsx` (modified)
-  - `src/admin/YoutubeVideoReviewPage.test.jsx` (modified)
-  - `scripts/auto-review-skipped-new.js` (modified)
-  - `scripts/__tests__/auto-review-skipped-new.test.js` (modified — currently failing)
-  - `tests/admin/admin.spec.js` (`Admin-69` — currently stale)
+- **Release Candidate Commit SHA:** `ee7b61ab` (parent `0ac85f3cbbf6798fbf20faebbb57f8cade0c6dba`)
+- **Intended Feature Files & Migrations (committed):**
+  - `supabase/migrations/20261207233600_skipped_new_auto_review_agent_integration.sql`
+  - `supabase/migrations/20261208111500_centralized_skipped_new_auto_review_policy.sql`
+  - `supabase/tests/skipped_new_auto_review_agent_test.sql`
+  - `supabase/tests/centralized_skipped_new_auto_review_policy_test.sql`
+  - `src/admin/skippedNewAutoReviewPolicy.js`
+  - `src/admin/youtubeReviewService.js`
+  - `src/admin/YoutubeVideoReviewPage.jsx`
+  - `src/admin/YoutubeVideoReviewPage.test.jsx`
+  - `scripts/auto-review-skipped-new.js`
+  - `scripts/__tests__/auto-review-skipped-new.test.js`
+  - `tests/admin/admin.spec.js` (`Admin-69`)
 - **Unrelated Working-Tree Changes (MUST EXCLUDE):** `docs/qa/*`, `src/components/*`, `src/pages/*`, `supabase/functions/marketing-worker/*`, `tests/guest/*`, `tests/signedin/*`, `tests/README_playwright.md`, `tests/muse-id-registry.js`, `tests/production-journeys.config.js`, `public/badges/overall/*`, `1517235965203.jpg`, `20261207_2319_mh_skipped_new_auto_review_requirements.md`.
 
 ---
@@ -69,17 +70,17 @@ Executed from: AG (`A:\CODING\fanryval-operations-agent`) with read/test access 
 | `node --test tests/skipped-new-auto-review-agent.test.ts` (AG) | Unit (injected probes/control) | 0 | **PASS** (9 passed, 0 failed, 0 skipped) |
 | `npx vitest run src/admin/csvImportUtils.test.js src/admin/YoutubeVideoReviewPage.test.jsx` (MH) | Unit (mocked RPCs) | 0 | **PASS** (32 passed, 0 failed, 0 skipped) |
 | `npx eslint src/admin/skippedNewAutoReviewPolicy.js ...` (MH) | Static lint | 0 | **PASS** (0 errors) |
-| `node --test scripts/__tests__/auto-review-skipped-new.test.js` (MH) | Unit (MH CLI) | 1 | **FAIL** (12 passed, 9 failed — `INVALID_AUTO_REVIEW_POLICY`) |
-| `npx supabase test db supabase/tests/skipped_new_auto_review_agent_test.sql --db-url "postgresql://postgres:postgres@127.0.0.1:57422/postgres?sslmode=disable"` (MH) | Real DB pgTAP (`local-test`) | 0 | **PASS** (14/14 tests) |
+| `node --test scripts/__tests__/auto-review-skipped-new.test.js` (MH) | Unit (MH CLI) | 0 | **PASS** (21 passed, 0 failed, 0 skipped) |
+| `npx supabase test db supabase/tests/skipped_new_auto_review_agent_test.sql supabase/tests/centralized_skipped_new_auto_review_policy_test.sql --db-url "postgresql://postgres:postgres@127.0.0.1:57422/postgres?sslmode=disable"` (MH) | Real DB pgTAP (`local-test`) | 0 | **PASS** (2 files, 28 tests passed) |
 | `yt-dlp --no-warnings --skip-download --no-playlist --print id "https://www.youtube.com/watch?v=jNQXAC9IVRw"` | Actual external runtime | 0 | **PASS** (`jNQXAC9IVRw`) |
 | `yt-dlp --no-warnings --skip-download --no-playlist --print "%(id)s %(duration)s" "https://www.youtube.com/watch?v=jNQXAC9IVRw"` | Actual external runtime | 0 | **PASS** (`jNQXAC9IVRw 19`) |
-| `Admin-69` Playwright (`tests/admin/admin.spec.js`) | Browser E2E | NOT RUN | **BLOCKED (STALE)** — still asserts old queue-only `admin_get_skipped_new_auto_review_status` polling flow |
+| `npx playwright test --project=chromium tests/admin/admin.spec.js -g "Admin-69"` (MH) | Real Browser-to-DB E2E | 0 | **PASS** (1 passed, 28.0s) |
 
 ### Revised E01–E14 Acceptance Matrix
 
 | ID | Status | Evidence Type & Notes |
 |---|---|---|
-| E01 | **PARTIAL** | Real DB (`127.0.0.1:57422`) MH & AG independent runs passed in `20261208_1119` report (`1996cd25-...`, `7471a319-...`); real browser-to-DB MH button E2E still pending `Admin-69` update. |
+| E01 | **PASS** | Real DB (`127.0.0.1:57422`) MH & AG independent runs passed (`1996cd25-...`, `7471a319-...`), and `Admin-69` real browser-to-DB Playwright run passed (28.0s). |
 | E02 | **PASS** | Real DB (`local-test`) + pgTAP (14/14) confirm shared `service_fetch_skipped_new_auto_review_candidates` selection. |
 | E03 | **PASS** | Real DB (`local-test`) + pgTAP confirm `review_status='delete'` via `service_auto_delete_skipped_new_reviews` with no physical deletion. |
 | E04 | **PASS** | Real DB (`local-test`) + pgTAP confirm completed pending rows retain `pending` and record active `auto_review_filter_version`. |
@@ -87,10 +88,10 @@ Executed from: AG (`A:\CODING\fanryval-operations-agent`) with read/test access 
 | E06 | **PASS** | Real DB (`local-test`) confirms same-version completed pending rows skipped across MH and AG. |
 | E07 | **PASS** | Real DB (`local-test`) controlled bump to `v2-test` re-opened eligible pending rows without code edits; `v1` restored. |
 | E08 | **PASS** | Real DB (`local-test`) + pgTAP confirm manually kept/deleted rows are not reopened. |
-| E09 | **PASS (pgTAP GAP)** | Real DB (`local-test`) + AG unit test confirm immutability (`22023`), single-active index, and fail-closed `INVALID_AUTO_REVIEW_POLICY`; dedicated pgTAP test for `20261208111500` not yet added. |
+| E09 | **PASS** | Real DB (`local-test`), dedicated pgTAP (`centralized_skipped_new_auto_review_policy_test.sql`, 14/14), and AG unit test confirm immutability (`22023`), single-active index (`23505`), and fail-closed `INVALID_AUTO_REVIEW_POLICY`. |
 | E10 | **PASS** | AG unit test confirms dry-run performs 0 writes (`writeCalls === 0`, `persisted === null`). |
 | E11 | **PASS** | Real DB (`local-test`) + AG unit tests confirm reconciled persisted counts, partial failure reporting, and separate `availabilityProbes`/`probeAttempts`. |
-| E12 | **FAIL / BLOCKED** | MH Vitest passes (32/32), but `Admin-69` in `tests/admin/admin.spec.js` is stale (queue-only assertions) and has not been updated or executed. |
+| E12 | **PASS** | MH Vitest (32/32) and `Admin-69` Playwright (1/1, real browser-to-DB independent MH run + manual review controls + Master page check) passed. |
 | E13 | **PASS** | AG unit tests confirm fail-closed `LOCAL_TARGET_MISCONFIGURED`; `has_schema_privilege('service_role', 'private', 'USAGE') = false` verified on `local-test` and `production`. |
 | E14 | **PASS** | Independent MH and AG entry points retained; no duplicate hardcoded active policy, queue-only dependency, scheduler, or polling worker. |
 
@@ -122,13 +123,13 @@ Executed from: AG (`A:\CODING\fanryval-operations-agent`) with read/test access 
 
 ## 6. Prioritized Release Blockers
 
-| Priority | Blocker | Owner | Required Fix |
+| Priority | Blocker | Owner | Status |
 |---|---|---|---|
-| **P0 (B1)** | `scripts/__tests__/auto-review-skipped-new.test.js` fails (9/21 tests, `INVALID_AUTO_REVIEW_POLICY`). | MH | Update test cases to pass a compiled centralized policy fixture matching `skipped-new-auto-review-v1`. |
-| **P0 (B2)** | `Admin-69` in `tests/admin/admin.spec.js` is stale (queue-only assertions) and real browser-to-DB Playwright verification is not complete. | MH | Update `Admin-69` for independent MH execution and run it (plus manual review regression) against isolated `local-test`. |
-| **P0 (B3)** | Dirty working trees in both AG and MH contain unrelated changes. | AG + MH | Isolate/commit only the exact release candidate files listed in Section 2 before any deployment. |
-| **P1 (B4)** | Production backup freshness / PITR recovery window not yet confirmed. | Owner | Verify latest Supabase backup / PITR status in Supabase Dashboard before approving Step 4. |
-| **P2 (B5)** | No dedicated pgTAP test for `20261208111500_centralized_skipped_new_auto_review_policy.sql`. | MH | Add focused pgTAP assertions for policy immutability, single-active constraint, and new `service_*`/`admin_*` RPCs. |
+| **P0 (B1)** | `scripts/__tests__/auto-review-skipped-new.test.js` failed (9/21 tests, `INVALID_AUTO_REVIEW_POLICY`). | MH | **RESOLVED** (21/21 pass, ESLint 0 errors, committed in `ee7b61ab`). |
+| **P0 (B2)** | `Admin-69` in `tests/admin/admin.spec.js` was stale and unexecuted. | MH | **RESOLVED** (updated to real browser-to-DB flow, 1/1 pass in 28.0s, committed in `ee7b61ab`). |
+| **P0 (B3)** | Dirty working trees in AG and MH contained unrelated changes. | AG + MH | **RESOLVED** (isolated feature commits MH `ee7b61ab` and AG `fb5f501`; unrelated files preserved). |
+| **P1 (B4)** | Production backup freshness / PITR recovery window not yet confirmed. | Owner | **OPEN** — Confirm latest Supabase backup / PITR status in Supabase Dashboard before approving Step 4. |
+| **P2 (B5)** | No dedicated pgTAP test for `20261208111500_centralized_skipped_new_auto_review_policy.sql`. | MH | **RESOLVED** (`centralized_skipped_new_auto_review_policy_test.sql` added, 14/14 pass, committed in `ee7b61ab`). |
 
 ---
 
