@@ -259,7 +259,7 @@ test('launch validation allowlists operations and protects localhost launch requ
     ['moving_master_skipped_new_agent:run','--target','local-test','--workflow','move-to-master','--retry-failed']);
 
   const { config, root, state } = makeFixture(t);
-  const reservation = path.join(state, 'control_center', 'weekly-movement.launch');
+  const reservation = path.join(state, 'control_center', 'weekly.launch');
   fs.mkdirSync(path.dirname(reservation));
   fs.writeFileSync(reservation, 'reserved');
   const server = await startDashboardServer(config, { port: 0, root });
@@ -281,20 +281,13 @@ test('Marketing preview only reads prerequisites and records recovery presence w
   const assets = path.join(renderer, 'assets.json');
   fs.writeFileSync(assets, '{}');
   fs.writeFileSync(path.join(renderer, 'renderer.js'), 'throw new Error("renderer must not run")');
-  config.marketing = { enabled:true, contractVersion:'fixture', baseUrl:'http://127.0.0.1:1', workerId:'fixture', pollSeconds:15,
+  config.marketing = { enabled:true, contractVersion:'fixture', workerId:'fixture', pollSeconds:15,
     renderer:{ checkout:renderer, executable:process.execPath, args:['renderer.js'], assetManifest:assets, ffprobe:'ffprobe', timeoutMs:1000 } };
   const journal = path.join(state, 'marketing_agent', 'journal.json');
   fs.mkdirSync(path.dirname(journal)); fs.writeFileSync(journal, 'unreadable as JSON');
-  const previous = process.env.MARKETING_WORKER_TOKEN;
-  process.env.MARKETING_WORKER_TOKEN = 'fixture-worker-token';
-  try {
-    const result = previewMarketing(config, root);
-    assert.equal(result.state, 'preview-ready');
-    assert.equal(result.pendingRecovery, true);
-    assert.equal(fs.readFileSync(journal, 'utf8'), 'unreadable as JSON');
-    assert.deepEqual(fs.readdirSync(path.dirname(journal)), ['journal.json']);
-  } finally {
-    if (previous === undefined) delete process.env.MARKETING_WORKER_TOKEN;
-    else process.env.MARKETING_WORKER_TOKEN = previous;
-  }
+  const result = previewMarketing(config, root);
+  assert.equal(result.state, 'preview-ready');
+  assert.equal(result.pendingRecovery, true);
+  assert.equal(fs.readFileSync(journal, 'utf8'), 'unreadable as JSON');
+  assert.deepEqual(fs.readdirSync(path.dirname(journal)), ['journal.json']);
 });

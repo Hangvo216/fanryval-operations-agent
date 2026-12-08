@@ -120,6 +120,31 @@ export interface QaProviderConfig {
   workspaceDir?: string;
 }
 
+export interface QaModelRouteConfig {
+  model: string;
+  effort: QaReasoningEffort;
+}
+
+export interface QaModelCatalogEntryConfig {
+  model: string;
+  supportedEfforts: QaReasoningEffort[];
+  verificationStatus?: 'verified' | 'unverified_approval_required' | 'unsupported';
+  verifiedAt?: string;
+  verifiedCli?: string;
+}
+
+export interface QaRoutingSettingsConfig {
+  mode?: 'dynamic' | 'single_model';
+  singleModel?: QaModelRouteConfig;
+  unknownOrdinaryDefault?: QaModelRouteConfig;
+  uncertainHighImpactDefault?: QaModelRouteConfig;
+  maxEscalations?: number;
+  categories?: Partial<Record<string, QaModelRouteConfig>>;
+  escalationLadder?: QaModelRouteConfig[];
+  fallbacks?: Record<string, QaModelRouteConfig>;
+  modelCatalog?: QaModelCatalogEntryConfig[];
+}
+
 export interface QaConfig {
   museParentFolderId: string | null;
   completionMarkerFile?: string;
@@ -130,6 +155,7 @@ export interface QaConfig {
   maxBatchCases?: number;
   maxEvidenceBytes?: number;
   maxReportBytes?: number;
+  routing?: QaRoutingSettingsConfig;
   providers?: {
     codex?: QaProviderConfig;
     antigravity?: QaProviderConfig;
@@ -146,6 +172,7 @@ export interface ResolvedQaConfig {
   maxBatchCases: number;
   maxEvidenceBytes: number;
   maxReportBytes: number;
+  routing?: QaRoutingSettingsConfig;
   providers: {
     codex: Required<Pick<QaProviderConfig, 'executable' | 'timeoutMs' | 'remediationCapable' | 'workspaceDir'>> & {
       model?: string;

@@ -20,7 +20,6 @@
   "marketing": {
     "enabled": false,
     "contractVersion": "fanryval-marketing-worker-v1",
-    "baseUrl": "http://127.0.0.1:54321/functions/v1/marketing-worker/v1",
     "workerId": "desktop-marketing-1",
     "pollSeconds": 15,
     "renderer": {
@@ -48,6 +47,11 @@
     "maxBatchCases": 25,
     "maxEvidenceBytes": 10485760,
     "maxReportBytes": 5242880,
+    "routing": {
+      "mode": "dynamic",
+      "singleModel": { "model": "gpt-6-sol", "effort": "medium" },
+      "maxEscalations": 2
+    },
     "providers": {
       "codex": {
         "executable": "codex",

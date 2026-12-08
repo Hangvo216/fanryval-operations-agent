@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { AgentError, projectRoot, requireValue, resolveMovementConfig, storagePaths } from './config.ts';
+import { AgentError, projectRoot, requireValue, storagePaths } from './config.ts';
 import type { AgentConfig } from './config.ts';
 import type { Target } from './checkpoint.ts';
 import { resolveDatabaseUrl } from './database-target.ts';
@@ -19,6 +19,7 @@ export const launchOptions = {
   pulse: { actions: ['run', 'retry', 'watch'], modes: ['dry-run', 'live'], defaultMode: 'dry-run' },
   marketing: { actions: ['run', 'watch', 'stop'], modes: ['live'], defaultMode: 'live' },
   qa: { actions: [], modes: ['live'], defaultMode: 'live' },
+  skippedNewAutoReview: { actions: ['run'], modes: ['dry-run', 'live'], defaultMode: 'dry-run' },
 } as const;
 
 export function launchCommand(input: any) {
@@ -42,8 +43,11 @@ export function launchCommand(input: any) {
     args.push('moving_master_skipped_new_agent:run', '--target', target, '--workflow', input.workflow ?? 'all');
   } else if (agent === 'pulse') {
     args.push(action === 'watch' ? 'pulse_import_agent:watch' : 'pulse_import_agent:run', '--target', target);
+  } else if (agent === 'skippedNewAutoReview') {
+    args.push('skipped_new_auto_review_agent:run', '--target', target);
   } else {
     args.push(action === 'watch' ? 'marketing_agent:start' : action === 'stop' ? 'marketing_agent:stop' : 'marketing_agent:run');
+    if (action !== 'stop') args.push('--target', target);
   }
   if (action === 'resume') args.push('--resume');
   if (action === 'retry') args.push('--retry-failed');
@@ -68,7 +72,7 @@ function validateDatabase(config: AgentConfig, target: Target) {
 
 async function validatePrerequisites(config: AgentConfig, launch: ReturnType<typeof launchCommand>, root: string) {
   const { agent, target, action, mode } = launch;
-  if (agent !== 'marketing') validateDatabase(config, target);
+  validateDatabase(config, target);
   if (agent === 'weekly') {
     requireValue(preflight(config, root).configurationReady, 'WEEKLY_PREFLIGHT_BLOCKED');
     requireValue(action !== 'watch' || config.scheduling.enabled, 'SCHEDULE_NOT_ENABLED');
@@ -79,8 +83,10 @@ async function validatePrerequisites(config: AgentConfig, launch: ReturnType<typ
     requireValue(action !== 'watch' || config.pulseImport.scheduling?.enabled, 'PULSE_SCHEDULE_NOT_ENABLED');
     requireValue(fs.existsSync(path.join(config.importer.checkout, 'scripts', 'pulse-import.js')), 'PULSE_IMPORTER_NOT_FOUND');
     await driveServiceAccountJwt(root, mode === 'live' && Boolean(config.pulseImport.processedFolderId));
+  } else if (agent === 'skippedNewAutoReview') {
+    // Database target already validated above; no extra prerequisites required.
   } else if (action !== 'stop') {
-    const preview = previewMarketing(config, root);
+    const preview = previewMarketing(config, root, target);
     requireValue(!preview.workerLockPresent, 'MARKETING_WORKER_LOCKED');
     requireValue(action === 'watch' || !preview.stopRequested, 'MARKETING_STOP_REQUESTED');
   }
@@ -95,15 +101,11 @@ function guardActivity(config: AgentConfig, launch: ReturnType<typeof launchComm
   }
   requireValue(row.state === 'not-running' && !row.watcher, 'AGENT_BUSY_OR_UNVERIFIED');
   if (agent === 'weekly' || agent === 'movement') {
-    const peer = agent === 'weekly' ? 'movement' : 'weekly';
     for (const scope of targets) {
-      const related = summarizeAgent(config, peer, scope, root);
-      requireValue(related.state === 'not-running', 'SHARED_WEEKLY_RESOURCE_BUSY_OR_UNVERIFIED');
-      if (scope !== target) requireValue(summarizeAgent(config, agent, scope, root).state === 'not-running', 'SHARED_WEEKLY_RESOURCE_BUSY_OR_UNVERIFIED');
+      if (scope !== target) requireValue(summarizeAgent(config, agent, scope, root).state === 'not-running', 'AGENT_BUSY_OR_UNVERIFIED');
     }
-    const movement = resolveMovementConfig(config);
-    for (const checkout of new Set([config.sync.checkout, movement.movementCheckout])) {
-      requireValue(!fs.existsSync(path.join(checkout, 'weekly_sync_state', 'weekly_sync.lock')), 'WEEKLY_SYNC_LOCK_ACTIVE');
+    if (agent === 'weekly') {
+      requireValue(!fs.existsSync(path.join(config.sync.checkout, 'weekly_sync_state', 'weekly_sync.lock')), 'WEEKLY_SYNC_LOCK_ACTIVE');
     }
   }
 }
@@ -112,7 +114,7 @@ function guardActivity(config: AgentConfig, launch: ReturnType<typeof launchComm
 export async function launchAgent(config: AgentConfig, input: unknown, configFile: string, root = projectRoot) {
   const launch = launchCommand(input);
   const { agent, action, mode, target } = launch;
-  const reservationGroup = agent === 'weekly' || agent === 'movement' ? 'weekly-movement' : agent === 'pulse' ? `${agent}-${target}` : agent;
+  const reservationGroup = agent === 'pulse' ? `${agent}-${target}` : agent;
   const launchDir = safeRuntimePath(storagePaths(config, root).stateDirectory, 'control_center');
   fs.mkdirSync(launchDir, { recursive: true });
   const reservation = safeRuntimePath(launchDir, `${reservationGroup}.launch`);

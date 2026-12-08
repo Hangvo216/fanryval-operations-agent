@@ -32,11 +32,32 @@ import { marketingStatus, previewMarketing, runMarketing, stopMarketing, watchMa
 import { reportStage, trackRun } from './run-report.ts';
 import type { RunScope } from './run-report.ts';
 import type { AgentConfig } from './config.ts';
-import { executeQaAgent, getQaDeferredQueue, getQaHistory, getQaStatus } from './qa-agent.ts';
-import type { QaMode, QaProviderName } from './qa-types.ts';
+import {
+  approveQaModelRequest,
+  executeQaAgent,
+  getQaDeferredQueue,
+  getQaHistory,
+  getQaPendingApprovals,
+  getQaStatus,
+  rejectQaModelRequest,
+} from './qa-agent.ts';
+import type { QaMode, QaProviderName, QaReasoningEffort } from './qa-types.ts';
+import {
+  executeSkippedNewAutoReview,
+  getSkippedNewAutoReviewStatus,
+  MAX_AUTO_REVIEW_LIMIT,
+} from './skipped-new-auto-review-agent.ts';
 
 const PULSE_COMMANDS = ['pulse_import_agent:run', 'pulse_import_agent:watch', 'pulse_import_agent:status'] as const;
-const QA_COMMANDS = ['qa_agent:run', 'qa_agent:status', 'qa_agent:history', 'qa_agent:deferred'] as const;
+const QA_COMMANDS = [
+  'qa_agent:run',
+  'qa_agent:status',
+  'qa_agent:history',
+  'qa_agent:deferred',
+  'qa_agent:pending-approvals',
+  'qa_agent:approve',
+  'qa_agent:reject',
+] as const;
 
 const COMMANDS = [
   'marketing_agent:run', 'marketing_agent:preview', 'marketing_agent:start', 'marketing_agent:stop', 'marketing_agent:status',
@@ -54,12 +75,15 @@ const COMMANDS = [
   'moving_master_skipped_new_agent:summary',
   'moving_master_skipped_new_agent:preflight',
   'pulse_import_agent:drive-check',
+  'skipped_new_auto_review_agent:run',
+  'skipped_new_auto_review_agent:status',
   ...PULSE_COMMANDS,
   ...QA_COMMANDS,
 ] as const;
 
 const RUN_COMMANDS = ['weekly_sync_agent:normal', 'weekly_sync_agent:test'] as const;
 const TARGET_COMMANDS = [...RUN_COMMANDS, 'weekly_sync_agent:status', 'weekly_sync_agent:watch'] as const;
+const MARKETING_TARGET_COMMANDS = ['marketing_agent:run', 'marketing_agent:start', 'marketing_agent:preview'] as const;
 const MOVEMENT_COMMANDS = [
   'moving_master_skipped_new_agent:run',
   'moving_master_skipped_new_agent:status',
@@ -94,6 +118,14 @@ export async function main(args: string[]) {
   let qaMode: QaMode | undefined;
   let qaResumeRunId: string | undefined;
   let qaReinvestigate = false;
+  let qaRoutingMode: 'dynamic' | 'single_model' | undefined;
+  let qaOverrideRoute: { model: string; effort: QaReasoningEffort } | undefined;
+  let qaBugId: string | undefined;
+  let qaApprovedBy: string | undefined;
+  let qaRejectReason: string | undefined;
+  let autoReviewLimit: number | undefined;
+  let autoReviewClaimOnly = false;
+  let autoReviewSkipAvailability = false;
   const seen = new Set<string>();
 
   for (let i = 0; i < options.length; i++) {
@@ -127,6 +159,11 @@ export async function main(args: string[]) {
       const value = options[++i];
       requireValue(value === 'prepare' || value === 'execute' || value === 'readback', 'INVALID_FROM_STEP');
       from = value;
+    } else if (option === '--target' && MARKETING_TARGET_COMMANDS.includes(command as any)) {
+      const value = options[++i];
+      requireValue(value && !value.startsWith('--'), 'OPTION_VALUE_REQUIRED');
+      requireValue(['local-test', 'local', 'production'].includes(value), 'INVALID_OPERATIONS_TARGET');
+      operationsTarget = value as typeof operationsTarget;
     } else if (['--master', '--skipped', '--target', '--channel'].includes(option) && TARGET_COMMANDS.includes(command as any)) {
       const value = options[++i];
       requireValue(value && !value.startsWith('--'), 'OPTION_VALUE_REQUIRED');
@@ -153,14 +190,18 @@ export async function main(args: string[]) {
       const value = options[++i];
       requireValue(value === 'all' || value === 'move-to-master' || value === 'move-to-skipped-new', 'INVALID_WORKFLOW');
       movementWorkflow = value;
-    } else if (option === '--target' && (command === 'moving_master_skipped_new_agent:run' || pulseCommand)) {
+    } else if (option === '--target' && (command === 'moving_master_skipped_new_agent:run' || pulseCommand || command === 'skipped_new_auto_review_agent:run')) {
       const value = options[++i];
       requireValue(value && ['local-test', 'local', 'production'].includes(value), 'INVALID_OPERATIONS_TARGET');
       operationsTarget = value as MovementTarget;
     } else if (option === '--retry-failed' && (command === 'moving_master_skipped_new_agent:run' || pulseRun)) {
       retryFailed = true;
-    } else if (option === '--dry-run' && (command === 'moving_master_skipped_new_agent:run' || pulseRun || command === 'qa_agent:run')) {
+    } else if (option === '--dry-run' && (command === 'moving_master_skipped_new_agent:run' || pulseRun || command === 'qa_agent:run' || command === 'skipped_new_auto_review_agent:run')) {
       dryRun = true;
+    } else if (option === '--claim-only' && command === 'skipped_new_auto_review_agent:run') {
+      autoReviewClaimOnly = true;
+    } else if (option === '--skip-availability-check' && command === 'skipped_new_auto_review_agent:run') {
+      autoReviewSkipAvailability = true;
     } else if (option === '--use-codex' && command === 'qa_agent:run') {
       qaUseCodex = true;
     } else if (option === '--use-ag' && command === 'qa_agent:run') {
@@ -175,6 +216,27 @@ export async function main(args: string[]) {
       qaResumeRunId = value;
     } else if (option === '--reinvestigate' && command === 'qa_agent:run') {
       qaReinvestigate = true;
+    } else if (option === '--routing-mode' && command === 'qa_agent:run') {
+      const value = options[++i];
+      requireValue(value === 'dynamic' || value === 'single_model', 'INVALID_QA_ROUTING_MODE');
+      qaRoutingMode = value;
+    } else if (option === '--override-route' && command === 'qa_agent:run') {
+      const value = options[++i];
+      const parts = typeof value === 'string' ? value.split(':') : [];
+      requireValue(parts.length === 2 && parts[0]!.trim().length > 0 && parts[1]!.trim().length > 0, 'INVALID_QA_OVERRIDE_ROUTE');
+      qaOverrideRoute = { model: parts[0]!.trim(), effort: parts[1]!.trim() as QaReasoningEffort };
+    } else if (option === '--bug' && (command === 'qa_agent:approve' || command === 'qa_agent:reject')) {
+      const value = options[++i];
+      requireValue(typeof value === 'string' && !value.startsWith('--') && value.length > 0, 'OPTION_VALUE_REQUIRED');
+      qaBugId = value;
+    } else if (option === '--approved-by' && (command === 'qa_agent:approve' || command === 'qa_agent:reject')) {
+      const value = options[++i];
+      requireValue(typeof value === 'string' && !value.startsWith('--') && value.length > 0, 'OPTION_VALUE_REQUIRED');
+      qaApprovedBy = value;
+    } else if (option === '--reason' && command === 'qa_agent:reject') {
+      const value = options[++i];
+      requireValue(typeof value === 'string' && !value.startsWith('--') && value.length > 0, 'OPTION_VALUE_REQUIRED');
+      qaRejectReason = value;
     } else if (option === '--execution-id' && [
       'moving_master_skipped_new_agent:run',
       'moving_master_skipped_new_agent:status',
@@ -183,11 +245,16 @@ export async function main(args: string[]) {
       const value = options[++i];
       requireValue(typeof value === 'string' && !value.startsWith('--') && value.length > 0, 'OPTION_VALUE_REQUIRED');
       executionId = value;
-    } else if (option === '--limit' && (command === 'moving_master_skipped_new_agent:history' || command === 'qa_agent:history')) {
+    } else if (option === '--limit' && (command === 'moving_master_skipped_new_agent:history' || command === 'qa_agent:history' || command === 'skipped_new_auto_review_agent:run')) {
       const value = options[++i];
       const parsed = Number(value);
-      requireValue(value && Number.isInteger(parsed) && parsed >= 1 && parsed <= 200, 'INVALID_HISTORY_LIMIT');
-      historyLimit = parsed;
+      if (command === 'skipped_new_auto_review_agent:run') {
+        requireValue(value && Number.isInteger(parsed) && parsed >= 1 && parsed <= MAX_AUTO_REVIEW_LIMIT, 'INVALID_AUTO_REVIEW_LIMIT');
+        autoReviewLimit = parsed;
+      } else {
+        requireValue(value && Number.isInteger(parsed) && parsed >= 1 && parsed <= 200, 'INVALID_HISTORY_LIMIT');
+        historyLimit = parsed;
+      }
     } else {
       requireValue(false, 'UNSUPPORTED_OPTION');
     }
@@ -218,16 +285,18 @@ export async function main(args: string[]) {
     return result;
   }
   if (command === 'marketing_agent:preview') {
-    return trackRun(config, { agent: 'marketing', target: 'local', mode: 'dry-run', trigger: 'cli' }, async () => previewMarketing(config));
+    const target = operationsTarget ?? 'local';
+    return trackRun(config, { agent: 'marketing', target, mode: 'dry-run', trigger: 'cli' }, async () => previewMarketing(config, undefined, target));
   }
   if (command === 'marketing_agent:run' || command === 'marketing_agent:start') {
+    const target = operationsTarget ?? 'local';
+    requireValue(target !== 'production' || resolveDatabaseUrl(config, target), 'PRODUCTION_TARGET_NOT_CONFIGURED');
     const controller = new AbortController();
     const shutdown = () => controller.abort();
     for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, shutdown);
     try {
-      const local = ['localhost', '127.0.0.1', '[::1]'].includes(URL.parse(config.marketing?.baseUrl ?? '')?.hostname ?? '');
-      const scope = { agent: 'marketing', target: local ? 'local' : 'unverified', mode: 'live' } as const;
-      const run = (trigger: 'cli' | 'watcher') => trackRun(config, { ...scope, trigger }, () => runMarketing({ config, signal: controller.signal }));
+      const scope = { agent: 'marketing', target, mode: 'live' } as const;
+      const run = (trigger: 'cli' | 'watcher') => trackRun(config, { ...scope, trigger }, () => runMarketing({ config, target, signal: controller.signal }));
       if (command === 'marketing_agent:start') {
         const watch = () => watchMarketing({ config, signal: controller.signal }, () => run('watcher'));
         const result = await trackRun(config, { ...scope, trigger: 'cli' }, watch, 'watcher');
@@ -258,10 +327,51 @@ export async function main(args: string[]) {
     return result;
   }
 
+  if (command === 'skipped_new_auto_review_agent:status') {
+    return getSkippedNewAutoReviewStatus(config);
+  }
+
+  if (command === 'skipped_new_auto_review_agent:run') {
+    const target = operationsTarget ?? 'local';
+    requireValue(target !== 'production' || resolveDatabaseUrl(config, target), 'PRODUCTION_TARGET_NOT_CONFIGURED');
+    const controller = new AbortController();
+    const shutdown = () => controller.abort();
+    for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, shutdown);
+    try {
+      const report = await trackRun(
+        config,
+        { agent: 'skippedNewAutoReview', target, mode: dryRun ? 'dry-run' : 'live', trigger: 'cli' },
+        () => executeSkippedNewAutoReview({
+          config,
+          target,
+          dryRun,
+          claimOnly: autoReviewClaimOnly,
+          limit: autoReviewLimit,
+          skipAvailabilityCheck: autoReviewSkipAvailability,
+          signal: controller.signal,
+        }),
+      );
+      if (report.status === 'partial') process.exitCode = 2;
+      else if (report.status === 'failed') process.exitCode = 1;
+      return report;
+    } finally {
+      for (const signal of ['SIGINT', 'SIGTERM'] as const) process.removeListener(signal, shutdown);
+    }
+  }
+
   if (QA_COMMANDS.includes(command as typeof QA_COMMANDS[number])) {
     if (command === 'qa_agent:status') return getQaStatus(config);
     if (command === 'qa_agent:history') return getQaHistory(config, historyLimit);
     if (command === 'qa_agent:deferred') return getQaDeferredQueue(config);
+    if (command === 'qa_agent:pending-approvals') return getQaPendingApprovals(config);
+    if (command === 'qa_agent:approve') {
+      requireValue(qaBugId && qaApprovedBy, 'QA_APPROVAL_ARGS_REQUIRED');
+      return approveQaModelRequest(config, { bugId: qaBugId, approvedBy: qaApprovedBy });
+    }
+    if (command === 'qa_agent:reject') {
+      requireValue(qaBugId && qaApprovedBy, 'QA_APPROVAL_ARGS_REQUIRED');
+      return rejectQaModelRequest(config, { bugId: qaBugId, rejectedBy: qaApprovedBy, reason: qaRejectReason });
+    }
     requireValue(!(qaUseCodex && qaUseAg), 'QA_PROVIDER_FLAG_CONFLICT');
     const qaProvider: QaProviderName | undefined = qaUseCodex ? 'codex' : qaUseAg ? 'antigravity' : undefined;
     if (!qaResumeRunId) {
@@ -275,6 +385,8 @@ export async function main(args: string[]) {
         config,
         provider: qaProvider,
         mode: qaMode,
+        routingMode: qaRoutingMode,
+        overrideRoute: qaOverrideRoute,
         resumeRunId: qaResumeRunId,
         reinvestigate: qaReinvestigate,
         dryRun,

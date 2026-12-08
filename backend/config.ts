@@ -379,7 +379,7 @@ function validateQaProviderConfig(value: unknown): void {
 function validateQaConfig(value: unknown): void {
   object(value, ['museParentFolderId'], [
     'completionMarkerFile', 'workspaceDir', 'defaultProvider', 'defaultMode',
-    'authorization', 'maxBatchCases', 'maxEvidenceBytes', 'maxReportBytes', 'providers',
+    'authorization', 'maxBatchCases', 'maxEvidenceBytes', 'maxReportBytes', 'routing', 'providers',
   ]);
   requireValue(
     value.museParentFolderId === null
@@ -431,6 +431,19 @@ function validateQaConfig(value: unknown): void {
     requireValue(Number.isInteger(value.maxReportBytes) && Number(value.maxReportBytes) >= 1024
       && Number(value.maxReportBytes) <= 20 * 1024 * 1024, 'INVALID_QA_MAX_REPORT_BYTES');
   }
+  if (value.routing !== undefined) {
+    object(value.routing, [], [
+      'mode', 'singleModel', 'unknownOrdinaryDefault', 'uncertainHighImpactDefault',
+      'maxEscalations', 'categories', 'escalationLadder', 'fallbacks', 'modelCatalog',
+    ]);
+    const r = value.routing as Record<string, unknown>;
+    if (r.mode !== undefined) {
+      requireValue(r.mode === 'dynamic' || r.mode === 'single_model', 'INVALID_QA_ROUTING_MODE');
+    }
+    if (r.maxEscalations !== undefined) {
+      requireValue(Number.isInteger(r.maxEscalations) && Number(r.maxEscalations) >= 0 && Number(r.maxEscalations) <= 5, 'INVALID_QA_MAX_ESCALATIONS');
+    }
+  }
   if (value.providers !== undefined) {
     object(value.providers, [], ['codex', 'antigravity']);
     if (value.providers.codex !== undefined) validateQaProviderConfig(value.providers.codex);
@@ -454,6 +467,7 @@ export function resolveQaConfig(config: AgentConfig): ResolvedQaConfig {
     maxBatchCases: qa?.maxBatchCases ?? 25,
     maxEvidenceBytes: qa?.maxEvidenceBytes ?? 10 * 1024 * 1024,
     maxReportBytes: qa?.maxReportBytes ?? 5 * 1024 * 1024,
+    ...(qa?.routing ? { routing: qa.routing } : {}),
     providers: {
       codex: {
         executable: qa?.providers?.codex?.executable ?? 'codex',

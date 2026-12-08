@@ -10,6 +10,7 @@ import type { AgentConfig } from './config.ts';
 
 export const agents = {
   weekly: 'Weekly Sync', movement: 'Moving Master / Skipped New', pulse: 'Pulse Import', marketing: 'Marketing', qa: 'QA Muse Test',
+  skippedNewAutoReview: 'Skipped New Auto Review',
 };
 export type AgentId = keyof typeof agents;
 export const targets: Target[] = ['production', 'local', 'local-test'];
@@ -146,6 +147,22 @@ export function normalizeResult(report: RunReport, result: Record<string, any>) 
       if (raw === 'preview-ready') summary = 'Local configuration preview completed';
       if (raw === 'idle' && pending) summary = 'Marketing queue has pending jobs';
       break;
+    case 'skippedNewAutoReview': {
+      evidence(details, result.counts, [
+        'fetched', 'processed', 'deleted', 'deletedKeyword', 'deletedShort', 'deletedUnavailable',
+        'pending', 'unchangedSkipped', 'incompleteTransient', 'failed',
+        'storedDurationUsed', 'durationFallbackUsed', 'availabilityProbes',
+      ]);
+      warnings = count(result.counts?.incompleteTransient);
+      errors = count(result.counts?.failed);
+      pending = Boolean(warnings) || result.stoppedEarly === true;
+      status = raw === 'completed' ? 'succeeded'
+        : raw === 'no-op' ? 'no-op'
+          : raw === 'partial' ? 'partial'
+            : raw === 'failed' ? 'failed' : 'unknown';
+      if (pending && warnings) summary = `${warnings} incomplete/transient skipped-new records`;
+      break;
+    }
   }
   const summaries: Record<RunStatus, string> = { queued: 'Waiting for process start', running: 'Execution in progress',
     succeeded: 'Completed successfully', 'no-op': 'No changes needed', partial: 'Completed with issues', failed: 'Execution failed',

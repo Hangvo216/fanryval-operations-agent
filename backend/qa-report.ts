@@ -12,6 +12,7 @@ import type {
   QaSkippedCase,
   QaVerificationRecord,
 } from './qa-types.ts';
+import type { QaRoutingAttemptTelemetry } from './qa-routing.ts';
 
 export interface QaConsolidatedReport {
   schema_version: 1;
@@ -48,6 +49,7 @@ export interface QaConsolidatedReport {
   provider_errors: QaContractError[];
   reconciliation_reason?: string;
   pending_user_decisions: string[];
+  routing_telemetry?: QaRoutingAttemptTelemetry[];
 }
 
 export function buildConsolidatedReport(input: {
@@ -69,6 +71,7 @@ export function buildConsolidatedReport(input: {
   deferredItems: QaDeferredItem[];
   providerErrors: QaContractError[];
   reconciliationReason?: string;
+  routingTelemetry?: QaRoutingAttemptTelemetry[];
 }): QaConsolidatedReport {
   const cases: QaResultCase[] = [];
   const rootCauses: QaRootCause[] = [];
@@ -146,6 +149,7 @@ export function buildConsolidatedReport(input: {
     provider_errors: errors,
     ...(input.reconciliationReason ? { reconciliation_reason: input.reconciliationReason } : {}),
     pending_user_decisions: pendingUserDecisions,
+    ...(input.routingTelemetry && input.routingTelemetry.length > 0 ? { routing_telemetry: input.routingTelemetry } : {}),
   };
 }
 
@@ -254,6 +258,19 @@ export function renderConsolidatedMarkdown(report: QaConsolidatedReport): string
     lines.push('## Pending User Decisions');
     for (const decision of report.pending_user_decisions) {
       lines.push(`- ${decision}`);
+    }
+    lines.push('');
+  }
+
+  if (report.routing_telemetry && report.routing_telemetry.length > 0) {
+    lines.push('## Routing & Telemetry Summary');
+    for (const t of report.routing_telemetry) {
+      const tok = t.input_tokens === 'unavailable'
+        ? 'tokens=unavailable'
+        : `in=${t.input_tokens}, out=${t.output_tokens}, cached=${t.cached_tokens}, reasoning=${t.reasoning_tokens}`;
+      lines.push(
+        `- \`${t.bug_id}\` (${t.category}) -> \`${t.model}\` (${t.effort}) | status=\`${t.final_status}\` | test=\`${t.test_outcome}\` | escalations=${t.escalation_count} | ${t.elapsed_ms}ms | ${tok}`,
+      );
     }
     lines.push('');
   }

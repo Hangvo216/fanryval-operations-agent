@@ -27,6 +27,21 @@ import { createCliProviderRunner } from './qa-providers.ts';
 import type { QaProviderRunner } from './qa-providers.ts';
 import { buildConsolidatedReport, renderConsolidatedMarkdown } from './qa-report.ts';
 import type { QaConsolidatedReport } from './qa-report.ts';
+import {
+  approvePendingModelRequest,
+  buildAttemptTelemetry,
+  computeNextEscalationRoute,
+  consumeApprovalGrant,
+  findMatchingApprovalGrant,
+  isProviderAutoRoutingEligible,
+  loadQaApprovalStore,
+  rejectPendingModelRequest,
+  resolveBugRoute,
+  resolveQaRoutingConfig,
+  saveQaApprovalStore,
+  upsertPendingApproval,
+} from './qa-routing.ts';
+import type { QaModelRoute, QaRoutingAttemptTelemetry } from './qa-routing.ts';
 import { prepareNewQaWorkspace, verifyResumedQaWorkspace } from './qa-workspace.ts';
 import type {
   QaAuthorization,
@@ -50,6 +65,8 @@ export interface QaRunOptions {
   root?: string;
   provider?: QaProviderName;
   mode?: QaMode;
+  routingMode?: 'dynamic' | 'single_model';
+  overrideRoute?: QaModelRoute;
   workspaceDir?: string;
   resumeRunId?: string;
   reinvestigate?: boolean;
@@ -70,6 +87,7 @@ function qaPaths(config: AgentConfig, root = projectRoot) {
     logDir,
     ledgerPath: path.join(stateDir, 'ledger.json'),
     deferredPath: path.join(stateDir, 'deferred-queue.json'),
+    approvalPath: path.join(stateDir, 'awaiting-approval.json'),
     lockPath: path.join(stateDir, 'run.lock.json'),
     latestPath: path.join(logDir, 'latest.json'),
   };
@@ -180,6 +198,41 @@ export function getQaDeferredQueue(config: AgentConfig, root = projectRoot) {
     openCount: ledger.deferred.filter(d => !d.resolved).length,
     items: ledger.deferred,
   };
+}
+
+export function getQaPendingApprovals(config: AgentConfig, root = projectRoot) {
+  const paths = qaPaths(config, root);
+  const store = loadQaApprovalStore(paths.approvalPath);
+  return {
+    pendingCount: store.pending.filter(p => p.status === 'AWAITING_MODEL_APPROVAL').length,
+    rejectedCount: store.pending.filter(p => p.status === 'REJECTED').length,
+    pending: store.pending,
+    activeGrants: store.grants.filter(g => !g.consumed),
+  };
+}
+
+export function approveQaModelRequest(
+  config: AgentConfig,
+  params: { bugId: string; approvedBy: string },
+  root = projectRoot,
+) {
+  const paths = qaPaths(config, root);
+  const store = loadQaApprovalStore(paths.approvalPath);
+  const grant = approvePendingModelRequest(store, params);
+  saveQaApprovalStore(paths.approvalPath, store);
+  return { status: 'approved', grant };
+}
+
+export function rejectQaModelRequest(
+  config: AgentConfig,
+  params: { bugId: string; rejectedBy: string; reason?: string },
+  root = projectRoot,
+) {
+  const paths = qaPaths(config, root);
+  const store = loadQaApprovalStore(paths.approvalPath);
+  const record = rejectPendingModelRequest(store, params);
+  saveQaApprovalStore(paths.approvalPath, store);
+  return { status: 'rejected', record };
 }
 
 export async function executeQaAgent(options: QaRunOptions): Promise<QaConsolidatedReport> {
@@ -356,6 +409,7 @@ export async function executeQaAgent(options: QaRunOptions): Promise<QaConsolida
     const batchResults: QaRemediationResultV1[] = [];
     const providerErrors: QaContractError[] = [];
     const deferredAdditions: QaDeferredItem[] = [];
+    const routingTelemetry: QaRoutingAttemptTelemetry[] = [];
     const dispatchedCaseIds: string[] = [];
     const unprocessedCaseIds = new Set<string>(eligibleCases.map(c => c.case_id));
     const batchIds: string[] = [];
@@ -365,146 +419,336 @@ export async function executeQaAgent(options: QaRunOptions): Promise<QaConsolida
     if (eligibleCases.length === 0) {
       status = parseIssues.length > 0 ? 'failed' : 'completed';
     } else if (!dryRun) {
+      requireValue(isProviderAutoRoutingEligible(provider), 'QA_PROVIDER_UNAVAILABLE_FOR_ROUTING');
       const runner = options.runner ?? createCliProviderRunner(qaCfg);
-      const partitions: QaRequestCase[][] = [];
-      for (let i = 0; i < eligibleCases.length; i += qaCfg.maxBatchCases) {
-        partitions.push(eligibleCases.slice(i, i + qaCfg.maxBatchCases));
-      }
-      // If partitioning is required, investigate all partitions before any remediation.
-      const effectiveMode: QaMode = partitions.length > 1 ? 'investigate_only' : mode;
-      if (partitions.length > 1 && mode === 'remediate_confirmed') {
+      const { config: resolvedRoutingCfg, catalog: modelCatalog } = resolveQaRoutingConfig({
+        ...qaCfg.routing,
+        ...(options.routingMode ? { mode: options.routingMode } : {}),
+      });
+      const approvalStore = loadQaApprovalStore(paths.approvalPath);
+      const effectiveMode: QaMode = eligibleCases.length > qaCfg.maxBatchCases ? 'investigate_only' : mode;
+      if (eligibleCases.length > qaCfg.maxBatchCases && mode === 'remediate_confirmed') {
         providerErrors.push({
           code: 'QA_PARTITIONED_INVESTIGATION_FIRST',
-          message: 'Batch exceeded maxBatchCases; running investigate_only across all partitions before any remediation.',
+          message: 'Batch exceeded maxBatchCases; running investigate_only before any remediation.',
           retryable: false,
         });
       }
 
-      for (let idx = 0; idx < partitions.length; idx++) {
-        const batchCases = partitions[idx]!;
-        const batchId = `${runId}-batch-${String(idx + 1).padStart(2, '0')}`;
-        batchIds.push(batchId);
-        const request: QaRemediationRequestV1 = {
-          schema_version: 1,
-          run_id: runId,
-          batch_id: batchId,
-          source_run_id: ingestion.sourceRunId,
-          mode: effectiveMode,
-          authorization,
-          cases: batchCases,
-        };
-        const reqCheck = validateQaRequest(request, evidenceDir);
-        requireValue(reqCheck.valid, 'QA_INVALID_REQUEST_CONSTRUCTED');
+      let attemptSeq = 0;
+      let abortedByReconciliation = false;
 
-        const batchDir = path.join(batchesDir, batchId);
-        fs.mkdirSync(batchDir, { recursive: true });
-        const requestPath = path.join(batchDir, 'request.json');
-        const resultPath = path.join(batchDir, 'result.json');
-        atomicWriteFile(requestPath, `${JSON.stringify(request, null, 2)}\n`);
-        for (const c of batchCases) dispatchedCaseIds.push(c.case_id);
-
-        const execResult = await runner.run({
-          provider,
-          mode: effectiveMode,
-          workspaceDir,
-          requestPath,
-          evidenceDir,
-          resultPath,
-          logDir: batchDir,
-          signal: options.signal,
-        });
-
-        if (execResult.possiblyMutated) {
-          reconciliationReason = `Provider '${provider}' ended with outcome='${execResult.outcome}' (exit=${execResult.exitCode}) during remediate_confirmed; inspect workspace before retry.`;
-          status = 'reconciliation_required';
-          providerErrors.push({
-            code: 'QA_PROVIDER_INTERRUPTED_MUTATION',
-            message: reconciliationReason,
-            retryable: false,
-          });
-          break;
-        }
-
-        if (!execResult.rawResultText) {
-          providerErrors.push({
-            code: 'QA_PROVIDER_MISSING_RESULT',
-            message: `Provider '${provider}' did not produce result file (outcome=${execResult.outcome}, exit=${execResult.exitCode}).`,
-            retryable: true,
-          });
-          status = 'failed';
-          continue;
-        }
-
-        let parsedResult: unknown;
-        try {
-          parsedResult = JSON.parse(execResult.rawResultText);
-        } catch {
-          providerErrors.push({
-            code: 'QA_PROVIDER_INVALID_JSON',
-            message: `Provider '${provider}' wrote invalid JSON to result_path.`,
-            retryable: false,
-          });
-          status = 'failed';
-          continue;
-        }
-
-        const resCheck = validateQaResult(parsedResult, request);
-        if (!resCheck.valid) {
-          providerErrors.push(...resCheck.errors);
-          if (effectiveMode === 'remediate_confirmed') {
-            reconciliationReason = `Provider '${provider}' returned invalid v1 result during remediate_confirmed; workspace inspection required.`;
-            status = 'reconciliation_required';
-            break;
-          }
-          status = 'failed';
-          continue;
-        }
-
-        const validResult = parsedResult as QaRemediationResultV1;
-        batchResults.push(validResult);
-        for (const caseRes of validResult.cases) {
-          unprocessedCaseIds.delete(caseRes.case_id);
-          const reqCase = batchCases.find(c => c.case_id === caseRes.case_id)!;
-          ledger.cases.push({
-            case_id: caseRes.case_id,
-            muse_test_id: caseRes.muse_test_id,
-            reported_status: caseRes.reported_status,
-            source_run_id: ingestion.sourceRunId,
-            failure_fingerprint: reqCase.failure_fingerprint,
-            evidence_hash: caseEvidenceHashes.get(caseRes.case_id) ?? '',
-            base_revision: validResult.base_revision,
-            classification: caseRes.classification,
-            remediation_status: caseRes.remediation_status,
-            verification_status: caseRes.verification_status,
+      for (const bugCase of eligibleCases) {
+        if (abortedByReconciliation) break;
+        const evHash = caseEvidenceHashes.get(bugCase.case_id) ?? '';
+        const rejectedRecord = approvalStore.pending.find(
+          p => p.bug_id === bugCase.case_id && p.status === 'REJECTED',
+        );
+        if (rejectedRecord) {
+          unprocessedCaseIds.delete(bugCase.case_id);
+          deferredAdditions.push({
+            deferred_id: `def-${randomUUID().slice(0, 8)}`,
             run_id: runId,
-            updated_at: localTimestamp(),
+            source_run_id: ingestion.sourceRunId,
+            case_id: bugCase.case_id,
+            muse_test_id: bugCase.muse_test_id,
+            reported_status: bugCase.reported_status,
+            classification: 'uncertain_deferred',
+            remediation_status: 'blocked',
+            verification_status: 'not_run',
+            reason: `Model approval rejected (${rejectedRecord.rejection_reason ?? 'human reviewer rejected'}).`,
+            evidence: bugCase.evidence,
+            next_action: rejectedRecord.next_action,
+            recorded_at: localTimestamp(),
+            resolved: false,
+          });
+          continue;
+        }
+
+        let attemptNumber = 1;
+        let escalationCount = 0;
+        const previousAttempts: { model: string; effort: QaModelRoute['effort']; outcome: string }[] = [];
+        let currentRouteOverride = options.overrideRoute;
+        let escalationReason: string | undefined;
+
+        for (;;) {
+          const initialDecision = resolveBugRoute({
+            bug: bugCase,
+            config: resolvedRoutingCfg,
+            catalog: modelCatalog,
+            ...(currentRouteOverride ? { override: currentRouteOverride } : {}),
+            attemptNumber,
+            escalationCount,
+            previousAttempts,
+            ...(escalationReason ? { escalationReason } : {}),
           });
 
-          const needsDeferred = caseRes.classification === 'uncertain_deferred'
-            || caseRes.remediation_status === 'blocked'
-            || caseRes.remediation_status === 'failed'
-            || (caseRes.remediation_status === 'implemented' && caseRes.verification_status !== 'passed');
-          if (needsDeferred) {
+          const grant = initialDecision.requiresApproval
+            ? findMatchingApprovalGrant(approvalStore, {
+                bugId: bugCase.case_id,
+                model: initialDecision.route.model,
+                effort: initialDecision.route.effort,
+                attemptNumber,
+                baseRevision,
+                evidenceHash: evHash,
+              })
+            : null;
+
+          const decision = initialDecision.requiresApproval && grant
+            ? resolveBugRoute({
+                bug: bugCase,
+                config: resolvedRoutingCfg,
+                catalog: modelCatalog,
+                ...(currentRouteOverride ? { override: currentRouteOverride } : {}),
+                approval: grant,
+                attemptNumber,
+                escalationCount,
+                previousAttempts,
+                ...(escalationReason ? { escalationReason } : {}),
+              })
+            : initialDecision;
+
+          if (decision.awaitingApprovalRecord) {
+            upsertPendingApproval(approvalStore, {
+              ...decision.awaitingApprovalRecord,
+              attempt_number: attemptNumber,
+              base_revision: baseRevision,
+              evidence_hash: evHash,
+            });
+            saveQaApprovalStore(paths.approvalPath, approvalStore);
+            routingTelemetry.push(buildAttemptTelemetry({
+              bugId: bugCase.case_id,
+              category: decision.category,
+              route: decision.route,
+              elapsedMs: 0,
+              escalationCount,
+              testOutcome: 'not_run',
+              finalStatus: 'AWAITING_MODEL_APPROVAL',
+              rationale: decision.rationale,
+              overrideApplied: decision.overrideApplied,
+            }));
+            unprocessedCaseIds.delete(bugCase.case_id);
             deferredAdditions.push({
               deferred_id: `def-${randomUUID().slice(0, 8)}`,
               run_id: runId,
               source_run_id: ingestion.sourceRunId,
-              case_id: caseRes.case_id,
-              muse_test_id: caseRes.muse_test_id,
-              reported_status: caseRes.reported_status,
-              classification: caseRes.classification,
-              remediation_status: caseRes.remediation_status,
-              verification_status: caseRes.verification_status,
-              reason: caseRes.deferred_reason ?? `Status ${caseRes.remediation_status}/${caseRes.verification_status} requires follow-up.`,
-              evidence: caseRes.evidence,
-              next_action: caseRes.next_action,
+              case_id: bugCase.case_id,
+              muse_test_id: bugCase.muse_test_id,
+              reported_status: bugCase.reported_status,
+              classification: 'uncertain_deferred',
+              remediation_status: 'blocked',
+              verification_status: 'not_run',
+              reason: `AWAITING_MODEL_APPROVAL: ${decision.route.model} (${decision.route.effort}) — ${decision.awaitingApprovalRecord.escalation_reason}`,
+              evidence: bugCase.evidence,
+              next_action: decision.awaitingApprovalRecord.next_action,
               recorded_at: localTimestamp(),
               resolved: false,
             });
+            if (status === 'completed') status = 'partial';
+            break;
           }
+
+          if (grant) {
+            consumeApprovalGrant(approvalStore, grant);
+            saveQaApprovalStore(paths.approvalPath, approvalStore);
+          }
+
+          attemptSeq++;
+          const batchId = `${runId}-bug-${String(attemptSeq).padStart(3, '0')}`;
+          batchIds.push(batchId);
+          const request: QaRemediationRequestV1 = {
+            schema_version: 1,
+            run_id: runId,
+            batch_id: batchId,
+            source_run_id: ingestion.sourceRunId,
+            mode: effectiveMode,
+            authorization,
+            cases: [bugCase],
+          };
+          const reqCheck = validateQaRequest(request, evidenceDir);
+          requireValue(reqCheck.valid, 'QA_INVALID_REQUEST_CONSTRUCTED');
+
+          const batchDir = path.join(batchesDir, batchId);
+          fs.mkdirSync(batchDir, { recursive: true });
+          const requestPath = path.join(batchDir, 'request.json');
+          const resultPath = path.join(batchDir, 'result.json');
+          atomicWriteFile(requestPath, `${JSON.stringify(request, null, 2)}\n`);
+          if (!dispatchedCaseIds.includes(bugCase.case_id)) {
+            dispatchedCaseIds.push(bugCase.case_id);
+          }
+
+          const execResult = await runner.run({
+            provider,
+            mode: effectiveMode,
+            workspaceDir,
+            requestPath,
+            evidenceDir,
+            resultPath,
+            logDir: batchDir,
+            model: decision.route.model,
+            reasoningEffort: decision.route.effort,
+            bugId: bugCase.case_id,
+            attemptNumber,
+            modelApproval: grant,
+            signal: options.signal,
+          });
+
+          if (execResult.possiblyMutated) {
+            reconciliationReason = `Provider '${provider}' ended with outcome='${execResult.outcome}' (exit=${execResult.exitCode}) during remediate_confirmed; inspect workspace before retry.`;
+            status = 'reconciliation_required';
+            providerErrors.push({
+              code: 'QA_PROVIDER_INTERRUPTED_MUTATION',
+              message: reconciliationReason,
+              case_id: bugCase.case_id,
+              retryable: false,
+            });
+            abortedByReconciliation = true;
+            break;
+          }
+
+          if (!execResult.rawResultText) {
+            providerErrors.push({
+              code: 'QA_PROVIDER_MISSING_RESULT',
+              message: `Provider '${provider}' did not produce result file (outcome=${execResult.outcome}, exit=${execResult.exitCode}).`,
+              case_id: bugCase.case_id,
+              retryable: true,
+            });
+            status = 'failed';
+            break;
+          }
+
+          let parsedResult: unknown;
+          try {
+            parsedResult = JSON.parse(execResult.rawResultText);
+          } catch {
+            providerErrors.push({
+              code: 'QA_PROVIDER_INVALID_JSON',
+              message: `Provider '${provider}' wrote invalid JSON to result_path.`,
+              case_id: bugCase.case_id,
+              retryable: false,
+            });
+            status = 'failed';
+            break;
+          }
+
+          const resCheck = validateQaResult(parsedResult, request);
+          if (!resCheck.valid) {
+            providerErrors.push(...resCheck.errors);
+            if (effectiveMode === 'remediate_confirmed') {
+              reconciliationReason = `Provider '${provider}' returned invalid v1 result during remediate_confirmed; workspace inspection required.`;
+              status = 'reconciliation_required';
+              abortedByReconciliation = true;
+              break;
+            }
+            status = 'failed';
+            break;
+          }
+
+          const validResult = parsedResult as QaRemediationResultV1;
+          const caseRes = validResult.cases.find(c => c.case_id === bugCase.case_id);
+          const testOutcome: QaRoutingAttemptTelemetry['test_outcome'] = caseRes?.verification_status === 'passed'
+            ? 'passed'
+            : caseRes?.verification_status === 'failed'
+              ? 'failed'
+              : caseRes?.verification_status === 'blocked'
+                ? 'blocked'
+                : 'not_run';
+          const attemptFinalStatus: QaRoutingAttemptTelemetry['final_status'] = caseRes?.remediation_status === 'implemented' && caseRes?.verification_status === 'passed'
+            ? 'verified_fix'
+            : caseRes?.remediation_status === 'blocked' || caseRes?.classification === 'test_environment_blocker'
+              ? 'blocked'
+              : caseRes?.remediation_status === 'failed' || validResult.execution_status === 'failed'
+                ? 'failed'
+                : 'investigated';
+          routingTelemetry.push(buildAttemptTelemetry({
+            bugId: bugCase.case_id,
+            category: decision.category,
+            route: decision.route,
+            elapsedMs: execResult.elapsedMs ?? 0,
+            escalationCount,
+            testOutcome,
+            finalStatus: attemptFinalStatus,
+            rationale: decision.rationale,
+            overrideApplied: decision.overrideApplied,
+            ...(execResult.tokens ? { tokens: execResult.tokens } : {}),
+          }));
+          const trigger = caseRes
+            ? (caseRes.classification === 'test_environment_blocker'
+                ? 'infrastructure_failure'
+                : caseRes.remediation_status === 'implemented' && caseRes.verification_status === 'failed'
+                  ? 'verification_failed'
+                  : caseRes.classification === 'uncertain_deferred'
+                    ? 'root_cause_unestablished'
+                    : null)
+            : 'root_cause_unestablished';
+
+          if (trigger && trigger !== 'infrastructure_failure') {
+            previousAttempts.push({
+              model: decision.route.model,
+              effort: decision.route.effort,
+              outcome: trigger,
+            });
+            const nextEsc = computeNextEscalationRoute({
+              currentRoute: decision.route,
+              escalationCount,
+              trigger,
+              config: resolvedRoutingCfg,
+              catalog: modelCatalog,
+            });
+            if (nextEsc.action === 'escalate') {
+              escalationCount++;
+              attemptNumber++;
+              currentRouteOverride = nextEsc.nextRoute;
+              escalationReason = `Escalated after ${trigger} on ${decision.route.model} (${decision.route.effort}).`;
+              continue;
+            }
+          }
+
+          batchResults.push(validResult);
+          for (const itemRes of validResult.cases) {
+            unprocessedCaseIds.delete(itemRes.case_id);
+            ledger.cases.push({
+              case_id: itemRes.case_id,
+              muse_test_id: itemRes.muse_test_id,
+              reported_status: itemRes.reported_status,
+              source_run_id: ingestion.sourceRunId,
+              failure_fingerprint: bugCase.failure_fingerprint,
+              evidence_hash: evHash,
+              base_revision: validResult.base_revision,
+              classification: itemRes.classification,
+              remediation_status: itemRes.remediation_status,
+              verification_status: itemRes.verification_status,
+              run_id: runId,
+              updated_at: localTimestamp(),
+            });
+
+            const needsDeferred = itemRes.classification === 'uncertain_deferred'
+              || itemRes.remediation_status === 'blocked'
+              || itemRes.remediation_status === 'failed'
+              || (itemRes.remediation_status === 'implemented' && itemRes.verification_status !== 'passed');
+            if (needsDeferred) {
+              deferredAdditions.push({
+                deferred_id: `def-${randomUUID().slice(0, 8)}`,
+                run_id: runId,
+                source_run_id: ingestion.sourceRunId,
+                case_id: itemRes.case_id,
+                muse_test_id: itemRes.muse_test_id,
+                reported_status: itemRes.reported_status,
+                classification: itemRes.classification,
+                remediation_status: itemRes.remediation_status,
+                verification_status: itemRes.verification_status,
+                reason: itemRes.deferred_reason ?? `Status ${itemRes.remediation_status}/${itemRes.verification_status} requires follow-up.`,
+                evidence: itemRes.evidence,
+                next_action: itemRes.next_action,
+                recorded_at: localTimestamp(),
+                resolved: false,
+              });
+            }
+          }
+          if (validResult.execution_status === 'partial' && status === 'completed') status = 'partial';
+          if (validResult.execution_status === 'failed') status = 'failed';
+          break;
         }
-        if (validResult.execution_status === 'partial' && status === 'completed') status = 'partial';
-        if (validResult.execution_status === 'failed') status = 'failed';
       }
     }
 
@@ -551,6 +795,7 @@ export async function executeQaAgent(options: QaRunOptions): Promise<QaConsolida
       deferredItems: deferredAdditions,
       providerErrors,
       ...(reconciliationReason ? { reconciliationReason } : {}),
+      ...(routingTelemetry.length > 0 ? { routingTelemetry } : {}),
     });
 
     fs.mkdirSync(paths.logDir, { recursive: true });
@@ -558,6 +803,10 @@ export async function executeQaAgent(options: QaRunOptions): Promise<QaConsolida
     const reportMdPath = path.join(paths.logDir, `${runId}.md`);
     atomicWriteFile(reportJsonPath, `${JSON.stringify(report, null, 2)}\n`);
     atomicWriteFile(reportMdPath, renderConsolidatedMarkdown(report));
+    if (routingTelemetry.length > 0) {
+      const telemetryPath = path.join(paths.logDir, `${runId}-telemetry.jsonl`);
+      atomicWriteFile(telemetryPath, `${routingTelemetry.map(t => JSON.stringify(t)).join('\n')}\n`);
+    }
     if (!dryRun) {
       atomicWriteFile(paths.latestPath, `${JSON.stringify(report, null, 2)}\n`);
       const runRecord: QaLedgerRunRecord = {

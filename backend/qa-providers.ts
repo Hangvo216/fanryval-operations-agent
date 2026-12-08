@@ -33,6 +33,13 @@ export interface QaProviderInvocation {
   signal?: AbortSignal;
 }
 
+export interface QaProviderTokenUsage {
+  input?: number;
+  output?: number;
+  cached?: number;
+  reasoning?: number;
+}
+
 export interface QaProviderExecutionResult {
   provider: QaProviderName;
   outcome: 'closed' | 'start-failed' | 'timeout' | 'aborted';
@@ -43,6 +50,32 @@ export interface QaProviderExecutionResult {
   resultExists: boolean;
   rawResultText: string | null;
   possiblyMutated: boolean;
+  elapsedMs?: number;
+  tokens?: QaProviderTokenUsage;
+}
+
+export function parseCodexJsonUsage(stdoutText: string): QaProviderTokenUsage | undefined {
+  let input = 0;
+  let output = 0;
+  let cached = 0;
+  let reasoning = 0;
+  let found = false;
+  for (const rawLine of stdoutText.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line.startsWith('{')) continue;
+    try {
+      const evt = JSON.parse(line) as { type?: string; usage?: Record<string, unknown> };
+      if (evt.type === 'turn.completed' && evt.usage && typeof evt.usage === 'object') {
+        if (typeof evt.usage.input_tokens === 'number') { input += evt.usage.input_tokens; found = true; }
+        if (typeof evt.usage.output_tokens === 'number') { output += evt.usage.output_tokens; found = true; }
+        if (typeof evt.usage.cached_input_tokens === 'number') { cached += evt.usage.cached_input_tokens; found = true; }
+        if (typeof evt.usage.reasoning_output_tokens === 'number') { reasoning += evt.usage.reasoning_output_tokens; found = true; }
+      }
+    } catch {
+      // Ignore non-JSON lines
+    }
+  }
+  return found ? { input, output, cached, reasoning } : undefined;
 }
 
 export interface QaProviderRunner {
@@ -196,8 +229,23 @@ export function buildProviderCommand(
     resultPath: invocation.resultPath,
   });
 
+  const providerCfg = invocation.provider === 'codex'
+    ? config.providers.codex
+    : config.providers.antigravity;
+  const effectiveModel = invocation.model ?? providerCfg.model;
+  const effectiveEffort = invocation.reasoningEffort ?? providerCfg.reasoningEffort;
+
+  if (effectiveModel && requiresHumanModelApproval(effectiveModel)) {
+    assertModelInvocationApproved({
+      bugId: invocation.bugId ?? '',
+      model: effectiveModel,
+      effort: effectiveEffort,
+      attemptNumber: invocation.attemptNumber ?? 1,
+      approval: invocation.modelApproval,
+    });
+  }
+
   if (invocation.provider === 'codex') {
-    const providerCfg = config.providers.codex;
     if (invocation.mode === 'remediate_confirmed' && !providerCfg.remediationCapable) {
       throw new AgentError('QA_PROVIDER_REMEDIATION_BLOCKED');
     }
@@ -210,6 +258,7 @@ export function buildProviderCommand(
       '--sandbox', sandboxMode,
       '-C', invocation.workspaceDir,
       '--color', 'never',
+      '--json',
       '-o', lastMessagePath,
     ];
     if (invocation.mode === 'remediate_confirmed') {
@@ -217,19 +266,8 @@ export function buildProviderCommand(
     } else {
       prompt += '\n\nIn investigate_only mode (read-only sandbox), do not attempt to write any files. Output the complete v1 JSON result object as your final response message so the trusted AG runner can validate and write it to `result_path`.';
     }
-    const effectiveModel = invocation.model ?? providerCfg.model;
-    const effectiveEffort = invocation.reasoningEffort ?? providerCfg.reasoningEffort;
     if (effectiveEffort && !effectiveModel) {
       throw new AgentError('QA_PROVIDER_EFFORT_REQUIRES_MODEL');
-    }
-    if (effectiveModel && requiresHumanModelApproval(effectiveModel)) {
-      assertModelInvocationApproved({
-        bugId: invocation.bugId ?? '',
-        model: effectiveModel,
-        effort: effectiveEffort ?? 'medium',
-        attemptNumber: invocation.attemptNumber ?? 1,
-        approval: invocation.modelApproval,
-      });
     }
     if (effectiveModel) {
       args.push('-m', effectiveModel);
@@ -241,7 +279,6 @@ export function buildProviderCommand(
     return { executable: resolved.executable, args, stdinPrompt: prompt, lastMessagePath };
   }
 
-  const providerCfg = config.providers.antigravity;
   if (invocation.mode === 'remediate_confirmed' && !providerCfg.remediationCapable) {
     throw new AgentError('QA_PROVIDER_REMEDIATION_BLOCKED');
   }
@@ -254,8 +291,8 @@ export function buildProviderCommand(
     '--mode', agyMode,
     '--add-dir', path.dirname(invocation.resultPath),
   ];
-  if (providerCfg.model) {
-    args.push('--model', providerCfg.model);
+  if (effectiveModel) {
+    args.push('--model', effectiveModel);
   }
   args.push('-p', prompt);
   return { executable: resolved.executable, args, stdinPrompt: null };
@@ -273,6 +310,7 @@ export function createCliProviderRunner(config: ResolvedQaConfig): QaProviderRun
       const stderrPath = path.join(invocation.logDir, `${invocation.provider}-stderr.log`);
 
       return new Promise<QaProviderExecutionResult>(resolve => {
+        const startedAtMs = Date.now();
         const stdoutChunks: Buffer[] = [];
         const stderrChunks: Buffer[] = [];
         let stdoutBytes = 0;
@@ -313,6 +351,7 @@ export function createCliProviderRunner(config: ResolvedQaConfig): QaProviderRun
           const rawResultText = resultExists ? fs.readFileSync(invocation.resultPath, 'utf8') : null;
           const possiblyMutated = invocation.mode === 'remediate_confirmed'
             && (outcome === 'timeout' || outcome === 'aborted' || exitCode !== 0 || !resultExists);
+          const tokens = invocation.provider === 'codex' ? parseCodexJsonUsage(stdoutText) : undefined;
 
           resolve({
             provider: invocation.provider,
@@ -324,6 +363,8 @@ export function createCliProviderRunner(config: ResolvedQaConfig): QaProviderRun
             resultExists,
             rawResultText,
             possiblyMutated,
+            elapsedMs: Date.now() - startedAtMs,
+            ...(tokens ? { tokens } : {}),
           });
         };
 
