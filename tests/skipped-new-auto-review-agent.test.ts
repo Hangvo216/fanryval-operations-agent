@@ -16,6 +16,9 @@ import {
 } from '../backend/skipped-new-auto-review-policy.ts';
 import type { ActiveAutoReviewPolicyRecord, AutoReviewCandidate } from '../backend/skipped-new-auto-review-policy.ts';
 import { executeSkippedNewAutoReview } from '../backend/skipped-new-auto-review-agent.ts';
+import {
+  DatabaseSkippedNewAutoReviewControl,
+} from '../backend/skipped-new-auto-review-control.ts';
 import type {
   ApplyResultsParams,
   AutoReviewRunRecord,
@@ -209,7 +212,7 @@ test('classifyProbeResult handles permanent unavailability, session rate limits,
   assert.equal(parseYtDlpDurationOutput('NA\n', 'abc123'), null);
 });
 
-test('executeSkippedNewAutoReview reuses stored duration, falls back only when missing, respects version gating, and submits via control plane', async () => {
+test('executeSkippedNewAutoReview classifies stored durations, keeps missing durations pending without yt-dlp, and submits via control plane', async () => {
   const env = makeTempConfig();
   try {
     const candidates: AutoReviewCandidate[] = [
@@ -217,9 +220,9 @@ test('executeSkippedNewAutoReview reuses stored duration, falls back only when m
       makeCandidate({ review_id: '00000000-0000-4000-8000-000000000001', youtube_id: 'yt01', video_title: 'Live Intro', duration_seconds: 40 }),
       // 2. Stored short duration (<60) without intro -> delete directly, no probe
       makeCandidate({ review_id: '00000000-0000-4000-8000-000000000002', youtube_id: 'yt02', video_title: 'Short Clip', duration_seconds: 59 }),
-      // 3. Stored valid duration (>=60) -> availability probe only (needDuration=false)
+      // 3. Stored valid duration (>=60) -> classify directly without yt-dlp probe
       makeCandidate({ review_id: '00000000-0000-4000-8000-000000000003', youtube_id: 'yt03', video_title: 'Valid Song', duration_seconds: 60 }),
-      // 4. Missing duration -> fallback probe (needDuration=true)
+      // 4. Missing duration -> keep pending without yt-dlp
       makeCandidate({ review_id: '00000000-0000-4000-8000-000000000004', youtube_id: 'yt04', video_title: 'Missing Duration Song', duration_seconds: null }),
       // 5. Already completed under same policy version -> skipped
       makeCandidate({
@@ -231,7 +234,6 @@ test('executeSkippedNewAutoReview reuses stored duration, falls back only when m
       }),
     ];
 
-    const probeCalls: Array<{ youtubeId: string; needDuration: boolean }> = [];
     const appliedBatches: ApplyResultsParams[] = [];
     const finishedRuns: FinishRunParams[] = [];
 
@@ -300,12 +302,6 @@ test('executeSkippedNewAutoReview reuses stored duration, falls back only when m
       control,
       sleep: async () => {},
       logger: { info() {}, warn() {}, error() {} },
-      probeVideo: async req => {
-        probeCalls.push(req);
-        if (req.youtubeId === 'yt03') return { ok: true, source: 'mock' };
-        if (req.youtubeId === 'yt04') return { ok: true, durationSeconds: 195, source: 'mock' };
-        return { ok: true, source: 'mock' };
-      },
     });
 
     assert.equal(report.status, 'completed');
@@ -318,13 +314,8 @@ test('executeSkippedNewAutoReview reuses stored duration, falls back only when m
     assert.equal(report.counts.deletedShort, 1);
     assert.equal(report.counts.pending, 2);
     assert.equal(report.counts.storedDurationUsed, 2);
-    assert.equal(report.counts.durationFallbackUsed, 1);
-    assert.equal(report.counts.availabilityProbes, 2);
-
-    assert.deepEqual(probeCalls, [
-      { youtubeId: 'yt03', needDuration: false },
-      { youtubeId: 'yt04', needDuration: true },
-    ]);
+    assert.equal(report.counts.durationFallbackUsed, 0);
+    assert.equal(report.counts.availabilityProbes, 0);
     assert.equal(appliedBatches.length, 1);
     assert.equal(appliedBatches[0]!.results.length, 4);
     assert.equal(finishedRuns.length, 1);
@@ -334,7 +325,7 @@ test('executeSkippedNewAutoReview reuses stored duration, falls back only when m
   }
 });
 
-test('executeSkippedNewAutoReview dry-run performs zero writes and rate-limit stops early without deletion', async () => {
+test('executeSkippedNewAutoReview dry-run performs zero writes and leaves missing-duration candidates pending without yt-dlp', async () => {
   const env = makeTempConfig();
   try {
     let writeCalls = 0;
@@ -345,8 +336,8 @@ test('executeSkippedNewAutoReview dry-run performs zero writes and rate-limit st
       async fetchCandidates({ afterId }) {
         if (afterId) return [];
         return [
-          makeCandidate({ review_id: '00000000-0000-4000-8000-000000000010', youtube_id: 'yt10', video_title: 'Song A', duration_seconds: 180 }),
-          makeCandidate({ review_id: '00000000-0000-4000-8000-000000000011', youtube_id: 'yt11', video_title: 'Song B', duration_seconds: 180 }),
+          makeCandidate({ review_id: '00000000-0000-4000-8000-000000000010', youtube_id: 'yt10', video_title: 'Song A', duration_seconds: null }),
+          makeCandidate({ review_id: '00000000-0000-4000-8000-000000000011', youtube_id: 'yt11', video_title: 'Song B', duration_seconds: null }),
         ];
       },
       async applyResults() { writeCalls += 1; return { processed: 0, deleted: 0, pending: 0, incomplete: 0 }; },
@@ -361,22 +352,19 @@ test('executeSkippedNewAutoReview dry-run performs zero writes and rate-limit st
       control,
       sleep: async () => {},
       logger: { info() {}, warn() {}, error() {} },
-      probeVideo: async () => ({
-        ok: false,
-        stderr: 'ERROR: You have been rate-limited by YouTube',
-      }),
     });
 
     assert.equal(writeCalls, 0);
     assert.equal(report.dryRun, true);
     assert.equal(report.persisted, null);
-    assert.equal(report.stoppedEarly, true);
-    assert.equal(report.status, 'partial');
+    assert.equal(report.stoppedEarly, false);
+    assert.equal(report.status, 'completed');
     assert.equal(report.counts.deleted, 0);
-    assert.equal(report.counts.incompleteTransient, 2);
-    assert.equal(report.results[0]!.completed, false);
-    assert.equal(report.results[1]!.reason, 'rate_limit_stopped');
-    assert.equal(report.results[1]!.completed, false);
+    assert.equal(report.counts.pending, 2);
+    assert.equal(report.counts.incompleteTransient, 0);
+    assert.equal(report.results[0]!.completed, true);
+    assert.equal(report.results[1]!.reason, 'passed');
+    assert.equal(report.results[1]!.completed, true);
   } finally {
     env.cleanup();
   }
@@ -410,10 +398,9 @@ test('resolveDatabaseUrl fails closed for misconfigured local and local-test ove
   }
 });
 
-test('executeSkippedNewAutoReview reconciles mismatched applyResults counts and tracks probeAttempts separately from availabilityProbes', async () => {
+test('executeSkippedNewAutoReview reconciles mismatched applyResults counts without probing', async () => {
   const env = makeTempConfig();
   try {
-    let attempts = 0;
     const finishedRuns: FinishRunParams[] = [];
     const control: SkippedNewAutoReviewControlPlane = {
       async getActivePolicy() { return TEST_POLICY_RECORD; },
@@ -441,7 +428,7 @@ test('executeSkippedNewAutoReview reconciles mismatched applyResults counts and 
         if (afterId) return [];
         return [
           makeCandidate({ review_id: '00000000-0000-4000-8000-000000000201', youtube_id: 'yt201', video_title: 'Song (Live)', duration_seconds: 200 }),
-          makeCandidate({ review_id: '00000000-0000-4000-8000-000000000202', youtube_id: 'yt202', video_title: 'Clean Song', duration_seconds: 200 }),
+          makeCandidate({ review_id: '00000000-0000-4000-8000-000000000202', youtube_id: 'yt202', video_title: 'Clean Song', duration_seconds: null }),
         ];
       },
       async applyResults() {
@@ -479,16 +466,11 @@ test('executeSkippedNewAutoReview reconciles mismatched applyResults counts and 
       retryDelaysMs: [0],
       sleep: async () => {},
       logger: { info() {}, warn() {}, error() {} },
-      probeVideo: async () => {
-        attempts += 1;
-        if (attempts === 1) return { ok: false, stderr: 'HTTP Error 503: Service Unavailable' };
-        return { ok: true, source: 'mock' };
-      },
     });
 
     assert.equal(report.status, 'partial');
-    assert.equal(report.counts.availabilityProbes, 1);
-    assert.equal(report.counts.probeAttempts, 2);
+    assert.equal(report.counts.availabilityProbes, 0);
+    assert.equal(report.counts.probeAttempts, 0);
     assert.equal(report.counts.deleted, 1);
     assert.equal(report.counts.pending, 1);
     assert.deepEqual(report.persisted, {
@@ -611,6 +593,154 @@ test('executeSkippedNewAutoReview fails visibly before writes when centralized p
       /INVALID_AUTO_REVIEW_POLICY/,
     );
     assert.equal(writeCalls, 0);
+  } finally {
+    env.cleanup();
+  }
+});
+
+test('DatabaseSkippedNewAutoReviewControl.fetchCandidates preserves microsecond created_at cursor text', async () => {
+  const env = makeTempConfig();
+  try {
+    const queries: Array<{ sql: string; params: unknown[] | undefined }> = [];
+    const control = new DatabaseSkippedNewAutoReviewControl({
+      config: env.config,
+      target: 'local-test',
+      databaseUrl: 'postgresql://postgres:postgres@127.0.0.1:57422/postgres',
+      createClient: async () => ({
+        async connect() {},
+        async end() {},
+        async query(sql: string, params?: unknown[]) {
+          queries.push({ sql, params });
+          if (sql.includes('service_fetch_skipped_new_auto_review_candidates')) {
+            return {
+              rows: [
+                {
+                  review_id: '00000000-0000-4000-8000-000000000401',
+                  youtube_id: 'yt401',
+                  video_url: 'https://www.youtube.com/watch?v=yt401',
+                  video_title: 'Song 401',
+                  duration_seconds: 180,
+                  review_status: 'pending',
+                  prior_filter_version: null,
+                  created_at: '2026-12-04 20:48:54.57624+00',
+                },
+              ],
+            };
+          }
+          return { rows: [] };
+        },
+      }),
+    });
+
+    const rows = await control.fetchCandidates({
+      filterVersion: TEST_POLICY_VERSION,
+      limit: 100,
+      afterCreatedAt: '2026-12-04 20:48:54.57624+00',
+      afterId: '00000000-0000-4000-8000-000000000400',
+    });
+
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0]!.created_at, '2026-12-04 20:48:54.57624+00');
+    const selectCall = queries.find(q => q.sql.includes('service_fetch_skipped_new_auto_review_candidates'));
+    assert.ok(selectCall?.sql.includes('created_at::text AS created_at'));
+    assert.equal(selectCall?.params?.[2], '2026-12-04 20:48:54.57624+00');
+  } finally {
+    env.cleanup();
+  }
+});
+
+test('executeSkippedNewAutoReview deduplicates overlapping candidate pages by review_id', async () => {
+  const env = makeTempConfig();
+  try {
+    const dupId = '00000000-0000-4000-8000-000000000501';
+    const secondId = '00000000-0000-4000-8000-000000000502';
+    let pageCalls = 0;
+
+    const control: SkippedNewAutoReviewControlPlane = {
+      async getActivePolicy() {
+        return TEST_POLICY_RECORD;
+      },
+      async claimRun() {
+        return null;
+      },
+      async startDirectRun(workerId, filterVersion): Promise<AutoReviewRunRecord> {
+        return {
+          id: 'run-dedupe-1',
+          status: 'running',
+          requested_by: null,
+          worker_id: workerId,
+          filter_version: filterVersion,
+          total_candidates: 0,
+          processed_count: 0,
+          deleted_count: 0,
+          pending_count: 0,
+          incomplete_count: 0,
+          error_message: null,
+          created_at: '2026-12-08T00:00:00.000Z',
+          started_at: '2026-12-08T00:00:00.000Z',
+          completed_at: null,
+          updated_at: '2026-12-08T00:00:00.000Z',
+        };
+      },
+      async fetchCandidates() {
+        pageCalls += 1;
+        if (pageCalls === 1) {
+          return [
+            makeCandidate({ review_id: dupId, youtube_id: 'yt501', video_title: 'Song (Live)', duration_seconds: 200, created_at: '2026-12-04 20:48:54.57624+00' }),
+          ];
+        }
+        if (pageCalls === 2) {
+          return [
+            makeCandidate({ review_id: dupId, youtube_id: 'yt501', video_title: 'Song (Live)', duration_seconds: 200, created_at: '2026-12-04 20:48:54.57624+00' }),
+            makeCandidate({ review_id: secondId, youtube_id: 'yt502', video_title: 'Official Song', duration_seconds: 200, created_at: '2026-12-04 20:48:55.00000+00' }),
+          ];
+        }
+        return [];
+      },
+      async applyResults(params: ApplyResultsParams) {
+        return {
+          processed: params.results.length,
+          deleted: params.results.filter(r => r.decision === 'delete').length,
+          pending: params.results.filter(r => r.decision === 'pending').length,
+          incomplete: 0,
+        };
+      },
+      async finishRun(params: FinishRunParams): Promise<AutoReviewRunRecord> {
+        return {
+          id: params.runId,
+          status: params.status,
+          requested_by: null,
+          worker_id: params.workerId,
+          filter_version: TEST_POLICY_VERSION,
+          total_candidates: params.totalCandidates ?? 0,
+          processed_count: 2,
+          deleted_count: 1,
+          pending_count: 1,
+          incomplete_count: 0,
+          error_message: params.errorMessage ?? null,
+          created_at: '2026-12-08T00:00:00.000Z',
+          started_at: '2026-12-08T00:00:00.000Z',
+          completed_at: '2026-12-08T00:01:00.000Z',
+          updated_at: '2026-12-08T00:01:00.000Z',
+        };
+      },
+    };
+
+    const report = await executeSkippedNewAutoReview({
+      config: env.config,
+      root: env.root,
+      target: 'local-test',
+      pageSize: 1,
+      control,
+      logger: { info() {}, warn() {}, error() {} },
+    });
+
+    assert.equal(report.status, 'completed');
+    assert.equal(report.counts.fetched, 2);
+    assert.equal(report.counts.processed, 2);
+    assert.equal(report.counts.deleted, 1);
+    assert.equal(report.counts.pending, 1);
+    assert.equal(report.persisted?.reconciled, true);
   } finally {
     env.cleanup();
   }

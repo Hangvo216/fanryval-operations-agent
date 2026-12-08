@@ -1,9 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { promisify } from 'node:util';
 import { acquireScopeLock, atomicWriteFile } from './checkpoint.ts';
 import type { Target } from './checkpoint.ts';
 import { AgentError, errorCode, isWithin, projectRoot, requireValue, resolvePhysical, storagePaths } from './config.ts';
@@ -11,22 +9,16 @@ import type { AgentConfig } from './config.ts';
 import { reportStage } from './run-report.ts';
 import { localTimestamp } from './week.ts';
 import {
-  buildYtDlpArgs,
   classifyDurationSeconds,
-  classifyProbeResult,
   compileAutoReviewPolicy,
   matchesBlockedKeyword,
-  matchesIntroOrOutro,
   normalizeStoredDurationSeconds,
-  parseYtDlpAvailabilityOutput,
-  parseYtDlpDurationOutput,
 } from './skipped-new-auto-review-policy.ts';
 import type {
   AutoReviewCandidate,
   AutoReviewDecision,
   AvailabilityProbeResult,
   ClassificationOutcome,
-  CompiledAutoReviewPolicy,
 } from './skipped-new-auto-review-policy.ts';
 import { databaseTargetIdentity } from './database-target.ts';
 import { DatabaseSkippedNewAutoReviewControl } from './skipped-new-auto-review-control.ts';
@@ -34,8 +26,6 @@ import type {
   AutoReviewSubmissionItem,
   SkippedNewAutoReviewControlPlane,
 } from './skipped-new-auto-review-control.ts';
-
-const execFileAsync = promisify(execFile);
 
 export const DEFAULT_AUTO_REVIEW_LIMIT = 500;
 export const MAX_AUTO_REVIEW_LIMIT = 5000;
@@ -161,90 +151,6 @@ function defaultLogger(): SkippedNewAutoReviewLogger {
   };
 }
 
-const defaultSleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
-
-function resolveDefaultCookiesPath(config: AgentConfig): string | null {
-  const candidate = path.join(config.importer.checkout, 'youtube-cookies.txt');
-  return fs.existsSync(candidate) ? candidate : null;
-}
-
-async function defaultProbeVideo(
-  request: ProbeVideoRequest,
-  cookieOptions: { cookies: string | null; cookiesFromBrowser: string | null },
-): Promise<AvailabilityProbeResult> {
-  const args = buildYtDlpArgs(request.youtubeId, {
-    cookies: cookieOptions.cookies,
-    cookiesFromBrowser: cookieOptions.cookiesFromBrowser,
-    includeDuration: request.needDuration,
-  });
-  try {
-    const { stdout, stderr } = await execFileAsync('yt-dlp', args, { timeout: 45_000 });
-    if (request.needDuration) {
-      const durationSeconds = parseYtDlpDurationOutput(stdout, request.youtubeId);
-      if (durationSeconds !== null) {
-        return { ok: true, durationSeconds, source: 'yt-dlp' };
-      }
-      return {
-        ok: false,
-        stderr: stderr || `Unparseable yt-dlp duration output: ${String(stdout || '').trim()}`,
-        source: 'yt-dlp',
-      };
-    }
-    if (parseYtDlpAvailabilityOutput(stdout, request.youtubeId)) {
-      return { ok: true, source: 'yt-dlp' };
-    }
-    return {
-      ok: false,
-      stderr: stderr || `Unparseable yt-dlp availability output: ${String(stdout || '').trim()}`,
-      source: 'yt-dlp',
-    };
-  } catch (err: any) {
-    return {
-      ok: false,
-      stderr: err?.stderr || err?.message || 'yt-dlp execution failed',
-      source: 'yt-dlp',
-    };
-  }
-}
-
-async function probeWithRetry(
-  candidate: AutoReviewCandidate,
-  storedDuration: number | null,
-  policy: CompiledAutoReviewPolicy,
-  probeVideo: ProbeVideoFn,
-  options: {
-    maxAttempts: number;
-    retryDelaysMs: readonly number[];
-    sleep: (ms: number) => Promise<void>;
-    logger: SkippedNewAutoReviewLogger;
-  },
-): Promise<{ outcome: ClassificationOutcome; attempts: number }> {
-  const needDuration = storedDuration === null;
-  let lastOutcome: ClassificationOutcome | null = null;
-  let attempts = 0;
-
-  for (let attempt = 1; attempt <= options.maxAttempts; attempt += 1) {
-    attempts += 1;
-    const probe = await probeVideo({ youtubeId: candidate.youtube_id, needDuration });
-    const outcome = classifyProbeResult(probe, candidate.video_title, storedDuration, policy);
-    lastOutcome = outcome;
-
-    if (outcome.reason !== policy.reasonCodes.transient_error || outcome.sessionRateLimited) {
-      return { outcome, attempts };
-    }
-
-    if (attempt < options.maxAttempts) {
-      const delayMs = options.retryDelaysMs[Math.min(attempt - 1, options.retryDelaysMs.length - 1)] ?? 60_000;
-      options.logger.warn(
-        `Retry ${attempt}/${options.maxAttempts} for ${candidate.youtube_id} (${probe.stderr || 'transient_error'}); waiting ${Math.round(delayMs / 1000)}s`,
-      );
-      if (delayMs > 0) await options.sleep(delayMs);
-    }
-  }
-
-  return { outcome: lastOutcome!, attempts };
-}
-
 export function getSkippedNewAutoReviewStatus(config: AgentConfig, root = projectRoot) {
   const paths = agentPaths(config, root);
   if (!fs.existsSync(paths.status)) {
@@ -264,13 +170,8 @@ export async function executeSkippedNewAutoReview(
   const limit = Math.min(Math.max(1, Math.trunc(options.limit ?? DEFAULT_AUTO_REVIEW_LIMIT)), MAX_AUTO_REVIEW_LIMIT);
   const pageSize = Math.min(Math.max(1, Math.trunc(options.pageSize ?? DEFAULT_FETCH_PAGE_SIZE)), 500);
   const applyBatchSize = Math.min(Math.max(1, Math.trunc(options.applyBatchSize ?? DEFAULT_APPLY_BATCH_SIZE)), 500);
-  const maxConsecutiveErrors = Math.max(1, Math.trunc(options.maxConsecutiveErrors ?? DEFAULT_MAX_CONSECUTIVE_ERRORS));
-  const maxAttempts = Math.max(1, Math.trunc(options.maxAttempts ?? DEFAULT_MAX_ATTEMPTS));
-  const retryDelaysMs = options.retryDelaysMs ?? DEFAULT_RETRY_DELAYS_MS;
-  const skipAvailabilityCheck = options.skipAvailabilityCheck === true;
   const workerId = options.workerId ?? `ag-skipped-new-${os.hostname().replace(/[^A-Za-z0-9._-]/g, '-').slice(0, 48)}`;
   const logger = options.logger ?? defaultLogger();
-  const sleep = options.sleep ?? defaultSleep;
   const paths = agentPaths(options.config, options.root);
 
   const executionId = `snar-${Date.now()}-${randomUUID().slice(0, 8)}`;
@@ -310,38 +211,34 @@ export async function executeSkippedNewAutoReview(
     ? databaseTargetIdentity(control.databaseUrl)
     : null;
 
-  const cookiesFromBrowser =
-    options.cookiesFromBrowser
-    ?? process.env.YTDLP_COOKIES_FROM_BROWSER
-    ?? process.env.YT_DLP_COOKIES_FROM_BROWSER
-    ?? null;
-  const cookies =
-    options.cookies
-    ?? process.env.YTDLP_COOKIES_FILE
-    ?? process.env.YT_DLP_COOKIES
-    ?? (cookiesFromBrowser ? null : resolveDefaultCookiesPath(options.config));
-
-  const probeVideo: ProbeVideoFn =
-    options.probeVideo ?? (req => defaultProbeVideo(req, { cookies, cookiesFromBrowser }));
+  const writeStatusSnapshot = (
+    status: string,
+    extra: { finishedAt?: string; errorCode?: string | null } = {},
+  ) => {
+    atomicWriteFile(paths.status, `${JSON.stringify({
+      executionId,
+      runId,
+      target,
+      targetIdentity,
+      dryRun,
+      policyVersion,
+      status,
+      startedAt,
+      finishedAt: extra.finishedAt ?? null,
+      stoppedEarly,
+      errorCode: extra.errorCode ?? null,
+      counts,
+      persisted,
+    }, null, 2)}\n`);
+  };
 
   const writeReportArtifact = (report: SkippedNewAutoReviewReport) => {
     const summaryPath = path.join(paths.logs, `${executionId}.json`);
     atomicWriteFile(summaryPath, `${JSON.stringify(report, null, 2)}\n`);
-    atomicWriteFile(paths.status, `${JSON.stringify({
-      executionId: report.executionId,
-      runId: report.runId,
-      target: report.target,
-      targetIdentity: report.targetIdentity,
-      dryRun: report.dryRun,
-      policyVersion: report.policyVersion,
-      status: report.status,
-      startedAt: report.startedAt,
+    writeStatusSnapshot(report.status, {
       finishedAt: report.finishedAt,
-      stoppedEarly: report.stoppedEarly,
       errorCode: report.errorCode,
-      counts: report.counts,
-      persisted: report.persisted,
-    }, null, 2)}\n`);
+    });
   };
 
   try {
@@ -349,6 +246,7 @@ export async function executeSkippedNewAutoReview(
     const rawPolicyRecord = await control.getActivePolicy(options.signal);
     const compiledPolicy = compileAutoReviewPolicy(rawPolicyRecord);
     policyVersion = compiledPolicy.version;
+    writeStatusSnapshot('running');
 
     reportStage('starting');
     logger.info(`Starting execution=${executionId} target=${target}${targetIdentity ? ` db=${targetIdentity}` : ''} mode=${dryRun ? 'dry-run' : 'live'} policyVersion=${policyVersion} limit=${limit}`);
@@ -389,6 +287,7 @@ export async function executeSkippedNewAutoReview(
 
     reportStage('fetching candidates');
     const candidates: AutoReviewCandidate[] = [];
+    const seenCandidateIds = new Set<string>();
     let afterCreatedAt: string | null = null;
     let afterId: string | null = null;
 
@@ -400,7 +299,11 @@ export async function executeSkippedNewAutoReview(
         options.signal,
       );
       if (page.length === 0) break;
-      candidates.push(...page);
+      for (const row of page) {
+        if (seenCandidateIds.has(row.review_id)) continue;
+        seenCandidateIds.add(row.review_id);
+        candidates.push(row);
+      }
       const last = page[page.length - 1]!;
       afterCreatedAt = last.created_at;
       afterId = last.review_id;
@@ -452,11 +355,16 @@ export async function executeSkippedNewAutoReview(
     }
 
     reportStage('classifying candidates');
+    writeStatusSnapshot('running');
     const submissions: AutoReviewSubmissionItem[] = [];
     let consecutiveTransientErrors = 0;
 
     for (let i = 0; i < candidates.length; i += 1) {
       const candidate = candidates[i]!;
+      if (i === 0 || (i + 1) % 5 === 0 || i + 1 === candidates.length) {
+        reportStage(`classifying ${i + 1} of ${candidates.length}`);
+        writeStatusSnapshot('running');
+      }
 
       // Defensive version gating in case a candidate already completed under this version
       if (candidate.prior_filter_version === policyVersion) {
@@ -526,49 +434,26 @@ export async function executeSkippedNewAutoReview(
 
       if (storedDuration !== null) {
         counts.storedDurationUsed += 1;
-        if (storedDuration < compiledPolicy.minDurationSeconds && !matchesIntroOrOutro(candidate.video_title, compiledPolicy)) {
-          // Short duration without intro/outro exception is already a delete; no yt-dlp probe needed
-          const classified = classifyDurationSeconds(storedDuration, candidate.video_title, compiledPolicy);
-          outcome = {
-            ...classified,
-            matchedKeyword: null,
-            durationSeconds: storedDuration,
-            durationSource: 'stored',
-            availabilityProbed: false,
-          };
-        } else if (skipAvailabilityCheck) {
-          const classified = classifyDurationSeconds(storedDuration, candidate.video_title, compiledPolicy);
-          outcome = {
-            ...classified,
-            matchedKeyword: null,
-            durationSeconds: storedDuration,
-            durationSource: 'stored',
-            availabilityProbed: false,
-          };
-        } else {
-          // Duration is known; only probe availability (never re-fetch duration)
-          counts.availabilityProbes += 1;
-          const probed = await probeWithRetry(candidate, storedDuration, compiledPolicy, probeVideo, {
-            maxAttempts,
-            retryDelaysMs,
-            sleep,
-            logger,
-          });
-          counts.probeAttempts += probed.attempts;
-          outcome = probed.outcome;
-        }
+        const classified = classifyDurationSeconds(storedDuration, candidate.video_title, compiledPolicy);
+        outcome = {
+          ...classified,
+          matchedKeyword: null,
+          durationSeconds: storedDuration,
+          durationSource: 'stored',
+          availabilityProbed: false,
+        };
       } else {
-        // Duration is missing/invalid; single fallback lookup provides both availability and duration
-        counts.durationFallbackUsed += 1;
-        counts.availabilityProbes += 1;
-        const probed = await probeWithRetry(candidate, null, compiledPolicy, probeVideo, {
-          maxAttempts,
-          retryDelaysMs,
-          sleep,
-          logger,
-        });
-        counts.probeAttempts += probed.attempts;
-        outcome = probed.outcome;
+        // Duration is missing/invalid; keep pending without checking short duration
+        outcome = {
+          decision: 'pending',
+          reason: compiledPolicy.reasonCodes.passed,
+          matchedKeyword: null,
+          completed: true,
+          durationSeconds: null,
+          durationSource: 'none',
+          availabilityProbed: false,
+          sessionRateLimited: false,
+        };
       }
 
       counts.processed += 1;
@@ -612,13 +497,9 @@ export async function executeSkippedNewAutoReview(
         completed: outcome.completed,
       });
 
-      if (outcome.sessionRateLimited || consecutiveTransientErrors >= maxConsecutiveErrors) {
+      if (outcome.sessionRateLimited) {
         stoppedEarly = true;
-        logger.warn(
-          outcome.sessionRateLimited
-            ? 'YouTube session rate-limit detected; stopping probes early.'
-            : `Hit ${consecutiveTransientErrors} consecutive transient errors; stopping probes early.`,
-        );
+        logger.warn('YouTube session rate-limit detected; stopping probes early.');
       }
     }
 

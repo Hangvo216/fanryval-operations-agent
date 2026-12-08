@@ -182,7 +182,7 @@ export class DatabaseSkippedNewAutoReviewControl implements SkippedNewAutoReview
   async fetchCandidates(params: FetchCandidatesParams, signal?: AbortSignal): Promise<AutoReviewCandidate[]> {
     return this.withServiceRole(async client => {
       const res = await client.query(
-        `SELECT review_id, youtube_id, video_url, video_title, duration_seconds, review_status, prior_filter_version, created_at
+        `SELECT review_id, youtube_id, video_url, video_title, duration_seconds, review_status, prior_filter_version, created_at::text AS created_at
          FROM public.service_fetch_skipped_new_auto_review_candidates($1::text, $2::integer, $3::timestamptz, $4::uuid)`,
         [params.filterVersion, params.limit, params.afterCreatedAt ?? null, params.afterId ?? null],
       );
