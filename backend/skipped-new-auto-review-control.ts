@@ -5,7 +5,7 @@ import type { AgentConfig } from './config.ts';
 import type { Target } from './checkpoint.ts';
 import { resolveDatabaseUrl } from './database-target.ts';
 import type { PgClientLike } from './marketing-control.ts';
-import type { AutoReviewCandidate, AutoReviewDecision } from './skipped-new-auto-review-policy.ts';
+import type { ActiveAutoReviewPolicyRecord, AutoReviewCandidate, AutoReviewDecision } from './skipped-new-auto-review-policy.ts';
 
 export interface AutoReviewRunRecord {
   id: string;
@@ -62,6 +62,7 @@ export interface FinishRunParams {
 }
 
 export interface SkippedNewAutoReviewControlPlane {
+  getActivePolicy(signal?: AbortSignal): Promise<ActiveAutoReviewPolicyRecord>;
   claimRun(workerId: string, filterVersion: string, signal?: AbortSignal): Promise<AutoReviewRunRecord | null>;
   startDirectRun(workerId: string, filterVersion: string, signal?: AbortSignal): Promise<AutoReviewRunRecord>;
   fetchCandidates(params: FetchCandidatesParams, signal?: AbortSignal): Promise<AutoReviewCandidate[]>;
@@ -88,6 +89,7 @@ function mapPgError(error: unknown, signal?: AbortSignal): never {
   }
   if (err?.code === '42501' || msg.includes('Not authorized')) throw new AgentError('WORKER_UNAUTHORIZED');
   if (err?.code === '22023') throw new AgentError('INVALID_INPUT');
+  if (err?.code === 'P0002' && msg.includes('policy')) throw new AgentError('AUTO_REVIEW_POLICY_NOT_FOUND');
   if (err?.code === 'P0002') throw new AgentError('RUN_NOT_FOUND');
   throw new AgentError('CONNECTIVITY');
 }
@@ -139,6 +141,17 @@ export class DatabaseSkippedNewAutoReviewControl implements SkippedNewAutoReview
     }
   }
 
+  async getActivePolicy(signal?: AbortSignal): Promise<ActiveAutoReviewPolicyRecord> {
+    return this.withServiceRole(async client => {
+      const res = await client.query(
+        'SELECT public.service_get_active_skipped_new_auto_review_policy() AS result',
+      );
+      const value = res.rows[0]?.result;
+      requireValue(value !== null && typeof value === 'object' && !Array.isArray(value), 'INVALID_AUTO_REVIEW_POLICY');
+      return value as ActiveAutoReviewPolicyRecord;
+    }, signal);
+  }
+
   async claimRun(workerId: string, filterVersion: string, signal?: AbortSignal): Promise<AutoReviewRunRecord | null> {
     requireValue(WORKER_ID_RE.test(workerId), 'INVALID_WORKER_ID');
     return this.withServiceRole(async client => {
@@ -157,9 +170,7 @@ export class DatabaseSkippedNewAutoReviewControl implements SkippedNewAutoReview
     requireValue(WORKER_ID_RE.test(workerId), 'INVALID_WORKER_ID');
     return this.withServiceRole(async client => {
       const res = await client.query(
-        `INSERT INTO private.skipped_new_auto_review_runs (status, worker_id, filter_version, started_at)
-         VALUES ('running', $1::text, $2::text, now())
-         RETURNING to_jsonb(skipped_new_auto_review_runs.*) AS result`,
+        'SELECT public.service_start_skipped_new_auto_review_run($1::text, $2::text) AS result',
         [workerId, filterVersion],
       );
       const value = res.rows[0]?.result;

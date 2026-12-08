@@ -14,20 +14,21 @@ import {
   buildYtDlpArgs,
   classifyDurationSeconds,
   classifyProbeResult,
+  compileAutoReviewPolicy,
   matchesBlockedKeyword,
   matchesIntroOrOutro,
-  MIN_DURATION_SECONDS,
   normalizeStoredDurationSeconds,
   parseYtDlpAvailabilityOutput,
   parseYtDlpDurationOutput,
-  SKIPPED_NEW_AUTO_REVIEW_POLICY_VERSION,
 } from './skipped-new-auto-review-policy.ts';
 import type {
   AutoReviewCandidate,
   AutoReviewDecision,
   AvailabilityProbeResult,
   ClassificationOutcome,
+  CompiledAutoReviewPolicy,
 } from './skipped-new-auto-review-policy.ts';
+import { databaseTargetIdentity } from './database-target.ts';
 import { DatabaseSkippedNewAutoReviewControl } from './skipped-new-auto-review-control.ts';
 import type {
   AutoReviewSubmissionItem,
@@ -58,6 +59,18 @@ export interface SkippedNewAutoReviewCounts {
   storedDurationUsed: number;
   durationFallbackUsed: number;
   availabilityProbes: number;
+  probeAttempts: number;
+}
+
+export interface PersistedApplyCounts {
+  submitted: number;
+  processed: number;
+  deleted: number;
+  pending: number;
+  incomplete: number;
+  unapplied: number;
+  failedBatches: number;
+  reconciled: boolean;
 }
 
 export interface SkippedNewAutoReviewResultItem {
@@ -77,6 +90,7 @@ export interface SkippedNewAutoReviewReport {
   executionId: string;
   runId: string | null;
   target: Target;
+  targetIdentity: string | null;
   dryRun: boolean;
   policyVersion: string;
   status: 'completed' | 'no-op' | 'partial' | 'failed';
@@ -85,6 +99,7 @@ export interface SkippedNewAutoReviewReport {
   stoppedEarly: boolean;
   errorCode: string | null;
   counts: SkippedNewAutoReviewCounts;
+  persisted: PersistedApplyCounts | null;
   results: SkippedNewAutoReviewResultItem[];
 }
 
@@ -115,7 +130,7 @@ export interface SkippedNewAutoReviewOptions {
   retryDelaysMs?: readonly number[];
   skipAvailabilityCheck?: boolean;
   workerId?: string;
-  policyVersion?: string;
+  policyVersion?: string | null;
   cookies?: string | null;
   cookiesFromBrowser?: string | null;
   control?: SkippedNewAutoReviewControlPlane;
@@ -195,6 +210,7 @@ async function defaultProbeVideo(
 async function probeWithRetry(
   candidate: AutoReviewCandidate,
   storedDuration: number | null,
+  policy: CompiledAutoReviewPolicy,
   probeVideo: ProbeVideoFn,
   options: {
     maxAttempts: number;
@@ -202,17 +218,19 @@ async function probeWithRetry(
     sleep: (ms: number) => Promise<void>;
     logger: SkippedNewAutoReviewLogger;
   },
-): Promise<ClassificationOutcome> {
+): Promise<{ outcome: ClassificationOutcome; attempts: number }> {
   const needDuration = storedDuration === null;
   let lastOutcome: ClassificationOutcome | null = null;
+  let attempts = 0;
 
   for (let attempt = 1; attempt <= options.maxAttempts; attempt += 1) {
+    attempts += 1;
     const probe = await probeVideo({ youtubeId: candidate.youtube_id, needDuration });
-    const outcome = classifyProbeResult(probe, candidate.video_title, storedDuration);
+    const outcome = classifyProbeResult(probe, candidate.video_title, storedDuration, policy);
     lastOutcome = outcome;
 
-    if (outcome.reason !== 'transient_error' || outcome.sessionRateLimited) {
-      return outcome;
+    if (outcome.reason !== policy.reasonCodes.transient_error || outcome.sessionRateLimited) {
+      return { outcome, attempts };
     }
 
     if (attempt < options.maxAttempts) {
@@ -224,16 +242,16 @@ async function probeWithRetry(
     }
   }
 
-  return lastOutcome!;
+  return { outcome: lastOutcome!, attempts };
 }
 
 export function getSkippedNewAutoReviewStatus(config: AgentConfig, root = projectRoot) {
   const paths = agentPaths(config, root);
   if (!fs.existsSync(paths.status)) {
-    return { status: 'not-started', policyVersion: SKIPPED_NEW_AUTO_REVIEW_POLICY_VERSION, lastRun: null };
+    return { status: 'not-started', policyVersion: null, lastRun: null };
   }
   const raw = JSON.parse(fs.readFileSync(paths.status, 'utf8'));
-  return { status: raw.status ?? 'unknown', policyVersion: SKIPPED_NEW_AUTO_REVIEW_POLICY_VERSION, lastRun: raw };
+  return { status: raw.status ?? 'unknown', policyVersion: raw.policyVersion ?? null, lastRun: raw };
 }
 
 export async function executeSkippedNewAutoReview(
@@ -242,7 +260,7 @@ export async function executeSkippedNewAutoReview(
   const target: Target = options.target ?? 'local';
   const dryRun = options.dryRun === true;
   const claimOnly = options.claimOnly === true;
-  const policyVersion = options.policyVersion ?? SKIPPED_NEW_AUTO_REVIEW_POLICY_VERSION;
+  let policyVersion = 'unknown';
   const limit = Math.min(Math.max(1, Math.trunc(options.limit ?? DEFAULT_AUTO_REVIEW_LIMIT)), MAX_AUTO_REVIEW_LIMIT);
   const pageSize = Math.min(Math.max(1, Math.trunc(options.pageSize ?? DEFAULT_FETCH_PAGE_SIZE)), 500);
   const applyBatchSize = Math.min(Math.max(1, Math.trunc(options.applyBatchSize ?? DEFAULT_APPLY_BATCH_SIZE)), 500);
@@ -272,11 +290,13 @@ export async function executeSkippedNewAutoReview(
     storedDurationUsed: 0,
     durationFallbackUsed: 0,
     availabilityProbes: 0,
+    probeAttempts: 0,
   };
 
   const results: SkippedNewAutoReviewResultItem[] = [];
   let runId: string | null = null;
   let stoppedEarly = false;
+  let persisted: PersistedApplyCounts | null = null;
 
   fs.mkdirSync(paths.state, { recursive: true });
   fs.mkdirSync(paths.logs, { recursive: true });
@@ -285,6 +305,9 @@ export async function executeSkippedNewAutoReview(
 
   const control: SkippedNewAutoReviewControlPlane =
     options.control ?? new DatabaseSkippedNewAutoReviewControl({ config: options.config, target });
+  const targetIdentity = control instanceof DatabaseSkippedNewAutoReviewControl
+    ? databaseTargetIdentity(control.databaseUrl)
+    : null;
 
   const cookiesFromBrowser =
     options.cookiesFromBrowser
@@ -307,6 +330,7 @@ export async function executeSkippedNewAutoReview(
       executionId: report.executionId,
       runId: report.runId,
       target: report.target,
+      targetIdentity: report.targetIdentity,
       dryRun: report.dryRun,
       policyVersion: report.policyVersion,
       status: report.status,
@@ -315,12 +339,18 @@ export async function executeSkippedNewAutoReview(
       stoppedEarly: report.stoppedEarly,
       errorCode: report.errorCode,
       counts: report.counts,
+      persisted: report.persisted,
     }, null, 2)}\n`);
   };
 
   try {
+    reportStage('loading centralized policy');
+    const rawPolicyRecord = await control.getActivePolicy(options.signal);
+    const compiledPolicy = compileAutoReviewPolicy(rawPolicyRecord);
+    policyVersion = compiledPolicy.version;
+
     reportStage('starting');
-    logger.info(`Starting execution=${executionId} target=${target} mode=${dryRun ? 'dry-run' : 'live'} policyVersion=${policyVersion} limit=${limit}`);
+    logger.info(`Starting execution=${executionId} target=${target}${targetIdentity ? ` db=${targetIdentity}` : ''} mode=${dryRun ? 'dry-run' : 'live'} policyVersion=${policyVersion} limit=${limit}`);
 
     if (!dryRun) {
       reportStage('claiming run');
@@ -334,6 +364,7 @@ export async function executeSkippedNewAutoReview(
           executionId,
           runId: null,
           target,
+          targetIdentity,
           dryRun,
           policyVersion,
           status: 'no-op',
@@ -342,6 +373,7 @@ export async function executeSkippedNewAutoReview(
           stoppedEarly: false,
           errorCode: null,
           counts,
+          persisted: null,
           results,
         };
         writeReportArtifact(report);
@@ -392,6 +424,7 @@ export async function executeSkippedNewAutoReview(
         executionId,
         runId,
         target,
+        targetIdentity,
         dryRun,
         policyVersion,
         status: 'no-op',
@@ -400,6 +433,16 @@ export async function executeSkippedNewAutoReview(
         stoppedEarly: false,
         errorCode: null,
         counts,
+        persisted: dryRun ? null : {
+          submitted: 0,
+          processed: 0,
+          deleted: 0,
+          pending: 0,
+          incomplete: 0,
+          unapplied: 0,
+          failedBatches: 0,
+          reconciled: true,
+        },
         results,
       };
       writeReportArtifact(report);
@@ -428,7 +471,7 @@ export async function executeSkippedNewAutoReview(
           youtubeId: candidate.youtube_id,
           videoTitle: candidate.video_title,
           decision: 'pending',
-          reason: 'rate_limit_stopped',
+          reason: compiledPolicy.reasonCodes.rate_limit_stopped,
           matchedKeyword: null,
           completed: false,
           durationSeconds: normalizeStoredDurationSeconds(candidate.duration_seconds),
@@ -438,7 +481,7 @@ export async function executeSkippedNewAutoReview(
         submissions.push({
           review_id: candidate.review_id,
           decision: 'pending',
-          reason: 'rate_limit_stopped',
+          reason: compiledPolicy.reasonCodes.rate_limit_stopped,
           matched_keyword: null,
           completed: false,
         });
@@ -446,10 +489,10 @@ export async function executeSkippedNewAutoReview(
       }
 
       // 1. Blocked title keyword check (precedence over duration/availability)
-      const matchedKeyword = matchesBlockedKeyword(candidate.video_title);
+      const matchedKeyword = matchesBlockedKeyword(candidate.video_title, compiledPolicy);
       if (matchedKeyword) {
         const storedDuration = normalizeStoredDurationSeconds(candidate.duration_seconds);
-        const reason = `keyword:${matchedKeyword}`;
+        const reason = `${compiledPolicy.reasonCodes.blocked_keyword_prefix}${matchedKeyword}`;
         counts.processed += 1;
         counts.deleted += 1;
         counts.deletedKeyword += 1;
@@ -482,9 +525,9 @@ export async function executeSkippedNewAutoReview(
 
       if (storedDuration !== null) {
         counts.storedDurationUsed += 1;
-        if (storedDuration < MIN_DURATION_SECONDS && !matchesIntroOrOutro(candidate.video_title)) {
+        if (storedDuration < compiledPolicy.minDurationSeconds && !matchesIntroOrOutro(candidate.video_title, compiledPolicy)) {
           // Short duration without intro/outro exception is already a delete; no yt-dlp probe needed
-          const classified = classifyDurationSeconds(storedDuration, candidate.video_title);
+          const classified = classifyDurationSeconds(storedDuration, candidate.video_title, compiledPolicy);
           outcome = {
             ...classified,
             matchedKeyword: null,
@@ -493,7 +536,7 @@ export async function executeSkippedNewAutoReview(
             availabilityProbed: false,
           };
         } else if (skipAvailabilityCheck) {
-          const classified = classifyDurationSeconds(storedDuration, candidate.video_title);
+          const classified = classifyDurationSeconds(storedDuration, candidate.video_title, compiledPolicy);
           outcome = {
             ...classified,
             matchedKeyword: null,
@@ -504,23 +547,27 @@ export async function executeSkippedNewAutoReview(
         } else {
           // Duration is known; only probe availability (never re-fetch duration)
           counts.availabilityProbes += 1;
-          outcome = await probeWithRetry(candidate, storedDuration, probeVideo, {
+          const probed = await probeWithRetry(candidate, storedDuration, compiledPolicy, probeVideo, {
             maxAttempts,
             retryDelaysMs,
             sleep,
             logger,
           });
+          counts.probeAttempts += probed.attempts;
+          outcome = probed.outcome;
         }
       } else {
         // Duration is missing/invalid; single fallback lookup provides both availability and duration
         counts.durationFallbackUsed += 1;
         counts.availabilityProbes += 1;
-        outcome = await probeWithRetry(candidate, null, probeVideo, {
+        const probed = await probeWithRetry(candidate, null, compiledPolicy, probeVideo, {
           maxAttempts,
           retryDelaysMs,
           sleep,
           logger,
         });
+        counts.probeAttempts += probed.attempts;
+        outcome = probed.outcome;
       }
 
       counts.processed += 1;
@@ -574,24 +621,64 @@ export async function executeSkippedNewAutoReview(
       }
     }
 
+    let batchErrorCode: string | null = null;
     if (!dryRun && runId) {
+      persisted = {
+        submitted: 0,
+        processed: 0,
+        deleted: 0,
+        pending: 0,
+        incomplete: 0,
+        unapplied: 0,
+        failedBatches: 0,
+        reconciled: true,
+      };
       reportStage('submitting decisions');
       for (let i = 0; i < submissions.length; i += applyBatchSize) {
         const batch = submissions.slice(i, i + applyBatchSize);
-        await control.applyResults(
-          { runId, filterVersion: policyVersion, results: batch },
-          options.signal,
-        );
+        persisted.submitted += batch.length;
+        try {
+          const applied = await control.applyResults(
+            { runId, filterVersion: policyVersion, results: batch },
+            options.signal,
+          );
+          persisted.processed += applied.processed;
+          persisted.deleted += applied.deleted;
+          persisted.pending += applied.pending;
+          persisted.incomplete += applied.incomplete;
+          persisted.unapplied += Math.max(0, batch.length - applied.processed);
+        } catch (err) {
+          persisted.failedBatches += 1;
+          persisted.unapplied += batch.length;
+          counts.failed += batch.length;
+          batchErrorCode = errorCode(err);
+          logger.error(`Batch apply failed for run=${runId} batchSize=${batch.length} code=${batchErrorCode}`);
+        }
       }
 
+      persisted.reconciled =
+        persisted.failedBatches === 0
+        && persisted.unapplied === 0
+        && persisted.deleted === counts.deleted
+        && persisted.pending === counts.pending
+        && persisted.incomplete === counts.incompleteTransient;
+
       reportStage('finishing run');
+      const finishStatus: 'completed' | 'failed' = persisted.failedBatches > 0 ? 'failed' : 'completed';
+      const finishErrorMessage = persisted.failedBatches > 0
+        ? `Persistence failed for ${persisted.failedBatches} batch(es): ${batchErrorCode ?? 'APPLY_RESULTS_FAILED'}`
+        : !persisted.reconciled
+          ? `Reconciliation mismatch: ${persisted.unapplied} unapplied of ${persisted.submitted} submitted`
+          : stoppedEarly
+            ? 'Stopped early due to transient/rate-limit errors'
+            : null;
       await control.finishRun(
         {
           runId,
           workerId,
-          status: 'completed',
+          status: finishStatus,
           totalCandidates: counts.fetched,
-          errorMessage: stoppedEarly ? 'Stopped early due to transient/rate-limit errors' : null,
+          errorMessage: finishErrorMessage,
         },
         options.signal,
       );
@@ -599,26 +686,32 @@ export async function executeSkippedNewAutoReview(
 
     const finishedAt = new Date().toISOString();
     const status: SkippedNewAutoReviewReport['status'] =
-      counts.incompleteTransient > 0 || stoppedEarly ? 'partial' : 'completed';
+      persisted && persisted.failedBatches > 0
+        ? 'failed'
+        : counts.incompleteTransient > 0 || stoppedEarly || (persisted !== null && !persisted.reconciled)
+          ? 'partial'
+          : 'completed';
 
     const report: SkippedNewAutoReviewReport = {
       executionId,
       runId,
       target,
+      targetIdentity,
       dryRun,
       policyVersion,
       status,
       startedAt,
       finishedAt,
       stoppedEarly,
-      errorCode: null,
+      errorCode: batchErrorCode,
       counts,
+      persisted,
       results,
     };
 
     writeReportArtifact(report);
     logger.info(
-      `Finished execution=${executionId} status=${status} processed=${counts.processed} deleted=${counts.deleted} pending=${counts.pending} skipped=${counts.unchangedSkipped} incomplete=${counts.incompleteTransient}`,
+      `Finished execution=${executionId} status=${status} classified(processed=${counts.processed},deleted=${counts.deleted},pending=${counts.pending},incomplete=${counts.incompleteTransient}) persisted(${persisted ? `processed=${persisted.processed},deleted=${persisted.deleted},pending=${persisted.pending},incomplete=${persisted.incomplete},unapplied=${persisted.unapplied},reconciled=${persisted.reconciled}` : 'dry-run'}) probes(candidates=${counts.availabilityProbes},attempts=${counts.probeAttempts})`,
     );
     return report;
   } catch (error) {
@@ -641,6 +734,7 @@ export async function executeSkippedNewAutoReview(
       executionId,
       runId,
       target,
+      targetIdentity,
       dryRun,
       policyVersion,
       status: 'failed',
@@ -649,6 +743,7 @@ export async function executeSkippedNewAutoReview(
       stoppedEarly,
       errorCode: code,
       counts,
+      persisted,
       results,
     };
     writeReportArtifact(report);

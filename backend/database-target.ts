@@ -10,6 +10,8 @@ function readEnvVar(filePath: string, key: string): string | undefined {
   return match ? match[1]!.trim().replace(/^['"]|['"]$/g, '') : undefined;
 }
 
+const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '::1', '[::1]']);
+
 /** One database target source for every database-backed operations agent. */
 export function resolveDatabaseUrl(config: AgentConfig, target: Target): string | undefined {
   if (target === 'production') {
@@ -19,15 +21,22 @@ export function resolveDatabaseUrl(config: AgentConfig, target: Target): string 
     let parsed: URL;
     try { parsed = new URL(raw); } catch { throw new Error('PRODUCTION_TARGET_NOT_CONFIGURED'); }
     requireValue(['postgres:', 'postgresql:'].includes(parsed.protocol)
-      && !['127.0.0.1', 'localhost', '::1'].includes(parsed.hostname), 'PRODUCTION_TARGET_NOT_CONFIGURED');
+      && !LOOPBACK_HOSTS.has(parsed.hostname.toLowerCase()), 'PRODUCTION_TARGET_NOT_CONFIGURED');
     return raw;
   }
-  if (target === 'local-test') {
-    return process.env.TEST_DATABASE_URL?.trim() || 'postgresql://postgres:postgres@127.0.0.1:57422/postgres';
-  }
-  return process.env.DATABASE_URL?.trim()
-    || readEnvVar(path.join(config.importer.checkout, '.env.local'), 'DATABASE_URL')
-    || 'postgresql://postgres:postgres@127.0.0.1:54322/postgres';
+  const raw = target === 'local-test'
+    ? (process.env.TEST_DATABASE_URL?.trim() || 'postgresql://postgres:postgres@127.0.0.1:57422/postgres')
+    : (process.env.DATABASE_URL?.trim()
+      || readEnvVar(path.join(config.importer.checkout, '.env.local'), 'DATABASE_URL')
+      || 'postgresql://postgres:postgres@127.0.0.1:54322/postgres');
+  let parsed: URL | null = null;
+  try { parsed = new URL(raw); } catch { parsed = null; }
+  requireValue(
+    Boolean(parsed && ['postgres:', 'postgresql:'].includes(parsed.protocol)
+      && LOOPBACK_HOSTS.has(parsed.hostname.toLowerCase())),
+    'LOCAL_TARGET_MISCONFIGURED',
+  );
+  return raw;
 }
 
 export function databaseTargetIdentity(databaseUrl: string): string {
