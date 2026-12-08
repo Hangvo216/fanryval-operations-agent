@@ -302,6 +302,7 @@ export async function executeSkippedNewAutoReview(
   fs.mkdirSync(paths.logs, { recursive: true });
 
   const scopeLock = acquireScopeLock(paths.lock, executionId);
+  const lockHeartbeat = setInterval(() => { scopeLock.heartbeat(); }, 10_000).unref();
 
   const control: SkippedNewAutoReviewControlPlane =
     options.control ?? new DatabaseSkippedNewAutoReviewControl({ config: options.config, target });
@@ -750,6 +751,7 @@ export async function executeSkippedNewAutoReview(
     if (error instanceof AgentError) throw error;
     throw new AgentError(code);
   } finally {
+    clearInterval(lockHeartbeat);
     scopeLock.release();
   }
 }

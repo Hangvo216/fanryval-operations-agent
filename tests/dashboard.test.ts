@@ -188,7 +188,7 @@ test('control center isolates target and mode and retains the previous live fail
     startedAt: '2026-12-07T16:20:00Z', heartbeatAt: '2026-12-07T16:29:55Z' });
   writeRunReport(reportDirectory(config, root), active);
   const production = buildControlCenterSnapshot(config, 'production', root, now);
-  assert.equal(production.agents.length, 4);
+  assert.equal(production.agents.length, 6);
   assert.equal(production.totals.failed, 1);
   assert.equal(production.totals.running, 1);
   assert.equal(production.agents[0]?.latest?.runId, 'live-failure');
@@ -254,7 +254,8 @@ test('launch validation allowlists operations and protects localhost launch requ
   assert.throws(() => launchCommand({ agent:'weekly', target:'production', mode:'live', action:'run' }), /PRODUCTION_CONFIRMATION_REQUIRED/);
   assert.throws(() => launchCommand({ agent:'weekly', target:'local', mode:'dry-run', action:'run' }), /UNSUPPORTED_LAUNCH_MODE/);
   assert.throws(() => launchCommand({ agent:'pulse', target:'local', mode:'dry-run', action:'watch' }), /LIVE_MODE_REQUIRED_FOR_ACTION/);
-  assert.throws(() => launchCommand({ agent:'marketing', target:'production', mode:'live', action:'run', confirmProduction:true }), /UNSUPPORTED_TARGET/);
+  assert.deepEqual(launchCommand({ agent:'marketing', target:'production', mode:'live', action:'run', confirmProduction:true }).args,
+    ['marketing_agent:run', '--target', 'production']);
   assert.deepEqual(launchCommand({ agent:'movement', target:'local-test', mode:'live', action:'retry', workflow:'move-to-master' }).args,
     ['moving_master_skipped_new_agent:run','--target','local-test','--workflow','move-to-master','--retry-failed']);
 
@@ -290,4 +291,55 @@ test('Marketing preview only reads prerequisites and records recovery presence w
   assert.equal(result.pendingRecovery, true);
   assert.equal(fs.readFileSync(journal, 'utf8'), 'unreadable as JSON');
   assert.deepEqual(fs.readdirSync(path.dirname(journal)), ['journal.json']);
+});
+
+test('control center includes skippedNewAutoReview status, lock liveness, and launch commands', async t => {
+  assert.throws(() => launchCommand({ agent: 'skippedNewAutoReview', target: 'production', mode: 'live', action: 'run' }), /PRODUCTION_CONFIRMATION_REQUIRED/);
+  assert.deepEqual(
+    launchCommand({ agent: 'skippedNewAutoReview', target: 'local', mode: 'dry-run', action: 'run' }).args,
+    ['skipped_new_auto_review_agent:run', '--target', 'local', '--dry-run'],
+  );
+  assert.deepEqual(
+    launchCommand({ agent: 'skippedNewAutoReview', target: 'production', mode: 'live', action: 'run', confirmProduction: true }).args,
+    ['skipped_new_auto_review_agent:run', '--target', 'production'],
+  );
+
+  const { config, root, state } = makeFixture(t);
+  const now = Date.parse('2026-12-08T12:00:00Z');
+  writeResult(config, root, { agent: 'skippedNewAutoReview', target: 'local', mode: 'live', trigger: 'cli' }, 'snar-live-1', {
+    status: 'completed',
+    counts: { fetched: 5, processed: 5, deleted: 2, pending: 3, incompleteTransient: 0, failed: 0 },
+  }, '2026-12-08T11:50:00Z');
+
+  const agentState = path.join(state, 'skipped_new_auto_review_agent');
+  fs.mkdirSync(agentState, { recursive: true });
+  fs.writeFileSync(path.join(agentState, 'status.json'), JSON.stringify({ target: 'local', status: 'running' }));
+  fs.writeFileSync(path.join(agentState, 'run.lock'), JSON.stringify({
+    pid: process.pid,
+    host: os.hostname(),
+    runId: 'snar-active-1',
+    acquiredAt: '2026-12-08T11:58:00Z',
+    updatedAt: '2026-12-08T11:59:55Z',
+  }));
+
+  const localRow = buildControlCenterSnapshot(config, 'local', root, now).agents.find(r => r.agent === 'skippedNewAutoReview');
+  assert.equal(localRow?.name, 'Skipped New Auto Review');
+  assert.equal(localRow?.health, 'healthy');
+  assert.equal(localRow?.state, 'running');
+  assert.equal(localRow?.latest?.runId, 'snar-live-1');
+
+  const otherTargetRow = buildControlCenterSnapshot(config, 'local-test', root, now).agents.find(r => r.agent === 'skippedNewAutoReview');
+  assert.equal(otherTargetRow?.state, 'not-running');
+  assert.equal(otherTargetRow?.executionIssue, null);
+
+  fs.rmSync(path.join(agentState, 'status.json'));
+  const unownedRow = buildControlCenterSnapshot(config, 'local-test', root, now).agents.find(r => r.agent === 'skippedNewAutoReview');
+  assert.equal(unownedRow?.state, 'unknown');
+  assert.equal(unownedRow?.executionIssue, 'Process ownership or heartbeat unverified');
+
+  const server = await startDashboardServer(config, { port: 0, root });
+  t.after(() => server.close());
+  const payload = await (await fetch(`${server.url}/api/control-center?target=local`)).json() as any;
+  assert.equal(payload.localCommands.skippedNewAutoReview, 'node backend/cli.ts skipped_new_auto_review_agent:run --target local --dry-run');
+  assert.deepEqual(payload.launchOptions.skippedNewAutoReview, { actions: ['run'], modes: ['dry-run', 'live'], defaultMode: 'dry-run' });
 });

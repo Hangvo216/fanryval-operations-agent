@@ -5,7 +5,7 @@ import { projectRoot, storagePaths } from './config.ts';
 import type { AgentConfig } from './config.ts';
 import { getPulseStatus, pulseScope } from './pulse-agent.ts';
 import { weeklyCalendar } from './scheduling.ts';
-import { agents, count, finishReport, modes, normalizeResult, ownerLiveness, reportDirectory, runReport, safeCode, safeId, safeRuntimePath, utc } from './run-report.ts';
+import { agents, count, finishReport, modes, normalizeResult, ownerLiveness, reportDirectory, runReport, safeCode, safeId, safeRuntimePath, targets, utc } from './run-report.ts';
 import type { AgentId, RunMode, RunReport } from './run-report.ts';
 
 export function entries(dir: string) {
@@ -94,6 +94,20 @@ export function nativeLock(dir: string, name: string, now = Date.now()) {
   const heartbeatAt = utc(lock?.updatedAt ?? lock?.acquiredAt);
   return { liveness: ownerLiveness(lock ? { pid: lock.pid, host: lock.host } : null, heartbeatAt, now),
     startedAt: utc(lock?.acquiredAt), heartbeatAt, runId: typeof lock?.runId === 'string' && safeId.test(lock.runId) ? lock.runId : null };
+}
+
+function hasActiveTrackedRun(dir: string, agent: AgentId, target: Target, now: number) {
+  for (const mode of modes) {
+    for (const kind of ['run', 'watcher'] as const) {
+      const names = entries(safeRuntimePath(dir, agent, target, mode, kind)).filter(e => e.isDirectory() && safeId.test(e.name))
+        .map(e => e.name).sort().reverse().slice(0, 5);
+      for (const id of names) {
+        const report = readNewRun(dir, agent, target, mode, kind, id);
+        if (report && report.status === 'running' && ownerLiveness(report.owner, report.heartbeatAt, now) === 'active') return true;
+      }
+    }
+  }
+  return false;
 }
 
 function sources(config: AgentConfig, agent: AgentId, target: Target, root: string, now: number) {
@@ -193,7 +207,7 @@ function sources(config: AgentConfig, agent: AgentId, target: Target, root: stri
       const status = getPulseStatus(config, target, root);
       pending = status.pending.length > 0 || status.pendingMoves.length > 0;
     }
-  } else if (agent === 'marketing' && target === 'local') {
+  } else if (agent === 'marketing') {
     const state = safeRuntimePath(stateDirectory, 'marketing_agent');
     // The journal may contain a lease token and private data. Only its presence is observed.
     pending = fs.existsSync(safeRuntimePath(state, 'journal.json'));
@@ -213,6 +227,22 @@ function sources(config: AgentConfig, agent: AgentId, target: Target, root: stri
       if (!lock || lock.runId !== unfinished.runId || lock.liveness === 'ended') reports.push(interruptedReport(unfinished));
     }
     pending = runs.some(record => record?.status === 'reconciliation_required');
+  } else if (agent === 'skippedNewAutoReview') {
+    const state = safeRuntimePath(stateDirectory, 'skipped_new_auto_review_agent');
+    const lock = nativeLock(state, 'run.lock', now);
+    if (lock && lock.liveness !== 'ended') {
+      if (lock.liveness === 'unknown') {
+        ambiguousOwner = true;
+      } else {
+        const status = readJson(state, 'status.json');
+        const dir = reportDirectory(config, root);
+        if (status?.target === target || hasActiveTrackedRun(dir, agent, target, now)) locks.push(lock);
+        else {
+          const ownedElsewhere = targets.some(t => t !== target && (status?.target === t || hasActiveTrackedRun(dir, agent, t, now)));
+          if (!ownedElsewhere) ambiguousOwner = true;
+        }
+      }
+    }
   }
   return { reports, locks, pending, ambiguousOwner };
 }
@@ -261,7 +291,7 @@ export function findReport(config: AgentConfig, agent: AgentId, target: Target, 
 }
 
 export function supportsTarget(agent: AgentId, target: Target) {
-  return (agent !== 'marketing' && agent !== 'qa') || target === 'local';
+  return agent !== 'qa' || target === 'local';
 }
 
 function overdueFor(config: AgentConfig, agent: AgentId, runs: RunReport[], now: number) {

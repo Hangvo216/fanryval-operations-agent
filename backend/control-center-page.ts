@@ -303,7 +303,8 @@ function showLaunch(row) {
   $('workflow-row').hidden = row.agent !== 'movement'; $('workflow').value = 'all'; $('launch-feedback').textContent = '';
   $('launch-note').textContent = row.agent === 'marketing' ? 'Production targeting is unverified. Dashboard preview is pending verification. Live runs use the configured local gateway and scoped worker credential.'
     : row.agent === 'pulse' ? 'Live runs automatically reconcile pending files and archive moves.'
-      : row.agent === 'weekly' ? 'File-selected test runs are available in the CLI.' : '';
+      : row.agent === 'skippedNewAutoReview' ? 'Reviews pending skipped-new tracks using the centralized policy.'
+        : row.agent === 'weekly' ? 'File-selected test runs are available in the CLI.' : '';
   launchFields(); $('launch').showModal();
 }
 $('launch-form').onsubmit = async event => {

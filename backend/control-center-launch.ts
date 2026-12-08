@@ -100,7 +100,7 @@ function guardActivity(config: AgentConfig, launch: ReturnType<typeof launchComm
     return;
   }
   requireValue(row.state === 'not-running' && !row.watcher, 'AGENT_BUSY_OR_UNVERIFIED');
-  if (agent === 'weekly' || agent === 'movement') {
+  if (agent === 'weekly' || agent === 'movement' || agent === 'skippedNewAutoReview') {
     for (const scope of targets) {
       if (scope !== target) requireValue(summarizeAgent(config, agent, scope, root).state === 'not-running', 'AGENT_BUSY_OR_UNVERIFIED');
     }
