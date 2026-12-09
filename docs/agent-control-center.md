@@ -1,6 +1,6 @@
 # Agent Control Center
 
-Run `npm run weekly_sync_agent:dashboard` from the agent checkout and open the loopback URL printed by the command. The overview opens on Production. Select **Local** or **Local Test** to read that environment’s history. **Details** opens the existing Weekly Sync checkpoint and weekly history page.
+Run `npm run dashboard` from the agent checkout and open the loopback URL printed by the command. The overview opens on Production. Select **Local** or **Local Test** to read that environment’s history. **Details** opens the existing Weekly Sync checkpoint and weekly history page.
 
 The overview refreshes every five minutes. **Refresh** rereads local runtime artifacts, including reports written by foreground CLI runs and watchers. Timestamps are shown in Eastern Time. **History** separates live executions, dry runs, tests, and fixtures. An active watcher may be idle between jobs. Stale heartbeats and unverified process ownership appear as **Unknown**. For Weekly Sync and Pulse, a recorded watcher identifies which environment the configured schedule covers. Weekly Sync uses its one-minute dispatch window, and Pulse allows one polling interval of grace.
 

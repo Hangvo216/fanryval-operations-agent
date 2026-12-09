@@ -29,7 +29,7 @@ import type { MovementTarget, WorkflowSelection } from './movement-types.ts';
 import { executePulseImport, getPulseStatus, watchPulseImports } from './pulse-agent.ts';
 import { checkPulseDriveAccess } from './pulse-drive.ts';
 import { marketingStatus, previewMarketing, runMarketing, stopMarketing, watchMarketing } from './marketing-agent.ts';
-import { reportStage, trackRun } from './run-report.ts';
+import { reconcileTrackedRuns, reportDirectory, reportStage, trackRun } from './run-report.ts';
 import type { RunScope } from './run-report.ts';
 import type { AgentConfig } from './config.ts';
 import {
@@ -68,7 +68,7 @@ const COMMANDS = [
   'weekly_sync_agent:test',
   'weekly_sync_agent:status',
   'weekly_sync_agent:watch',
-  'weekly_sync_agent:dashboard',
+  'dashboard',
   'moving_master_skipped_new_agent:run',
   'moving_master_skipped_new_agent:status',
   'moving_master_skipped_new_agent:history',
@@ -181,7 +181,7 @@ export async function main(args: string[]) {
         requireValue(['local-test', 'local', 'production'].includes(value), 'INVALID_OPERATIONS_TARGET');
         operationsTarget = value as typeof operationsTarget;
       }
-    } else if (option === '--port' && command === 'weekly_sync_agent:dashboard') {
+    } else if (option === '--port' && command === 'dashboard') {
       const value = options[++i];
       const parsed = Number(value);
       requireValue(value && Number.isInteger(parsed) && parsed >= 1024 && parsed <= 65535, 'INVALID_SERVER_PORT');
@@ -447,7 +447,7 @@ export async function main(args: string[]) {
         'PRODUCTION_TARGET_NOT_CONFIGURED',
       );
       requireValue(movementPreflight(config).configurationReady, 'PREFLIGHT_BLOCKED');
-      return executeMovementAgent({
+      const movementReport = await executeMovementAgent({
         config,
         workflow: movementWorkflow,
         target,
@@ -456,13 +456,29 @@ export async function main(args: string[]) {
         executionId,
         dryRun,
       });
+      const mode = dryRun ? 'dry-run' : 'live';
+      const reportsDir = reportDirectory(config);
+      if (movementReport.previousExecutionRecovery?.detected && movementReport.previousExecutionRecovery.previousExecutionId) {
+        const prevId = movementReport.previousExecutionRecovery.previousExecutionId;
+        const prevLogPath = path.join(storagePaths(config).logDirectory, `moving_master_skipped_new_${prevId}.json`);
+        if (fs.existsSync(prevLogPath)) {
+          try {
+            const prevDomainReport = JSON.parse(fs.readFileSync(prevLogPath, 'utf8'));
+            reconcileTrackedRuns(reportsDir, 'movement', target, mode, prevId, prevDomainReport);
+          } catch { /* Non-fatal if legacy log cannot be parsed. */ }
+        }
+      }
+      if ((resume || retryFailed || executionId) && movementReport.executionId) {
+        reconcileTrackedRuns(reportsDir, 'movement', target, mode, movementReport.executionId, movementReport);
+      }
+      return movementReport;
     });
     if (report.status === 'PARTIALLY_COMPLETED') process.exitCode = 2;
     else if (report.status === 'FAILED' || report.status === 'INTERRUPTED') process.exitCode = 1;
     return report;
   }
 
-  if (command === 'weekly_sync_agent:dashboard') {
+  if (command === 'dashboard') {
     const running = await startDashboardServer(config, { port: dashboardPort, configFile });
     const shutdown = () => { void running.close(); };
     for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, shutdown);

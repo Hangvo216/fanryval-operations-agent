@@ -18,7 +18,7 @@
     "weekly_sync_agent:test": "node backend/cli.ts weekly_sync_agent:test",
     "weekly_sync_agent:status": "node backend/cli.ts weekly_sync_agent:status",
     "weekly_sync_agent:watch": "node backend/cli.ts weekly_sync_agent:watch",
-    "weekly_sync_agent:dashboard": "node backend/cli.ts weekly_sync_agent:dashboard",
+    "dashboard": "node backend/cli.ts dashboard",
     "moving_master_skipped_new_agent:preflight": "node backend/cli.ts moving_master_skipped_new_agent:preflight",
     "moving_master_skipped_new_agent:run": "node backend/cli.ts moving_master_skipped_new_agent:run",
     "moving_master_skipped_new_agent:status": "node backend/cli.ts moving_master_skipped_new_agent:status",
