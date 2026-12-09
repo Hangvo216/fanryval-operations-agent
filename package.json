@@ -37,6 +37,9 @@
     "qa_agent:reject": "node backend/cli.ts qa_agent:reject",
     "skipped_new_auto_review_agent:run": "node backend/cli.ts skipped_new_auto_review_agent:run",
     "skipped_new_auto_review_agent:status": "node backend/cli.ts skipped_new_auto_review_agent:status",
+    "quiz_management_agent:audit": "node backend/cli.ts quiz_management_agent:audit",
+    "quiz_management_agent:import": "node backend/cli.ts quiz_management_agent:import",
+    "quiz_management_agent:status": "node backend/cli.ts quiz_management_agent:status",
     "typecheck": "tsc --noEmit",
     "test": "node --test tests/*.test.ts"
   },
