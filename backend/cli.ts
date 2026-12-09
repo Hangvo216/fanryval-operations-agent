@@ -49,6 +49,7 @@ import {
 } from './skipped-new-auto-review-agent.ts';
 
 const PULSE_COMMANDS = ['pulse_import_agent:run', 'pulse_import_agent:watch', 'pulse_import_agent:status'] as const;
+const QUIZ_COMMANDS = ['quiz_management_agent:audit', 'quiz_management_agent:import', 'quiz_management_agent:status'] as const;
 const QA_COMMANDS = [
   'qa_agent:run',
   'qa_agent:status',
@@ -79,6 +80,7 @@ const COMMANDS = [
   'skipped_new_auto_review_agent:status',
   ...PULSE_COMMANDS,
   ...QA_COMMANDS,
+  ...QUIZ_COMMANDS,
 ] as const;
 
 const RUN_COMMANDS = ['weekly_sync_agent:normal', 'weekly_sync_agent:test'] as const;
@@ -94,6 +96,7 @@ const MOVEMENT_COMMANDS = [
 
 export async function main(args: string[]) {
   const [command, ...options] = args;
+  const quizCommand = QUIZ_COMMANDS.find(value => value === command);
   const pulseCommand = PULSE_COMMANDS.includes(command as typeof PULSE_COMMANDS[number]);
   const pulseRun = command === 'pulse_import_agent:run';
   let configFile = path.join(projectRoot, 'agent.config.json');
@@ -126,17 +129,30 @@ export async function main(args: string[]) {
   let autoReviewLimit: number | undefined;
   let autoReviewClaimOnly = false;
   let autoReviewSkipAvailability = false;
+  const quizSources: string[] = [];
+  let quizDecisions: string | undefined;
+  let quizArtistMap: string | undefined;
   const seen = new Set<string>();
 
   for (let i = 0; i < options.length; i++) {
     const option = options[i]!;
-    if (option !== '--master' && option !== '--skipped') {
+    if (option !== '--master' && option !== '--skipped' && !(quizCommand && option === '--source')) {
       requireValue(!seen.has(option), 'DUPLICATE_OPTION');
       seen.add(option);
     }
     if (option === '--config') {
       requireValue(typeof options[i + 1] === 'string' && !options[i + 1]!.startsWith('--'), 'CONFIG_PATH_REQUIRED');
       configFile = path.resolve(options[++i]!);
+    } else if (quizCommand && (option === '--target' || (quizCommand !== 'quiz_management_agent:status'
+      && ['--source', '--decisions', '--artist-map'].includes(option)))) {
+      const value = options[++i];
+      requireValue(value && !value.startsWith('--'), 'OPTION_VALUE_REQUIRED');
+      if (option === '--target') {
+        requireValue(value === 'production' || value === 'local' || value === 'local-test', 'INVALID_OPERATIONS_TARGET');
+        operationsTarget = value;
+      } else if (option === '--source') quizSources.push(path.resolve(value));
+      else if (option === '--decisions') quizDecisions = path.resolve(value);
+      else quizArtistMap = path.resolve(value);
     } else if (option === '--resume' && (RUN_COMMANDS.includes(command as any) || command === 'moving_master_skipped_new_agent:run')) {
       resume = true;
     } else if (option === '--restart' && RUN_COMMANDS.includes(command as any)) {
@@ -275,6 +291,16 @@ export async function main(args: string[]) {
   }
 
   const config = loadConfig(configFile);
+  if (quizCommand) {
+    const { runQuizManagement } = await import('./quiz-management-agent.ts');
+    const operation = quizCommand === 'quiz_management_agent:import' ? 'import'
+      : quizCommand === 'quiz_management_agent:audit' ? 'audit' : 'status';
+    requireValue(operation !== 'import' || operationsTarget === 'production', 'QUIZ_EXPLICIT_PRODUCTION_REQUIRED');
+    const result = await runQuizManagement(config, { operation, target: operationsTarget ?? 'production',
+      roots: quizSources, decisionsFile: quizDecisions, artistMapFile: quizArtistMap });
+    if (result.state === 'failed' || result.state === 'partially_completed') process.exitCode = 1;
+    return result;
+  }
   if (process.connected && process.env.FANRYVAL_DASHBOARD_CONFIG) {
     requireValue(launchConfigFingerprint(config) === process.env.FANRYVAL_DASHBOARD_CONFIG, 'DASHBOARD_CONFIGURATION_CHANGED');
   }
