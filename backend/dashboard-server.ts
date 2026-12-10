@@ -1,4 +1,5 @@
 import http from 'node:http';
+import fs from 'node:fs';
 import path from 'node:path';
 import type { AddressInfo } from 'node:net';
 import type { AgentConfig } from './config.ts';
@@ -9,7 +10,8 @@ import { buildControlCenterSnapshot, buildDashboardSnapshot } from './dashboard-
 import { CONTROL_CENTER_HTML } from './control-center-page.ts';
 import { agentHistory, findReport, supportsTarget } from './control-center-data.ts';
 import { launchAgent, launchCommand, launchOptions } from './control-center-launch.ts';
-import { agents, modes, reportErrors, reportMarkdown, safeId, targets } from './run-report.ts';
+import { agents, modes, reportErrors, reportMarkdown, safeId, safeRuntimePath, targets } from './run-report.ts';
+import { quizPreparationPath } from './quiz-preparation.ts';
 import type { AgentId, RunMode } from './run-report.ts';
 
 export interface DashboardServerOptions {
@@ -618,6 +620,7 @@ const launchMessages: Record<string, string> = {
   DATABASE_TARGET_NOT_CONFIGURED: 'The selected database target is missing or its URL does not match the environment.',
   LOCAL_TARGETS_SHARE_DATABASE: 'Local and Local Test resolve to the same database.',
   QUIZ_IMPORT_SOURCE_REQUIRED: 'Choose an approved quiz input file.',
+  QUIZ_PREPARE_SOURCE_REQUIRED: 'Enter a quiz document, spreadsheet, or folder path.',
   QUIZ_SOURCE_NOT_FOUND: 'The quiz input path does not exist or has the wrong type.',
   QUIZ_DECISIONS_NOT_FOUND: 'The quiz decisions file does not exist.',
   INVALID_QUIZ_PATH: 'Enter a valid local path.',
@@ -698,7 +701,7 @@ export function createDashboardRequestHandler(config: AgentConfig, root = projec
       }
       const id = url.searchParams.get('id');
       const format = url.searchParams.get('format');
-      if (route.endsWith('/artifact') && (!id || !safeId.test(id) || !['json', 'report', 'errors'].includes(format ?? ''))) {
+      if (route.endsWith('/artifact') && (!id || !safeId.test(id) || !['json', 'report', 'errors', 'review', 'draft'].includes(format ?? ''))) {
         return json(400, { code: 'INVALID_ARTIFACT_REQUEST' });
       }
       if (route.endsWith('/history')) {
@@ -711,6 +714,14 @@ export function createDashboardRequestHandler(config: AgentConfig, root = projec
       }
       const run = findReport(config, agent, target, mode, id!, root);
       if (!run) return json(404, { code: 'RUN_NOT_FOUND' });
+      if (format === 'review' || format === 'draft') {
+        if (agent !== 'quiz' || !run.details.reviewBatch || !run.sourceRunId) return json(404, { code: 'QUIZ_REVIEW_NOT_FOUND' });
+        const directory = quizPreparationPath(config, target, run.sourceRunId, root);
+        const artifact = safeRuntimePath(directory, format === 'review' ? 'review.json' : 'draft.json');
+        if (!fs.existsSync(artifact)) return json(404, { code: 'QUIZ_REVIEW_NOT_FOUND' });
+        if (format === 'draft') res.setHeader('Content-Disposition', 'attachment; filename="quiz-batch-draft.json"');
+        return send(200, 'application/json', fs.readFileSync(artifact, 'utf8'));
+      }
       if (format === 'json') return json(200, run);
       if (format === 'errors') return send(200, 'text/plain', reportErrors(run));
       return send(200, 'text/plain', run.artifacts.report ? reportMarkdown(run) : `Run ${run.runId}\n\nDomain report unavailable for this run.\n${run.summary}\n`);
