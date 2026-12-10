@@ -16,6 +16,10 @@ export interface SourceDocument {
 
 const formats = new Set(['.json', '.csv', '.tsv', '.xlsx', '.xlsm', '.xls', '.docx', '.txt', '.sql']);
 const maxBytes = 20 * 1024 * 1024;
+const difficulty = new Map([
+  ['dễ', 'easy'], ['trung bình', 'medium'], ['khó', 'hard'],
+  ['rất khó', 'very_hard'], ['fan cứng', 'true_fan'],
+]);
 const string = (value: unknown) => typeof value === 'string' && value.length ? value : undefined;
 const artistSelectors = (value: Record<string, unknown>) => ({
   artistId: string(value.artist_id),
@@ -89,6 +93,7 @@ function fromWorkbook(buffer: Buffer, extension: string, ref: Reference) {
       const options = ['A', 'B', 'C', 'D'].map(label => cell('Option ' + label));
       const englishOptions = ['A', 'B', 'C', 'D'].map(label => cell('Option ' + label + ' (English)'));
       const answer = string(cell('Correct answer'));
+      const level = string(cell('Difficulty'))?.trim();
       questions.push({
         ref: ref(name + '!row ' + (index + start + 1), string(cell('Question ID'))),
         artistId: string(cell('Artist ID')),
@@ -100,7 +105,7 @@ function fromWorkbook(buffer: Buffer, extension: string, ref: Reference) {
           question_vi: cell('Question (Vietnamese)'),
           options_vi: options,
           correct_option: correct,
-          level: string(cell('Difficulty')),
+          level: level ? (difficulty.get(normalize(level)) ?? level) : undefined,
           explanation_vi: string(cell('Explanation (Vietnamese)')),
           question_en: string(cell('Question (English)')),
           options_en: englishOptions.some(Boolean) ? englishOptions : undefined,
@@ -118,7 +123,7 @@ function fromLegacySql(text: string, ref: Reference) {
   const questions: SourceQuestion[] = [];
   const issues: string[] = [];
   const block = /^WITH (source\w*)\(question_vi,\s*options_vi,\s*correct_option,\s*explanation_vi,\s*level\) AS \(\s*VALUES\s*([\s\S]*?)^\)\s*INSERT INTO public\.quiz_questions\s*\([^)]*\)\s*SELECT\s*'([a-f0-9-]+)'::uuid,\s*question_vi,\s*question_vi,\s*options_vi,\s*options_vi,\s*correct_option,\s*explanation_vi,\s*explanation_vi,\s*level\s*FROM \1\b/gim;
-  const row = /\(\s*\$q\$([\s\S]*?)\$q\$\s*,\s*jsonb_build_array\(([\s\S]*?)\)\s*,\s*(\d+)\s*,\s*\$q\$([\s\S]*?)\$q\$\s*,\s*'(easy|medium|hard)'\s*\)/g;
+  const row = /\(\s*\$q\$([\s\S]*?)\$q\$\s*,\s*jsonb_build_array\(([\s\S]*?)\)\s*,\s*(\d+)\s*,\s*\$q\$([\s\S]*?)\$q\$\s*,\s*'(easy|medium|hard|very_hard|true_fan)'\s*\)/g;
   let parsedBlocks = 0;
   for (const match of text.matchAll(block)) {
     parsedBlocks++;
@@ -169,7 +174,6 @@ function fromProse(lines: string[], ref: Reference, mapping: Record<string, unkn
   });
   const previous = lines.slice(0, starts[0]?.index ?? 0).filter(line => line.trim());
   const implicitArtist = previous[0]?.match(/^[\p{L}\p{M}\d .-]{2,36}$/u)?.[0];
-  const difficulty = { 'dễ': 'easy', 'trung bình': 'medium', 'khó': 'hard' } as Record<string, string>;
   for (const [offset, start] of starts.entries()) {
     const body = lines.slice(start.index + 1, starts[offset + 1]?.index)
       .filter(line => line.trim() && !/^\s*(PHẦN\b|[^\p{L}]*LEVEL\b)/iu.test(line));
@@ -181,8 +185,8 @@ function fromProse(lines: string[], ref: Reference, mapping: Record<string, unkn
     const key = body.map(line => /Đáp án\s*:\s*([A-D])(?:[.)\s]|$)/iu.exec(line)).find(Boolean)?.[1]?.toUpperCase();
     const answer = key ?? (marked.length === 1 ? marked[0]![1] : undefined);
     const explanation = body.map(line => /Giải thích\s*:\s*(.*)/iu.exec(line)).find(Boolean)?.[1];
-    const artistHeading = /^(.*?)\s+[—–-]\s+(DỄ|TRUNG BÌNH|KHÓ)\b/iu.exec(start.suffix)
-      ?? /^(.*?)\s+[—–-]\s+(DỄ|TRUNG BÌNH|KHÓ)(?=\s|$)/iu.exec(start.suffix);
+    const artistHeading = /^(.*?)\s+[—–-]\s+(DỄ|TRUNG BÌNH|KHÓ|RẤT KHÓ|FAN CỨNG)\b/iu.exec(start.suffix)
+      ?? /^(.*?)\s+[—–-]\s+(DỄ|TRUNG BÌNH|KHÓ|RẤT KHÓ|FAN CỨNG)(?=\s|$)/iu.exec(start.suffix);
     const prompt = [
       ...(artistHeading || !start.suffix || (start.isLabel && firstOption > 0) ? [] : [start.suffix]),
       ...body.slice(0, Math.max(0, firstOption)),
@@ -200,7 +204,7 @@ function fromProse(lines: string[], ref: Reference, mapping: Record<string, unkn
         options_vi: options.map(item => item[2]!.replace(/\s*✅\s*$/u, '').trim()),
         correct_option: answer ? 'ABCD'.indexOf(answer) : -1,
         explanation_vi: explanation,
-        level: artistHeading ? difficulty[normalize(artistHeading[2]!)] : undefined,
+        level: artistHeading ? difficulty.get(normalize(artistHeading[2]!)) : undefined,
       },
     });
   }

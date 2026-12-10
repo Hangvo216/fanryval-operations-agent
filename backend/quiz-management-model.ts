@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 
 export const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
-export const levels = ['easy', 'medium', 'hard'];
+export const levels = ['easy', 'medium', 'hard', 'very_hard', 'true_fan'];
 export const hash = (text: string | Buffer) => createHash('sha256').update(text).digest('hex');
 export const object = (value: unknown): Record<string, unknown> =>
   value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
