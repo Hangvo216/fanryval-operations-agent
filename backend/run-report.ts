@@ -93,7 +93,12 @@ export function normalizeResult(report: RunReport, result: Record<string, any>) 
   let errors: number | null = null;
   switch (report.agent) {
     case 'quiz': {
-      if (report.mode === 'dry-run') {
+      if (raw === 'prepared' && report.mode === 'dry-run') {
+        evidence(details, result.counts, ['received', 'ready', 'needsReview', 'excluded', 'suggestedEdits']);
+        details.reviewBatch = true;
+        status = 'succeeded';
+        summary = `${details.received ?? 0} questions prepared for review`;
+      } else if (report.mode === 'dry-run') {
         evidence(details, result.counts, ['sourceDocuments', 'productionRecords', 'masterQuestions', 'findings']);
         status = raw === 'reconciled' ? 'succeeded' : 'unknown';
         if (status === 'succeeded') summary = 'Quiz audit completed';

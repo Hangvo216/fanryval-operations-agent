@@ -27,6 +27,19 @@ Import makes no schema changes. It inserts into an existing quiz for the resolve
 
 In the Control Center, open **Quiz Agent** to see run status and history. **Launch** offers a read-only audit on any database target and an import of an approved source file into existing Production quizzes. The launch form can use a review decisions file and generates the matching CLI command. Production import requires confirmation in the form.
 
+### Prepare and review a batch
+
+1. Choose **Prepare batch** and enter a quiz document, spreadsheet, or folder. Select Production when reviewing for a Production import. Preparation reads the selected database and compares the source with its captured documents and live questions.
+2. Open **Review batch** from the finished run or Dry run history. Exact matches are excluded from the draft. Similar questions show both versions and the fingerprints needed for a review decisions file. Leave unresolved matches for review, or pass reviewed decisions to both preparation and import.
+3. Review the suggested Vietnamese copy edits and approve the versions you want. The automatic checks cover whitespace, punctuation, selected spelling patterns, repeated words, answer choices, answer clues, and difficulty labels. The workflow flags content issues for human review. Download the editable draft to resolve flags or supply missing language fields, then explicitly set `approved: true` on each resolved question you approve.
+4. Download the approved JSON and supply its path to **Import approved questions**. Preparing and approving a batch writes files locally. The import remains a separate Production action.
+
+```powershell
+npm run quiz_management_agent:prepare -- --target production --source "C:/private/quiz-sources"
+```
+
+The CLI returns the editable draft path. Use `--artist-map` for documents that need name mapping and `--decisions` for reviewed question pairs.
+
 ## Source formats and approval
 
 - JSON supports an array of rows or an object with `questions` and document-level artist selectors. Specify `artist_id` (preferred), `artist_slug`, or exact `artist_name`. A row can also include `quiz_id` and a `question_id` for source provenance and comparison. New database IDs are issued by the agent.

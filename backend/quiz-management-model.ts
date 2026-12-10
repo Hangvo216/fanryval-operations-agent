@@ -12,6 +12,7 @@ export interface SourceRef {
   location: string;
   questionId?: string;
   originalDocument?: string;
+  questionNumber?: string;
 }
 
 export interface SourceQuestion {

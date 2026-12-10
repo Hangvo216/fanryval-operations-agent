@@ -63,12 +63,22 @@ function fromJson(buffer: Buffer, ref: Reference): SourceQuestion[] {
     const row = object(value);
     return {
       ...artistSelectors({ ...document, ...row }),
-      ref: ref('/questions/' + index, string(row.question_id)),
+      ref: { ...ref('/questions/' + index, string(row.question_id)), questionNumber: questionNumber(row.original_number ?? row.number) },
       approved: row.approved === true,
       payload: row.payload ?? payloadFromRow(row),
     };
   });
 }
+
+function questionNumber(value: unknown) {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? String(value) : string(value);
+}
+
+const vietnameseHeaders = new Map([
+  ['Nghệ sĩ', 'Artist'], ['Câu gốc', 'Question number'], ['Độ khó', 'Difficulty'],
+  ['Câu hỏi', 'Question (Vietnamese)'], ['A', 'Option A'], ['B', 'Option B'], ['C', 'Option C'], ['D', 'Option D'],
+  ['Đáp án', 'Correct option'], ['Nội dung đáp án', 'Correct answer'], ['Giải thích', 'Explanation (Vietnamese)'],
+]);
 
 function fromWorkbook(buffer: Buffer, extension: string, ref: Reference) {
   // raw keeps CSV numbers, option labels and date-like text from being auto-converted.
@@ -82,9 +92,13 @@ function fromWorkbook(buffer: Buffer, extension: string, ref: Reference) {
     const start = utils.decode_range(sheet['!ref']).s.r;
     const rows = utils.sheet_to_json<string[]>(sheet, { header: 1, defval: '', raw: false });
     const labels = ['Question (Vietnamese)', 'Option A', 'Option B', 'Option C', 'Option D', 'Correct option'];
-    const headerIndex = rows.findIndex(row => labels.every(label => row.some(value => String(value).trim() === label)));
+    const getHeader = (row: string[]) => {
+      const cells = row.map(value => String(value).trim());
+      return cells.includes('Câu hỏi') && cells.includes('Đáp án') ? cells.map(value => vietnameseHeaders.get(value) ?? value) : cells;
+    };
+    const headerIndex = rows.findIndex(row => labels.every(label => getHeader(row).includes(label)));
     if (headerIndex < 0) continue;
-    const header = rows[headerIndex]!.map(value => String(value).trim());
+    const header = getHeader(rows[headerIndex]!);
     for (const [index, row] of rows.entries()) {
       if (index <= headerIndex || row.every(value => value === '')) continue;
       const cell = (key: string) => row[header.indexOf(key)];
@@ -95,7 +109,8 @@ function fromWorkbook(buffer: Buffer, extension: string, ref: Reference) {
       const answer = string(cell('Correct answer'));
       const level = string(cell('Difficulty'))?.trim();
       questions.push({
-        ref: ref(name + '!row ' + (index + start + 1), string(cell('Question ID'))),
+        ref: { ...ref(name + '!row ' + (index + start + 1), string(cell('Question ID'))),
+          questionNumber: questionNumber(cell('Question number')) },
         artistId: string(cell('Artist ID')),
         artistName: string(cell('Artist')),
         quizId: string(cell('Quiz ID')),
@@ -170,7 +185,7 @@ function fromProse(lines: string[], ref: Reference, mapping: Record<string, unkn
   const questions: SourceQuestion[] = [];
   const starts = lines.flatMap((line, index) => {
     const heading = /^(?:[^\p{L}\p{N}]*Câu\s+(\d+)\b\s*[:.)–—-]?\s*|(\d+)[.)]\s*)(.*)$/iu.exec(line.trim());
-    return heading ? [{ index, isLabel: Boolean(heading[1]), suffix: heading[3]! }] : [];
+    return heading ? [{ index, isLabel: Boolean(heading[1]), number: heading[1] ?? heading[2], suffix: heading[3]! }] : [];
   });
   const previous = lines.slice(0, starts[0]?.index ?? 0).filter(line => line.trim());
   const implicitArtist = previous[0]?.match(/^[\p{L}\p{M}\d .-]{2,36}$/u)?.[0];
@@ -196,7 +211,7 @@ function fromProse(lines: string[], ref: Reference, mapping: Record<string, unkn
       ...artistSelectors(mapping),
       artistName: string(mapping.artist_name) ?? artistHeading?.[1]?.trim() ?? implicitArtist,
       approved: false,
-      ref: ref('paragraph/line ' + (start.index + 1)),
+      ref: { ...ref('paragraph/line ' + (start.index + 1)), questionNumber: start.number },
       ...(labels !== 'ABCD' || !answer || (marked.length > 0 && (marked.length !== 1 || marked[0]![1] !== answer))
         ? { issue: 'unrecognized_prose_question_structure' } : {}),
       payload: {

@@ -13,8 +13,9 @@ import { quizInventory, reconcileQuiz, sourceKey, supersededVersions } from './q
 import type { ReviewedPairs } from './quiz-management-reconcile.ts';
 import { discoverSources, readSource } from './quiz-management-sources.ts';
 import type { SourceDocument } from './quiz-management-sources.ts';
+import { buildQuizPreparation, saveQuizPreparation } from './quiz-preparation.ts';
 
-type Operation = 'audit' | 'import' | 'status';
+type Operation = 'audit' | 'prepare' | 'import' | 'status';
 export interface QuizOptions {
   operation: Operation;
   target: Target;
@@ -305,6 +306,7 @@ export async function runQuizManagement(config: AgentConfig, options: QuizOption
   if (operation === 'import' && (target !== 'production' || !options.roots.length)) {
     throw new AgentError('QUIZ_EXPLICIT_PRODUCTION_AND_SOURCES_REQUIRED');
   }
+  if (operation === 'prepare' && !options.roots.length) throw new AgentError('QUIZ_PREPARE_SOURCE_REQUIRED');
   const state = storagePaths(config).stateDirectory;
   const base = path.join(state, 'quiz_management_agent', target);
   if (path.relative(state, resolvePhysical(base)) !== path.relative(state, base)) {
@@ -333,11 +335,12 @@ export async function runQuizManagement(config: AgentConfig, options: QuizOption
     if (fs.existsSync(identityFile) && read<{ identity: string }>(identityFile).identity !== identity) {
       throw Error('QUIZ_STATE_DATABASE_CHANGED');
     }
-    if (!fs.existsSync(identityFile)) save(identityFile, { identity });
+    if (operation !== 'prepare' && !fs.existsSync(identityFile)) save(identityFile, { identity });
     const mappings = options.artistMapFile ? object(read(options.artistMapFile)) : {};
     const decisionsFile = privatePath(base, 'review-decisions.json');
     const decisions = readDecisions(options.decisionsFile ?? (fs.existsSync(decisionsFile) ? decisionsFile : undefined));
     const selected = discoverSources(options.roots, state).map(filename => readSource(config, filename, mappings));
+    if (operation === 'prepare' && !selected.length) throw new AgentError('QUIZ_NO_SOURCE_FILES_DISCOVERED');
     const sourceFile = privatePath(base, 'sources.json');
     const archive = new Map<string, SourceDocument>();
     if (fs.existsSync(sourceFile)) {
@@ -362,6 +365,13 @@ export async function runQuizManagement(config: AgentConfig, options: QuizOption
     client = await connectQuizDatabase(config, url);
     await beginQuizTransaction(client, operation === 'import');
     let snapshot = await readQuizSnapshot(client);
+    if (operation === 'prepare') {
+      await client.query('COMMIT');
+      const model = reconcileQuiz(snapshot, documents.flatMap(doc => doc.questions), masters, decisions, now());
+      const review = buildQuizPreparation(selected, snapshot, model, decisions);
+      const draft = saveQuizPreparation(config, target, id, review);
+      return { target, state: 'prepared', reportId: id, counts: review.counts, draft };
+    }
     const history = priorBatches(base, identity, snapshot, operation === 'import')
       .filter(entry => entry.record.batchId !== id);
     // Persist sources before any commit so crash recovery keeps the original references.

@@ -14,7 +14,7 @@ import { agents, failReport, newRunId, reportDirectory, runReport, safeCode, saf
 import type { AgentId, RunMode } from './run-report.ts';
 
 export const launchOptions = {
-  quiz: { actions: ['audit', 'import'], modes: ['dry-run', 'live'], defaultMode: 'dry-run' },
+  quiz: { actions: ['audit', 'prepare', 'import'], modes: ['dry-run', 'live'], defaultMode: 'dry-run' },
   weekly: { actions: ['run', 'resume', 'watch'], modes: ['live'], defaultMode: 'live' },
   movement: { actions: ['run', 'resume', 'retry'], modes: ['dry-run', 'live'], defaultMode: 'dry-run' },
   pulse: { actions: ['run', 'retry', 'watch'], modes: ['dry-run', 'live'], defaultMode: 'dry-run' },
@@ -35,7 +35,7 @@ export function launchCommand(input: any, root = projectRoot) {
   requireValue((launchOptions[agent].modes as readonly string[]).includes(mode), 'UNSUPPORTED_LAUNCH_MODE');
   requireValue(input.confirmProduction === undefined || typeof input.confirmProduction === 'boolean', 'INVALID_LAUNCH_REQUEST');
   requireValue(target !== 'production' || mode !== 'live' || input.confirmProduction === true, 'PRODUCTION_CONFIRMATION_REQUIRED');
-  requireValue(action === 'run' || action === 'audit' || mode === 'live', 'LIVE_MODE_REQUIRED_FOR_ACTION');
+  requireValue(action === 'run' || action === 'audit' || action === 'prepare' || mode === 'live', 'LIVE_MODE_REQUIRED_FOR_ACTION');
   requireValue(input.workflow === undefined || (agent === 'movement' && ['all', 'move-to-master', 'move-to-skipped-new'].includes(input.workflow)), 'INVALID_WORKFLOW');
   requireValue(agent === 'quiz' || (input.source === undefined && input.decisions === undefined), 'INVALID_LAUNCH_REQUEST');
   const args: string[] = [];
@@ -43,7 +43,7 @@ export function launchCommand(input: any, root = projectRoot) {
   let decisions: string | undefined;
   if (agent === 'quiz') {
     requireValue(action !== 'import' || target === 'production', 'QUIZ_EXPLICIT_PRODUCTION_REQUIRED');
-    requireValue(action === 'audit' ? mode === 'dry-run' : mode === 'live', 'UNSUPPORTED_LAUNCH_MODE');
+    requireValue(action === 'import' ? mode === 'live' : mode === 'dry-run', 'UNSUPPORTED_LAUNCH_MODE');
     const localPath = (value: unknown) => {
       if (value === undefined) return undefined;
       requireValue(typeof value === 'string' && value.trim() && value.length <= 2_048 && !/[\p{Cc}\p{Zl}\p{Zp}]/u.test(value), 'INVALID_QUIZ_PATH');
@@ -52,6 +52,7 @@ export function launchCommand(input: any, root = projectRoot) {
     source = localPath(input.source);
     decisions = localPath(input.decisions);
     requireValue(action !== 'import' || source, 'QUIZ_IMPORT_SOURCE_REQUIRED');
+    requireValue(action !== 'prepare' || source, 'QUIZ_PREPARE_SOURCE_REQUIRED');
     args.push(`quiz_management_agent:${action}`, '--target', target);
     if (source) args.push('--source', source);
     if (decisions) args.push('--decisions', decisions);
@@ -96,7 +97,7 @@ async function validatePrerequisites(config: AgentConfig, launch: ReturnType<typ
   if (agent === 'quiz') {
     if (launch.source) {
       const source = fs.lstatSync(launch.source, { throwIfNoEntry: false });
-      requireValue(source?.isFile() || (action === 'audit' && source?.isDirectory()), 'QUIZ_SOURCE_NOT_FOUND');
+      requireValue(source?.isFile() || (action !== 'import' && source?.isDirectory()), 'QUIZ_SOURCE_NOT_FOUND');
     }
     if (launch.decisions) requireValue(fs.lstatSync(launch.decisions, { throwIfNoEntry: false })?.isFile(), 'QUIZ_DECISIONS_NOT_FOUND');
   } else if (agent === 'weekly') {

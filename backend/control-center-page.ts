@@ -42,6 +42,9 @@ export const CONTROL_CENTER_HTML = String.raw`<!doctype html>
   .command input { width:100%; margin:6px 0; padding:9px; background:var(--page); color:var(--text); border:1px solid var(--line);
     border-radius:6px; font: 0.85rem/1.5 ui-monospace,monospace; }
   pre { white-space:pre-wrap; overflow-wrap:anywhere; background:var(--page); padding:16px; border-radius:6px; margin-bottom:0; }
+  .quiz-review { border-top:1px solid var(--line); padding:16px 0; }
+  .quiz-review-copy { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+  @media (max-width:600px) { .quiz-review-copy { grid-template-columns:1fr; } }
   @media (max-width:850px) { main { padding:25px 15px; } .stats { grid-template-columns:repeat(3,1fr); } }
   @media (max-width:400px) { .stats,.fields { grid-template-columns:repeat(2,1fr); } .stat { padding:8px; } }
 </style>
@@ -98,7 +101,7 @@ const format = new Intl.DateTimeFormat('en-US', { timeZone:'America/New_York', y
 const labels = { production:'Production', local:'Local', 'local-test':'Local Test', live:'Live', 'dry-run':'Dry run', test:'Test', fixture:'Fixture',
   failed:'Failed', warning:'Warning', overdue:'Overdue', healthy:'Healthy', unknown:'Unknown', running:'Running', 'not-running':'Not running',
   run:'Run now', resume:'Resume', retry:'Retry failed', watch:'Start watcher', stop:'Request graceful stop',
-  audit:'Audit sources', import:'Import approved questions' };
+  audit:'Audit sources', prepare:'Prepare batch', import:'Import approved questions' };
 let snapshot, refreshId = 0, detailId = 0, commandId = 0, selectedAgent;
 function element(tag, text, cls) {
   const node = document.createElement(tag);
@@ -186,6 +189,7 @@ function render() {
       action('Error log',latest && (() => showArtifact(row,target,latest,'errors'))),
       action('History',row.supported && (() => showHistory(row,target,row.agent === 'quiz' ? row.latest?.mode ?? 'dry-run' : 'live'))),
       action('Launch',row.agent === 'qa' ? null : () => showLaunch(row)));
+    if (row.agent === 'quiz' && latest?.details?.reviewBatch) actions.append(action('Review batch',() => showQuizReview(row,target,latest)));
     if (row.agent === 'weekly') {
       const details = element('a','Details'); details.href = '/weekly-sync?target=' + encodeURIComponent(target); actions.append(details);
     }
@@ -215,6 +219,96 @@ function detail(title) {
 }
 function artifactUrl(row,target,run,format) {
   return '/api/control-center/artifact?' + new URLSearchParams({ agent:row.agent,target, id:run.runId,mode:run.mode,format });
+}
+function quizReviewText(payload) {
+  const index = payload.correct_option;
+  return [payload.question_vi || '(Missing question)',
+    ...(Array.isArray(payload.options_vi) ? payload.options_vi.map((choice,i) => String.fromCharCode(65 + i) + '. ' + (choice ?? '')) : []),
+    'Correct choice: ' + (Number.isInteger(index) && index >= 0 && index < 4 ? String.fromCharCode(65 + index) : 'Missing'),
+    'Difficulty: ' + (payload.level || 'Missing'), payload.explanation_vi].filter(Boolean).join('\n');
+}
+function quizReviewCard(item, selected, updateSelection) {
+  const card = element('section',null,'quiz-review');
+  card.append(element('strong',item.artist + ' · ' + (item.source.number ? 'Q' + item.source.number : item.source.location)));
+  card.append(element('p',item.source.file + ' · ' + ({ ready:'Ready for approval', review:'Needs review', excluded:'Excluded duplicate' })[item.disposition],'muted'));
+  const comparison = element('div',null,'quiz-review-copy');
+  for (const [label,payload] of [['Original',item.edit.original],[item.edit.changed ? 'Suggested copy edit' : 'Draft',item.edit.suggested]]) {
+    const column = element('div');
+    column.append(element('strong',label),element('pre',quizReviewText(payload)));
+    comparison.append(column);
+  }
+  card.append(comparison);
+  for (const note of item.notes) card.append(element('p',note,'warning'));
+  for (const {reason,question} of item.matches) {
+    const entry = element('details');
+    const location = question.productionId ? 'Database question ' + question.productionId
+      : [question.source?.file,question.source?.number ? 'Q' + question.source.number : question.source?.location].filter(Boolean).join(' · ');
+    entry.append(element('summary',reason.replaceAll('_',' ') + ' · ' + location),element('pre',quizReviewText(question.payload)));
+    if (item.artistId) entry.append(element('pre','Artist ID: ' + item.artistId + '\nFingerprints: ' + item.fingerprint + '\n' + question.fingerprint));
+    card.append(entry);
+  }
+  if (item.disposition === 'ready') {
+    const label = element('label',null,'inline');
+    const checkbox = element('input'); checkbox.type = 'checkbox'; checkbox.checked = selected.has(item.index);
+    checkbox.onchange = () => {
+      if (checkbox.checked) selected.add(item.index);
+      else selected.delete(item.index);
+      updateSelection();
+    };
+    label.append(checkbox,document.createTextNode('Approve this version')); card.append(label);
+  }
+  return card;
+}
+async function showQuizReview(row,target,run,back) {
+  const id = detail('Quiz Agent · Review batch');
+  try {
+    const response = await fetch(artifactUrl(row,target,run,'review'));
+    if (!response.ok) throw new Error();
+    const data = await response.json();
+    if (id !== detailId) return;
+    const chosen = new Set();
+    const tools = element('div',null,'actions');
+    if (back) tools.append(action('Back to history',back));
+    const draft = element('a','Download editable draft');
+    draft.href = artifactUrl(row,target,run,'draft'); draft.download = 'quiz-batch-draft.json';
+    const approved = action('Download approved questions',() => {
+      const questions = data.questions.filter(item => item.disposition === 'ready' && chosen.has(item.index))
+        .map(item => ({ ...item.draft, approved:true }));
+      if (!questions.length) return;
+      const url = URL.createObjectURL(new Blob([JSON.stringify({ questions },null,2)],{ type:'application/json' }));
+      const link = element('a'); link.href = url; link.download = 'quiz-batch-approved.json'; link.click();
+      setTimeout(() => URL.revokeObjectURL(url),1000);
+    });
+    const selectionCount = element('span','');
+    const filter = element('select'); filter.setAttribute('aria-label','Review filter');
+    for (const [value,label] of [['all','All questions'],['ready','Ready for approval'],['review','Needs review'],['excluded','Excluded duplicates']]) {
+      const option = element('option',label); option.value = value; filter.append(option);
+    }
+    const rows = element('div');
+    const pages = element('div',null,'actions');
+    const updateSelection = () => {
+      approved.disabled = chosen.size === 0;
+      selectionCount.textContent = chosen.size + ' selected';
+    };
+    let page = 0;
+    const renderPage = () => {
+      const filtered = data.questions.filter(item => filter.value === 'all' || item.disposition === filter.value);
+      rows.replaceChildren(...filtered.slice(page * 20,(page + 1) * 20).map(item => quizReviewCard(item,chosen,updateSelection)));
+      if (!rows.children.length) rows.append(element('p','No questions in this view.','muted'));
+      pages.replaceChildren();
+      if (page > 0) pages.append(action('Previous page',() => { page--; renderPage(); }));
+      if ((page + 1) * 20 < filtered.length) pages.append(action('Next page',() => { page++; renderPage(); }));
+    };
+    tools.append(draft,approved,selectionCount,filter);
+    filter.onchange = () => { page = 0; renderPage(); };
+    const summary = element('p',data.counts.ready + ' ready · ' + data.counts.needsReview + ' need review · ' + data.counts.excluded + ' excluded','launch-note');
+    const guidance = element('p','Approve reviewed versions here. Resolve copy and content flags in the draft, or supply reviewed duplicate decisions and prepare again. Import the approved JSON separately.','muted');
+    $('detail-content').replaceChildren(summary,guidance,tools,rows,pages);
+    for (const issue of data.sourceIssues) summary.append(element('small',issue.file + ': ' + issue.issues.join(', '),'warning'));
+    updateSelection(); renderPage();
+  } catch {
+    if (id === detailId) $('detail-content').replaceChildren(element('p','Quiz review unavailable. Refresh and try again.','warning'));
+  }
 }
 async function showArtifact(row,target,run,format,back) {
   const id = detail(row.name + ' · ' + (format === 'errors' ? 'Error log' : 'Report'));
@@ -254,6 +348,7 @@ async function showHistory(row,target,mode,offset = 0) {
     for (const run of runs) {
       const links = element('div',null,'actions'); const back = () => showHistory(row,target,mode,offset);
       links.append(action('Report',() => showArtifact(row,target,run,'report',back)),action('Error log',() => showArtifact(row,target,run,'errors',back)));
+      if (row.agent === 'quiz' && run.details?.reviewBatch) links.append(action('Review batch',() => showQuizReview(row,target,run,back)));
       tableRow(body,[element('time',time(run.startedAt),'nowrap'),labels[run.target],labels[run.mode],run.kind === 'watcher' ? 'Watcher · ' + run.status : run.status,duration(run.durationMs),run.summary,links]);
     }
     const pages = element('div',null,'dialog-actions');
@@ -284,7 +379,8 @@ async function updateCommand() {
     const response = await fetch('/api/control-center/command?' + new URLSearchParams(launchSelection()));
     if (!response.ok) {
       const { code } = await response.json();
-      throw new Error(code === 'QUIZ_IMPORT_SOURCE_REQUIRED' ? 'Enter an approved source path' : 'Command unavailable');
+      throw new Error(code === 'QUIZ_IMPORT_SOURCE_REQUIRED' ? 'Enter an approved source path'
+        : code === 'QUIZ_PREPARE_SOURCE_REQUIRED' ? 'Enter a source path' : 'Command unavailable');
     }
     const { command, customConfig } = await response.json();
     if (id !== commandId) return;
@@ -303,18 +399,19 @@ function launchFields() {
     const selectedTarget = $('launch-target').value;
     options($('launch-target'),action === 'import' ? ['production'] : ['local','local-test','production']);
     if ([...$('launch-target').options].some(opt => opt.value === selectedTarget)) $('launch-target').value = selectedTarget;
-    $('quiz-source').required = action === 'import';
+    $('quiz-source').required = action !== 'audit';
     $('launch-note').textContent = action === 'import'
       ? 'Enter an approved source file. Each artist needs an existing production quiz.'
-      : 'Audit is read-only in the database. Leave the source blank to recheck previously captured sources.';
+      : action === 'prepare' ? 'Compare a source file or folder with captured sources and the selected database, then review the local draft.'
+        : 'Audit is read-only in the database. Leave the source blank to recheck previously captured sources.';
   }
-  options($('launch-mode'),action === 'run' ? choices.modes : [action === 'audit' ? 'dry-run' : 'live']);
+  options($('launch-mode'),action === 'run' ? choices.modes : [['audit','prepare'].includes(action) ? 'dry-run' : 'live']);
   if ([...$('launch-mode').options].some(opt => opt.value === selectedMode)) $('launch-mode').value = selectedMode;
   if (selectedAgent.agent === 'marketing' && action === 'run') disabledOption($('launch-mode'),'Dry run (pending verification)');
   const confirm = $('launch-target').value === 'production' && $('launch-mode').value === 'live';
   $('confirm-row').hidden = !confirm; $('confirm').checked = false; $('confirm').required = confirm;
   $('submit-launch').textContent = action === 'stop' ? 'Request stop'
-    : action === 'audit' ? 'Run audit' : action === 'import' ? 'Import questions' : 'Launch';
+    : action === 'audit' ? 'Run audit' : action === 'prepare' ? 'Prepare batch' : action === 'import' ? 'Import questions' : 'Launch';
   void updateCommand();
 }
 function showLaunch(row) {
@@ -322,6 +419,7 @@ function showLaunch(row) {
   $('launch-title').textContent = 'Launch ' + row.name;
   const config = snapshot.launchOptions[row.agent];
   options($('launch-target'),row.agent === 'marketing' ? ['local'] : ['local','local-test','production']);
+  if (row.agent === 'quiz') $('launch-target').value = snapshot.target;
   if (row.agent === 'marketing') disabledOption($('launch-target'),'Production (unverified)');
   options($('launch-action'),config.actions); options($('launch-mode'),config.modes); $('launch-mode').value = config.defaultMode;
   $('workflow-row').hidden = row.agent !== 'movement'; $('workflow').value = 'all'; $('launch-feedback').textContent = '';

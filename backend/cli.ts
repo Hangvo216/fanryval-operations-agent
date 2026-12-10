@@ -49,7 +49,7 @@ import {
 } from './skipped-new-auto-review-agent.ts';
 
 const PULSE_COMMANDS = ['pulse_import_agent:run', 'pulse_import_agent:watch', 'pulse_import_agent:status'] as const;
-const QUIZ_COMMANDS = ['quiz_management_agent:audit', 'quiz_management_agent:import', 'quiz_management_agent:status'] as const;
+const QUIZ_COMMANDS = ['quiz_management_agent:audit', 'quiz_management_agent:prepare', 'quiz_management_agent:import', 'quiz_management_agent:status'] as const;
 const QA_COMMANDS = [
   'qa_agent:run',
   'qa_agent:status',
@@ -296,14 +296,13 @@ export async function main(args: string[]) {
   }
   if (quizCommand) {
     const { runQuizManagement } = await import('./quiz-management-agent.ts');
-    const operation = quizCommand === 'quiz_management_agent:import' ? 'import'
-      : quizCommand === 'quiz_management_agent:audit' ? 'audit' : 'status';
+    const operation = quizCommand.slice('quiz_management_agent:'.length) as 'audit' | 'prepare' | 'import' | 'status';
     requireValue(operation !== 'import' || operationsTarget === 'production', 'QUIZ_EXPLICIT_PRODUCTION_REQUIRED');
     const target = operationsTarget ?? 'production';
     const execute = () => runQuizManagement(config, { operation, target,
       roots: quizSources, decisionsFile: quizDecisions, artistMapFile: quizArtistMap });
     const result = operation === 'status' ? await execute() : await trackRun(config,
-      { agent: 'quiz', target, mode: operation === 'audit' ? 'dry-run' : 'live', trigger: 'cli' }, execute);
+      { agent: 'quiz', target, mode: operation === 'import' ? 'live' : 'dry-run', trigger: 'cli' }, execute);
     if (result.state === 'failed' || result.state === 'partially_completed') process.exitCode = 1;
     return result;
   }
