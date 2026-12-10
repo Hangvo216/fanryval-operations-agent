@@ -1,4 +1,4 @@
-import { compare, decisionKey, hash, normalize, object, payloadHash, resolveArtist, validatePayload } from './quiz-management-model.ts';
+import { compare, decisionKey, hash, levels, normalize, object, payloadHash, resolveArtist, validatePayload } from './quiz-management-model.ts';
 import type { Decision, Finding, Master, MasterQuestion, Snapshot, SourceQuestion, Version } from './quiz-management-model.ts';
 
 export const sourceKey = (source: NonNullable<Version['ref']>) => JSON.stringify([source.filename, source.sha256, source.location]);
@@ -236,10 +236,11 @@ export function reconcileQuiz(
 }
 
 export function quizInventory(masters: Iterable<Master>, snapshot: Snapshot) {
+  const emptyDifficultyDistribution = { ...Object.fromEntries(levels.map(level => [level, 0])), unknown: 0 };
   return [...masters].sort((a, b) => a.artistId.localeCompare(b.artistId)).map(master => {
     const questions = master.questions;
     const production = snapshot.questions.filter(row => row.artist_id === master.artistId);
-    const difficultyDistribution: Record<string, number> = { easy: 0, medium: 0, hard: 0, unknown: 0 };
+    const difficultyDistribution: Record<string, number> = { ...emptyDifficultyDistribution };
     for (const question of questions) {
       const level = validatePayload(question.payload)?.level ?? 'unknown';
       difficultyDistribution[level] = (difficultyDistribution[level] ?? 0) + 1;
