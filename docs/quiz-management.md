@@ -23,6 +23,10 @@ npm run quiz_management_agent:import -- --target production --source "C:/private
 
 Import makes no schema changes. It inserts into an existing quiz for the resolved artist. If the artist has multiple quizzes, provide the intended `quiz_id`. A missing quiz is a blocker.
 
+## Dashboard
+
+In the Control Center, open **Quiz Agent** to see run status and history. **Launch** offers a read-only audit on any database target and an import of an approved source file into existing Production quizzes. The launch form can use a review decisions file and generates the matching CLI command. Production import requires confirmation in the form.
+
 ## Source formats and approval
 
 - JSON supports an array of rows or an object with `questions` and document-level artist selectors. Specify `artist_id` (preferred), `artist_slug`, or exact `artist_name`. A row can also include `quiz_id` and a `question_id` for source provenance and comparison. New database IDs are issued by the agent.

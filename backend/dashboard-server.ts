@@ -603,8 +603,11 @@ function parseFilter(url: URL): DashboardFilter {
   return { mode, target, ...(week ? { week } : {}) };
 }
 
-function formatCliCommand(input: Parameters<typeof launchCommand>[0]) {
-  return ['node', 'backend/cli.ts', ...launchCommand(input).args].join(' ');
+function formatCliCommand(input: Parameters<typeof launchCommand>[0], root = projectRoot) {
+  const launch = launchCommand(input, root);
+  const args = launch.args.map(arg => arg === launch.source || arg === launch.decisions
+    ? "'" + arg.replace(/['‘’]/g, quote => quote + quote) + "'" : arg);
+  return ['node', 'backend/cli.ts', ...args].join(' ');
 }
 
 const launchMessages: Record<string, string> = {
@@ -614,6 +617,10 @@ const launchMessages: Record<string, string> = {
   PRODUCTION_CONFIRMATION_REQUIRED: 'Confirm live execution on Production.',
   DATABASE_TARGET_NOT_CONFIGURED: 'The selected database target is missing or its URL does not match the environment.',
   LOCAL_TARGETS_SHARE_DATABASE: 'Local and Local Test resolve to the same database.',
+  QUIZ_IMPORT_SOURCE_REQUIRED: 'Choose an approved quiz input file.',
+  QUIZ_SOURCE_NOT_FOUND: 'The quiz input path does not exist or has the wrong type.',
+  QUIZ_DECISIONS_NOT_FOUND: 'The quiz decisions file does not exist.',
+  INVALID_QUIZ_PATH: 'Enter a valid local path.',
   MARKETING_STOP_REQUESTED: 'A stop request is pending. Start the Marketing watcher to clear it and resume polling.',
   MARKETING_WATCHER_NOT_VERIFIED: 'No verified Marketing watcher can receive a graceful stop request.',
 };
@@ -621,10 +628,11 @@ const launchMessages: Record<string, string> = {
 export function createDashboardRequestHandler(config: AgentConfig, root = projectRoot,
   configFile = path.join(root, 'agent.config.json')): http.RequestListener {
   const customConfig = path.resolve(configFile) !== path.resolve(root, 'agent.config.json');
-  const localCommands = Object.fromEntries(Object.entries(launchOptions).filter(([agent]) => agent !== 'qa').map(([agent, { defaultMode }]) => [
+  const localCommands = Object.fromEntries(Object.entries(launchOptions).filter(([agent]) => agent !== 'qa' && agent !== 'quiz').map(([agent, { defaultMode }]) => [
     agent, formatCliCommand({ agent, target: 'local', action: 'run', mode: defaultMode }),
   ]));
   localCommands.qa = 'node backend/cli.ts qa_agent:run --use-codex --mode investigate_only';
+  localCommands.quiz = 'node backend/cli.ts quiz_management_agent:status --target local';
   return (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -662,10 +670,10 @@ export function createDashboardRequestHandler(config: AgentConfig, root = projec
       }
       if (req.method !== 'GET') return json(405, { code: 'METHOD_NOT_ALLOWED' });
       if (route === '/api/control-center/command') {
-        const { agent, target, action, mode, workflow } = Object.fromEntries(url.searchParams);
+        const { agent, target, action, mode, workflow, source, decisions } = Object.fromEntries(url.searchParams);
         try {
           // Formatting a command is read-only. The launch route checks actual confirmation separately.
-          const command = formatCliCommand({ agent, target, action, mode, workflow, confirmProduction: true });
+          const command = formatCliCommand({ agent, target, action, mode, workflow, source, decisions, confirmProduction: true }, root);
           return json(200, { command, customConfig });
         } catch (error) {
           return json(400, { code: errorCode(error) });
