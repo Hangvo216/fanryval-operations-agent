@@ -189,6 +189,7 @@ test('control center isolates target and mode and retains the previous live fail
   writeRunReport(reportDirectory(config, root), active);
   const production = buildControlCenterSnapshot(config, 'production', root, now);
   assert.equal(production.agents.length, 6);
+  assert.equal(production.agents.find(row => row.agent === 'quiz')?.name, 'Quiz Agent');
   assert.equal(production.totals.failed, 1);
   assert.equal(production.totals.running, 1);
   assert.equal(production.agents[0]?.latest?.runId, 'live-failure');
@@ -254,6 +255,14 @@ test('launch validation allowlists operations and protects localhost launch requ
   assert.throws(() => launchCommand({ agent:'weekly', target:'production', mode:'live', action:'run' }), /PRODUCTION_CONFIRMATION_REQUIRED/);
   assert.throws(() => launchCommand({ agent:'weekly', target:'local', mode:'dry-run', action:'run' }), /UNSUPPORTED_LAUNCH_MODE/);
   assert.throws(() => launchCommand({ agent:'pulse', target:'local', mode:'dry-run', action:'watch' }), /LIVE_MODE_REQUIRED_FOR_ACTION/);
+  assert.deepEqual(launchCommand({ agent:'quiz', target:'production', mode:'dry-run', action:'audit' }).args,
+    ['quiz_management_agent:audit','--target','production']);
+  assert.throws(() => launchCommand({ agent:'quiz', target:'production', mode:'live', action:'import', source:'approved.json' }),
+    /PRODUCTION_CONFIRMATION_REQUIRED/);
+  assert.throws(() => launchCommand({ agent:'quiz', target:'production', mode:'live', action:'import', confirmProduction:true }),
+    /QUIZ_IMPORT_SOURCE_REQUIRED/);
+  assert.throws(() => launchCommand({ agent:'quiz', target:'local', mode:'live', action:'import', confirmProduction:true, source:'approved.json' }),
+    /QUIZ_EXPLICIT_PRODUCTION_REQUIRED/);
   assert.deepEqual(launchCommand({ agent:'marketing', target:'production', mode:'live', action:'run', confirmProduction:true }).args,
     ['marketing_agent:run', '--target', 'production']);
   assert.deepEqual(launchCommand({ agent:'movement', target:'local-test', mode:'live', action:'retry', workflow:'move-to-master' }).args,

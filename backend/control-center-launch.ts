@@ -14,6 +14,7 @@ import { agents, failReport, newRunId, reportDirectory, runReport, safeCode, saf
 import type { AgentId, RunMode } from './run-report.ts';
 
 export const launchOptions = {
+  quiz: { actions: ['audit', 'import'], modes: ['dry-run', 'live'], defaultMode: 'dry-run' },
   weekly: { actions: ['run', 'resume', 'watch'], modes: ['live'], defaultMode: 'live' },
   movement: { actions: ['run', 'resume', 'retry'], modes: ['dry-run', 'live'], defaultMode: 'dry-run' },
   pulse: { actions: ['run', 'retry', 'watch'], modes: ['dry-run', 'live'], defaultMode: 'dry-run' },
@@ -22,9 +23,9 @@ export const launchOptions = {
   skippedNewAutoReview: { actions: ['run'], modes: ['dry-run', 'live'], defaultMode: 'dry-run' },
 } as const;
 
-export function launchCommand(input: any) {
+export function launchCommand(input: any, root = projectRoot) {
   requireValue(input && typeof input === 'object' && !Array.isArray(input)
-    && Object.keys(input).every(key => ['agent', 'target', 'action', 'mode', 'workflow', 'confirmProduction'].includes(key)), 'INVALID_LAUNCH_REQUEST');
+    && Object.keys(input).every(key => ['agent', 'target', 'action', 'mode', 'workflow', 'confirmProduction', 'source', 'decisions'].includes(key)), 'INVALID_LAUNCH_REQUEST');
   requireValue(typeof input.agent === 'string' && Object.hasOwn(agents, input.agent) && targets.includes(input.target), 'INVALID_LAUNCH_SCOPE');
   const agent = input.agent as AgentId, target = input.target as Target;
   const action = input.action as string, mode = input.mode as RunMode;
@@ -34,9 +35,28 @@ export function launchCommand(input: any) {
   requireValue((launchOptions[agent].modes as readonly string[]).includes(mode), 'UNSUPPORTED_LAUNCH_MODE');
   requireValue(input.confirmProduction === undefined || typeof input.confirmProduction === 'boolean', 'INVALID_LAUNCH_REQUEST');
   requireValue(target !== 'production' || mode !== 'live' || input.confirmProduction === true, 'PRODUCTION_CONFIRMATION_REQUIRED');
-  requireValue(action === 'run' || mode === 'live', 'LIVE_MODE_REQUIRED_FOR_ACTION');
+  requireValue(action === 'run' || action === 'audit' || mode === 'live', 'LIVE_MODE_REQUIRED_FOR_ACTION');
   requireValue(input.workflow === undefined || (agent === 'movement' && ['all', 'move-to-master', 'move-to-skipped-new'].includes(input.workflow)), 'INVALID_WORKFLOW');
+  requireValue(agent === 'quiz' || (input.source === undefined && input.decisions === undefined), 'INVALID_LAUNCH_REQUEST');
   const args: string[] = [];
+  let source: string | undefined;
+  let decisions: string | undefined;
+  if (agent === 'quiz') {
+    requireValue(action !== 'import' || target === 'production', 'QUIZ_EXPLICIT_PRODUCTION_REQUIRED');
+    requireValue(action === 'audit' ? mode === 'dry-run' : mode === 'live', 'UNSUPPORTED_LAUNCH_MODE');
+    const localPath = (value: unknown) => {
+      if (value === undefined) return undefined;
+      requireValue(typeof value === 'string' && value.trim() && value.length <= 2_048 && !/[\p{Cc}\p{Zl}\p{Zp}]/u.test(value), 'INVALID_QUIZ_PATH');
+      return path.resolve(root, value.trim());
+    };
+    source = localPath(input.source);
+    decisions = localPath(input.decisions);
+    requireValue(action !== 'import' || source, 'QUIZ_IMPORT_SOURCE_REQUIRED');
+    args.push(`quiz_management_agent:${action}`, '--target', target);
+    if (source) args.push('--source', source);
+    if (decisions) args.push('--decisions', decisions);
+    return { agent, target, action, mode, args, source, decisions };
+  }
   if (agent === 'weekly') {
     args.push(action === 'watch' ? 'weekly_sync_agent:watch' : 'weekly_sync_agent:normal', '--target', target);
   } else if (agent === 'movement') {
@@ -52,7 +72,7 @@ export function launchCommand(input: any) {
   if (action === 'resume') args.push('--resume');
   if (action === 'retry') args.push('--retry-failed');
   if (mode === 'dry-run') args.push('--dry-run');
-  return { agent, target, action, mode, args };
+  return { agent, target, action, mode, args, source, decisions };
 }
 
 const loopback = ['127.0.0.1', 'localhost', '[::1]'];
@@ -73,7 +93,13 @@ function validateDatabase(config: AgentConfig, target: Target) {
 async function validatePrerequisites(config: AgentConfig, launch: ReturnType<typeof launchCommand>, root: string) {
   const { agent, target, action, mode } = launch;
   validateDatabase(config, target);
-  if (agent === 'weekly') {
+  if (agent === 'quiz') {
+    if (launch.source) {
+      const source = fs.lstatSync(launch.source, { throwIfNoEntry: false });
+      requireValue(source?.isFile() || (action === 'audit' && source?.isDirectory()), 'QUIZ_SOURCE_NOT_FOUND');
+    }
+    if (launch.decisions) requireValue(fs.lstatSync(launch.decisions, { throwIfNoEntry: false })?.isFile(), 'QUIZ_DECISIONS_NOT_FOUND');
+  } else if (agent === 'weekly') {
     requireValue(preflight(config, root).configurationReady, 'WEEKLY_PREFLIGHT_BLOCKED');
     requireValue(action !== 'watch' || config.scheduling.enabled, 'SCHEDULE_NOT_ENABLED');
   } else if (agent === 'movement') {
@@ -112,9 +138,9 @@ function guardActivity(config: AgentConfig, launch: ReturnType<typeof launchComm
 
 /** Reservation closes the request/start race. Native agent and owner guards remain authoritative after start. */
 export async function launchAgent(config: AgentConfig, input: unknown, configFile: string, root = projectRoot) {
-  const launch = launchCommand(input);
+  const launch = launchCommand(input, root);
   const { agent, action, mode, target } = launch;
-  const reservationGroup = agent === 'pulse' ? `${agent}-${target}` : agent;
+  const reservationGroup = agent === 'pulse' || agent === 'quiz' ? `${agent}-${target}` : agent;
   const launchDir = safeRuntimePath(storagePaths(config, root).stateDirectory, 'control_center');
   fs.mkdirSync(launchDir, { recursive: true });
   const reservation = safeRuntimePath(launchDir, `${reservationGroup}.launch`);

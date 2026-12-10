@@ -12,7 +12,7 @@ export const CONTROL_CENTER_HTML = String.raw`<!doctype html>
   header,.toolbar,.dialog-head { justify-content:space-between; } header { margin-bottom:24px; align-items:flex-end; }
   h1,h2,p { margin:0; } h1 { font-size:clamp(1.7rem,4vw,2.45rem); line-height:1.12; letter-spacing:-.032em; }
   h2 { font-size:1.25rem; } .brand { color:var(--blue); font-weight:650; margin-bottom:6px; } .muted,small { color:var(--muted); }
-  button,select { color:var(--text); background:var(--panel); border:1px solid var(--line); border-radius:6px; font:inherit; padding:7px 11px; }
+  button,select,.fields input { color:var(--text); background:var(--panel); border:1px solid var(--line); border-radius:6px; font:inherit; padding:7px 11px; }
   button { cursor:pointer; } button:disabled { opacity:.55; cursor:default; } a { color:var(--blue); text-underline-offset:3px; }
   button:hover:enabled,select:hover { border-color:var(--blue); } :focus-visible { outline:2px solid var(--blue); outline-offset:3px; }
   .primary { background:#a9d4ff; color:#101a27; border-color:#a9d4ff; font-weight:650; } label.inline { display:flex; gap:8px; align-items:center; }
@@ -33,6 +33,7 @@ export const CONTROL_CENTER_HTML = String.raw`<!doctype html>
   dialog { color:var(--text); background:var(--panel); border:1px solid var(--line); border-radius:10px; width:min(94vw,590px); max-height:88vh; padding:22px; }
   #detail { width:min(94vw,1040px); } dialog::backdrop { background:#070a10cc; } .dialog-head { margin-bottom:14px; }
   .fields { display:grid; grid-template-columns:1fr 1fr; gap:12px; } .fields label { display:grid; gap:6px; } .fields select { width:100%; }
+  #quiz-source-row,#quiz-decisions-row { grid-column:1/-1; }
   .dialog-actions { margin-top:16px; } .launch-note { color:var(--muted); margin-top:12px; } #confirm-row { margin:12px 0; }
   .row-command { margin-top:8px; display:grid; gap:3px; justify-items:start; }
   .row-command code { font-size:.8rem; overflow-wrap:anywhere; }
@@ -72,6 +73,8 @@ export const CONTROL_CENTER_HTML = String.raw`<!doctype html>
       <label>Operation <select id="launch-action"></select></label>
       <label>Mode <select id="launch-mode"></select></label>
       <label id="workflow-row">Workflow <select id="workflow"><option value="all">All</option><option value="move-to-master">Move to Master</option><option value="move-to-skipped-new">Move to Skipped New</option></select></label>
+      <label id="quiz-source-row" hidden>Source path <input id="quiz-source" type="text" maxlength="2048" autocomplete="off"></label>
+      <label id="quiz-decisions-row" hidden>Review decisions file (optional) <input id="quiz-decisions" type="text" maxlength="2048" autocomplete="off"></label>
     </div>
     <p id="launch-note" class="launch-note"></p>
     <div class="command">
@@ -94,7 +97,8 @@ const $ = id => document.getElementById(id);
 const format = new Intl.DateTimeFormat('en-US', { timeZone:'America/New_York', year:'2-digit', month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit', hourCycle:'h23' });
 const labels = { production:'Production', local:'Local', 'local-test':'Local Test', live:'Live', 'dry-run':'Dry run', test:'Test', fixture:'Fixture',
   failed:'Failed', warning:'Warning', overdue:'Overdue', healthy:'Healthy', unknown:'Unknown', running:'Running', 'not-running':'Not running',
-  run:'Run now', resume:'Resume', retry:'Retry failed', watch:'Start watcher', stop:'Request graceful stop' };
+  run:'Run now', resume:'Resume', retry:'Retry failed', watch:'Start watcher', stop:'Request graceful stop',
+  audit:'Audit sources', import:'Import approved questions' };
 let snapshot, refreshId = 0, detailId = 0, commandId = 0, selectedAgent;
 function element(tag, text, cls) {
   const node = document.createElement(tag);
@@ -175,12 +179,12 @@ function render() {
     }
     if (row.executionIssue) running.append(element('small',row.executionIssue));
     const latest = row.latest;
-    const result = element('div',row.issue || latest?.summary || 'No live run recorded');
+    const result = element('div',row.issue || latest?.summary || (row.agent === 'quiz' ? 'No quiz runs recorded' : 'No live run recorded'));
     if (row.pendingRecovery) result.append(element('small','Recovery pending','warning'));
     const actions = element('div',null,'actions');
     actions.append(action('Report',latest && (() => showArtifact(row,target,latest,'report'))),
       action('Error log',latest && (() => showArtifact(row,target,latest,'errors'))),
-      action('History',row.supported && (() => showHistory(row,target,'live'))),
+      action('History',row.supported && (() => showHistory(row,target,row.agent === 'quiz' ? row.latest?.mode ?? 'dry-run' : 'live'))),
       action('Launch',row.agent === 'qa' ? null : () => showLaunch(row)));
     if (row.agent === 'weekly') {
       const details = element('a','Details'); details.href = '/weekly-sync?target=' + encodeURIComponent(target); actions.append(details);
@@ -238,7 +242,7 @@ async function showHistory(row,target,mode,offset = 0) {
     if (!response.ok) throw new Error();
     const { runs, hasMore } = await response.json();
     if (id !== detailId) return;
-    const picker = element('select'); options(picker,['live','dry-run','test','fixture']); picker.value = mode;
+    const picker = element('select'); options(picker,row.agent === 'quiz' ? ['live','dry-run'] : ['live','dry-run','test','fixture']); picker.value = mode;
     picker.onchange = () => showHistory(row,target,picker.value);
     const pickerLabel = element('label','Execution mode ','inline'); pickerLabel.append(picker);
     $('detail-content').replaceChildren(pickerLabel);
@@ -261,6 +265,12 @@ async function showHistory(row,target,mode,offset = 0) {
 function launchSelection() {
   const selection = { agent:selectedAgent.agent,target:$('launch-target').value,action:$('launch-action').value,mode:$('launch-mode').value };
   if (selection.agent === 'movement') selection.workflow = $('workflow').value;
+  if (selection.agent === 'quiz') {
+    const source = $('quiz-source').value.trim();
+    const decisions = $('quiz-decisions').value.trim();
+    if (source) selection.source = source;
+    if (decisions) selection.decisions = decisions;
+  }
   return selection;
 }
 async function updateCommand() {
@@ -272,25 +282,39 @@ async function updateCommand() {
   $('command-feedback').textContent = '';
   try {
     const response = await fetch('/api/control-center/command?' + new URLSearchParams(launchSelection()));
-    if (!response.ok) throw new Error();
+    if (!response.ok) {
+      const { code } = await response.json();
+      throw new Error(code === 'QUIZ_IMPORT_SOURCE_REQUIRED' ? 'Enter an approved source path' : 'Command unavailable');
+    }
     const { command, customConfig } = await response.json();
     if (id !== commandId) return;
     input.value = command;
     copy.disabled = false;
     if (customConfig) $('command-help').textContent = 'Run from the agent checkout and append --config with the dashboard’s config file.';
-  } catch {
-    if (id === commandId) input.placeholder = 'Command unavailable';
+  } catch (error) {
+    if (id === commandId) input.placeholder = error.message;
   }
 }
 function launchFields() {
   const choices = snapshot.launchOptions[selectedAgent.agent]; const action = $('launch-action').value;
   const selectedMode = $('launch-mode').value;
-  options($('launch-mode'),action === 'run' ? choices.modes : ['live']);
+  const isQuiz = selectedAgent.agent === 'quiz';
+  if (isQuiz) {
+    const selectedTarget = $('launch-target').value;
+    options($('launch-target'),action === 'import' ? ['production'] : ['local','local-test','production']);
+    if ([...$('launch-target').options].some(opt => opt.value === selectedTarget)) $('launch-target').value = selectedTarget;
+    $('quiz-source').required = action === 'import';
+    $('launch-note').textContent = action === 'import'
+      ? 'Enter an approved source file. Each artist needs an existing production quiz.'
+      : 'Audit is read-only in the database. Leave the source blank to recheck previously captured sources.';
+  }
+  options($('launch-mode'),action === 'run' ? choices.modes : [action === 'audit' ? 'dry-run' : 'live']);
   if ([...$('launch-mode').options].some(opt => opt.value === selectedMode)) $('launch-mode').value = selectedMode;
   if (selectedAgent.agent === 'marketing' && action === 'run') disabledOption($('launch-mode'),'Dry run (pending verification)');
   const confirm = $('launch-target').value === 'production' && $('launch-mode').value === 'live';
   $('confirm-row').hidden = !confirm; $('confirm').checked = false; $('confirm').required = confirm;
-  $('submit-launch').textContent = action === 'stop' ? 'Request stop' : 'Launch';
+  $('submit-launch').textContent = action === 'stop' ? 'Request stop'
+    : action === 'audit' ? 'Run audit' : action === 'import' ? 'Import questions' : 'Launch';
   void updateCommand();
 }
 function showLaunch(row) {
@@ -301,6 +325,8 @@ function showLaunch(row) {
   if (row.agent === 'marketing') disabledOption($('launch-target'),'Production (unverified)');
   options($('launch-action'),config.actions); options($('launch-mode'),config.modes); $('launch-mode').value = config.defaultMode;
   $('workflow-row').hidden = row.agent !== 'movement'; $('workflow').value = 'all'; $('launch-feedback').textContent = '';
+  $('quiz-source-row').hidden = $('quiz-decisions-row').hidden = row.agent !== 'quiz';
+  $('quiz-source').required = false; $('quiz-source').value = ''; $('quiz-decisions').value = '';
   $('launch-note').textContent = row.agent === 'marketing' ? 'Production targeting is unverified. Dashboard preview is pending verification. Live runs use the configured local gateway and scoped worker credential.'
     : row.agent === 'pulse' ? 'Live runs automatically reconcile pending files and archive moves.'
       : row.agent === 'skippedNewAutoReview' ? 'Reviews pending skipped-new tracks using the centralized policy.'
@@ -323,6 +349,7 @@ $('launch-form').onsubmit = async event => {
 };
 for (const id of ['launch-action','launch-target','launch-mode']) $(id).onchange = launchFields;
 $('workflow').onchange = updateCommand;
+$('quiz-source').onchange = $('quiz-decisions').onchange = updateCommand;
 $('copy-command').onclick = async () => {
   const input = $('run-command');
   const id = commandId;

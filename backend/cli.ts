@@ -291,18 +291,21 @@ export async function main(args: string[]) {
   }
 
   const config = loadConfig(configFile);
+  if (process.connected && process.env.FANRYVAL_DASHBOARD_CONFIG) {
+    requireValue(launchConfigFingerprint(config) === process.env.FANRYVAL_DASHBOARD_CONFIG, 'DASHBOARD_CONFIGURATION_CHANGED');
+  }
   if (quizCommand) {
     const { runQuizManagement } = await import('./quiz-management-agent.ts');
     const operation = quizCommand === 'quiz_management_agent:import' ? 'import'
       : quizCommand === 'quiz_management_agent:audit' ? 'audit' : 'status';
     requireValue(operation !== 'import' || operationsTarget === 'production', 'QUIZ_EXPLICIT_PRODUCTION_REQUIRED');
-    const result = await runQuizManagement(config, { operation, target: operationsTarget ?? 'production',
+    const target = operationsTarget ?? 'production';
+    const execute = () => runQuizManagement(config, { operation, target,
       roots: quizSources, decisionsFile: quizDecisions, artistMapFile: quizArtistMap });
+    const result = operation === 'status' ? await execute() : await trackRun(config,
+      { agent: 'quiz', target, mode: operation === 'audit' ? 'dry-run' : 'live', trigger: 'cli' }, execute);
     if (result.state === 'failed' || result.state === 'partially_completed') process.exitCode = 1;
     return result;
-  }
-  if (process.connected && process.env.FANRYVAL_DASHBOARD_CONFIG) {
-    requireValue(launchConfigFingerprint(config) === process.env.FANRYVAL_DASHBOARD_CONFIG, 'DASHBOARD_CONFIGURATION_CHANGED');
   }
   if (command === 'marketing_agent:status') return marketingStatus(config);
   if (command === 'marketing_agent:stop') {

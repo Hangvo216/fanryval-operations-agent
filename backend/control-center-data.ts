@@ -7,6 +7,7 @@ import { getPulseStatus, pulseScope } from './pulse-agent.ts';
 import { weeklyCalendar } from './scheduling.ts';
 import { agents, count, finishReport, modes, normalizeResult, ownerLiveness, reportDirectory, runReport, safeCode, safeId, safeRuntimePath, targets, utc } from './run-report.ts';
 import type { AgentId, RunMode, RunReport } from './run-report.ts';
+import { uuid } from './quiz-management-model.ts';
 
 export function entries(dir: string) {
   try { return fs.readdirSync(dir, { withFileTypes: true }); }
@@ -207,6 +208,37 @@ function sources(config: AgentConfig, agent: AgentId, target: Target, root: stri
       const status = getPulseStatus(config, target, root);
       pending = status.pending.length > 0 || status.pendingMoves.length > 0;
     }
+  } else if (agent === 'quiz') {
+    const state = safeRuntimePath(stateDirectory, 'quiz_management_agent', target);
+    const history = safeRuntimePath(state, 'history');
+    const batches = entries(history).filter(entry => entry.isDirectory() && uuid.test(entry.name));
+    const importIds = new Set(batches.map(entry => entry.name));
+    for (const { name: id } of batches) {
+      const raw = readJson(safeRuntimePath(history, id), 'final.json');
+      if (!raw) {
+        pending = true;
+        continue;
+      }
+      if (raw.batchId !== id || raw.target !== target || raw.schemaVersion !== 1) continue;
+      const report = normalizeResult(runReport({ agent, target, mode: 'live', trigger: 'unknown' }, id), raw);
+      report.startedAt = utc(raw.startAt);
+      const end = utc(raw.endAt);
+      if (end) finishReport(report, end);
+      reports.push(report);
+    }
+    const auditDir = safeRuntimePath(state, 'reports');
+    for (const entry of entries(auditDir)) {
+      const id = entry.name.slice(0, -5);
+      if (!entry.isFile() || !entry.name.endsWith('.json') || !uuid.test(id) || importIds.has(id)) continue;
+      const raw = readJson(auditDir, entry.name);
+      const end = utc(raw?.reconciledAt);
+      if (raw?.id !== id || raw.target !== target || raw.schemaVersion !== 1 || !end) continue;
+      const report = normalizeResult(runReport({ agent, target, mode: 'dry-run', trigger: 'unknown' }, id),
+        { state: 'reconciled', counts: raw.counts });
+      finishReport(report, end);
+      reports.push(report);
+    }
+    addLock(state, 'run.lock.json');
   } else if (agent === 'marketing') {
     const state = safeRuntimePath(stateDirectory, 'marketing_agent');
     // The journal may contain a lease token and private data. Only its presence is observed.
@@ -323,7 +355,8 @@ export function summarizeAgent(config: AgentConfig, agent: AgentId, target: Targ
   if (!base.supported) return { ...unavailable, issue: agent === 'qa' ? 'QA runs in a local workspace; select Local' : 'Target is unsupported' };
   try {
     const data = agentHistory(config, agent, target, root, now);
-    const latest = data.reports.find(r => r.kind === 'run' && r.mode === 'live' && !['queued', 'running'].includes(r.status)) ?? null;
+    const latest = data.reports.find(r => r.kind === 'run' && (r.mode === 'live' || agent === 'quiz')
+      && !['queued', 'running'].includes(r.status)) ?? null;
     const active = data.tracked.filter(r => r.status === 'running' && ownerLiveness(r.owner, r.heartbeatAt, now) === 'active');
     const activeRun = active.find(r => r.kind === 'run');
     const native = data.locks.find(lock => lock.liveness === 'active');

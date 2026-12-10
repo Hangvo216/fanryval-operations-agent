@@ -9,6 +9,7 @@ import { AgentError, errorCode, isWithin, projectRoot, requireValue, resolvePhys
 import type { AgentConfig } from './config.ts';
 
 export const agents = {
+  quiz: 'Quiz Agent',
   weekly: 'Weekly Sync', movement: 'Moving Master / Skipped New', pulse: 'Pulse Import', marketing: 'Marketing', qa: 'QA Muse Test',
   skippedNewAutoReview: 'Skipped New Auto Review',
 };
@@ -81,16 +82,32 @@ function evidence(details: Evidence, source: Record<string, unknown> | undefined
 
 export function normalizeResult(report: RunReport, result: Record<string, any>) {
   const raw = result.status ?? result.state;
-  const sourceId = result.runId ?? result.executionId ?? result.id;
+  const sourceId = result.runId ?? result.executionId ?? result.id ?? (report.agent === 'quiz' ? result.reportId ?? result.batchId : undefined);
   report.sourceRunId = typeof sourceId === 'string' && safeId.test(sourceId) ? sourceId : null;
   const details: Evidence = {};
   let status: RunStatus = 'unknown';
   let summary: string | undefined;
-  let code = safeCode(result.errorCode ?? result.failure ?? result.code);
+  let code = safeCode(result.errorCode ?? result.failure ?? result.code ?? (report.agent === 'quiz' ? result.error : undefined));
   let pending = false;
   let warnings: number | null = null;
   let errors: number | null = null;
   switch (report.agent) {
+    case 'quiz': {
+      if (report.mode === 'dry-run') {
+        evidence(details, result.counts, ['sourceDocuments', 'productionRecords', 'masterQuestions', 'findings']);
+        status = raw === 'reconciled' ? 'succeeded' : 'unknown';
+        if (status === 'succeeded') summary = 'Quiz audit completed';
+      } else {
+        evidence(details, result.counts, ['received', 'inserted', 'skippedDuplicate', 'blocked', 'failed', 'verified']);
+        warnings = count(details.blocked);
+        errors = count(details.failed);
+        pending = Boolean(warnings || errors);
+        status = raw === 'completed' ? 'succeeded' : raw === 'no_changes' ? 'no-op'
+          : raw === 'partially_completed' ? 'partial' : raw === 'failed' ? 'failed' : 'unknown';
+        if (status === 'succeeded' && details.verified !== undefined) summary = `${details.verified} quiz questions verified`;
+      }
+      break;
+    }
     case 'weekly':
       evidence(details, result, ['totalSteps']);
       for (const key of ['expected', 'actual']) {
