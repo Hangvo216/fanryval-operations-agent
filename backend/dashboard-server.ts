@@ -631,11 +631,12 @@ const launchMessages: Record<string, string> = {
 export function createDashboardRequestHandler(config: AgentConfig, root = projectRoot,
   configFile = path.join(root, 'agent.config.json')): http.RequestListener {
   const customConfig = path.resolve(configFile) !== path.resolve(root, 'agent.config.json');
-  const localCommands = Object.fromEntries(Object.entries(launchOptions).filter(([agent]) => agent !== 'qa' && agent !== 'quiz').map(([agent, { defaultMode }]) => [
+  const localCommands = Object.fromEntries(Object.entries(launchOptions).filter(([agent]) => !['qa', 'quiz', 'fanCard'].includes(agent)).map(([agent, { defaultMode }]) => [
     agent, formatCliCommand({ agent, target: 'local', action: 'run', mode: defaultMode }),
   ]));
   localCommands.qa = 'node backend/cli.ts qa_agent:run --use-codex --mode investigate_only';
   localCommands.quiz = 'node backend/cli.ts quiz_management_agent:status --target local';
+  localCommands.fanCard = 'npm run fan_card_asset_agent:history -- --target local-test';
   return (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -673,10 +674,10 @@ export function createDashboardRequestHandler(config: AgentConfig, root = projec
       }
       if (req.method !== 'GET') return json(405, { code: 'METHOD_NOT_ALLOWED' });
       if (route === '/api/control-center/command') {
-        const { agent, target, action, mode, workflow, source, decisions } = Object.fromEntries(url.searchParams);
+        const { agent, target, action, mode, workflow, source, decisions, folder, batchId } = Object.fromEntries(url.searchParams);
         try {
           // Formatting a command is read-only. The launch route checks actual confirmation separately.
-          const command = formatCliCommand({ agent, target, action, mode, workflow, source, decisions, confirmProduction: true }, root);
+          const command = formatCliCommand({ agent, target, action, mode, workflow, source, decisions, folder, batchId, confirmProduction: true }, root);
           return json(200, { command, customConfig });
         } catch (error) {
           return json(400, { code: errorCode(error) });

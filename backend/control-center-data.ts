@@ -355,7 +355,7 @@ export function summarizeAgent(config: AgentConfig, agent: AgentId, target: Targ
   if (!base.supported) return { ...unavailable, issue: agent === 'qa' ? 'QA runs in a local workspace; select Local' : 'Target is unsupported' };
   try {
     const data = agentHistory(config, agent, target, root, now);
-    const latest = data.reports.find(r => r.kind === 'run' && (r.mode === 'live' || agent === 'quiz')
+    const latest = data.reports.find(r => r.kind === 'run' && (r.mode === 'live' || agent === 'quiz' || agent === 'fanCard')
       && !['queued', 'running'].includes(r.status)) ?? null;
     const active = data.tracked.filter(r => r.status === 'running' && ownerLiveness(r.owner, r.heartbeatAt, now) === 'active');
     const activeRun = active.find(r => r.kind === 'run');
@@ -383,5 +383,7 @@ export function buildControlCenterSnapshot(config: AgentConfig, target: Target, 
     totals[row.health === 'overdue' ? 'warning' : row.health]++;
     if (row.state === 'running') totals.running++;
   }
-  return { target, refreshedAt: new Date(now).toISOString(), totals, agents: rows };
+  const fanCardTarget = config.fanCard?.[target];
+  return { target, refreshedAt: new Date(now).toISOString(), totals, agents: rows,
+    ...(fanCardTarget ? { fanCardReviewUrl: fanCardTarget.reviewOrigin + '/admin/review-cutout' } : {}) };
 }

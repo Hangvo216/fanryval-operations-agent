@@ -1,0 +1,354 @@
+{
+  "upload_manifest": {
+    "contract_version": "fan-card-review-v1",
+    "batch_id": "11111111-1111-4111-8111-111111111111",
+    "taxonomy_version": "yci-rejection-v2-18",
+    "rejection_reasons": [
+      {
+        "reason_code": "low_resolution",
+        "display_name": "Low resolution",
+        "description": "Insufficient pixel dimensions for clean Fan Card rendering.",
+        "requires_note": false,
+        "sort_order": 10
+      },
+      {
+        "reason_code": "pixelation_artifacts",
+        "display_name": "Pixelated / artificially upscaled",
+        "description": "Visible pixelation, blockiness, or artificial upscaling artifacts.",
+        "requires_note": false,
+        "sort_order": 15
+      },
+      {
+        "reason_code": "blurry_subject",
+        "display_name": "Blurry subject",
+        "description": "Overall subject is out of focus or motion-blurred.",
+        "requires_note": false,
+        "sort_order": 20
+      },
+      {
+        "reason_code": "blurry_face",
+        "display_name": "Blurry face",
+        "description": "Artist face specifically lacks focus or crisp detail.",
+        "requires_note": false,
+        "sort_order": 25
+      },
+      {
+        "reason_code": "poor_cutout",
+        "display_name": "Poor background removal",
+        "description": "Rough, jagged, haloed, or damaged cutout edges.",
+        "requires_note": false,
+        "sort_order": 30
+      },
+      {
+        "reason_code": "background_remnants",
+        "display_name": "Background remnants",
+        "description": "Unremoved background artifacts remain around subject.",
+        "requires_note": false,
+        "sort_order": 40
+      },
+      {
+        "reason_code": "incomplete_subject",
+        "display_name": "Missing or damaged face/body part",
+        "description": "Important parts of the subject's face or body are cropped, cut off, or damaged.",
+        "requires_note": false,
+        "sort_order": 50
+      },
+      {
+        "reason_code": "small_face",
+        "display_name": "Face too small",
+        "description": "Artist face is too small relative to the cutout.",
+        "requires_note": false,
+        "sort_order": 60
+      },
+      {
+        "reason_code": "obscured_face",
+        "display_name": "Face obscured",
+        "description": "Artist face is blocked, covered, or heavily turned away.",
+        "requires_note": false,
+        "sort_order": 70
+      },
+      {
+        "reason_code": "multiple_people",
+        "display_name": "Multiple people",
+        "description": "More than one person is present in the cutout.",
+        "requires_note": false,
+        "sort_order": 80
+      },
+      {
+        "reason_code": "wrong_artist",
+        "display_name": "Wrong artist",
+        "description": "Image does not depict the target artist.",
+        "requires_note": false,
+        "sort_order": 90
+      },
+      {
+        "reason_code": "poor_lighting",
+        "display_name": "Poor lighting / exposure",
+        "description": "Severe underexposure, overexposure, or harsh color cast.",
+        "requires_note": false,
+        "sort_order": 100
+      },
+      {
+        "reason_code": "watermark_text",
+        "display_name": "Watermark or unwanted text",
+        "description": "Visible watermark, logo, or overlaid text.",
+        "requires_note": false,
+        "sort_order": 110
+      },
+      {
+        "reason_code": "play_icon",
+        "display_name": "Play icon",
+        "description": "Visible video play button or player overlay icon in the cutout.",
+        "requires_note": false,
+        "sort_order": 115
+      },
+      {
+        "reason_code": "poor_composition",
+        "display_name": "Poor pose or composition",
+        "description": "Awkward framing, pose, or balance for Fan Card use.",
+        "requires_note": false,
+        "sort_order": 120
+      },
+      {
+        "reason_code": "duplicate",
+        "display_name": "Duplicate or near-duplicate",
+        "description": "Duplicate or near-duplicate of another cutout for this artist.",
+        "requires_note": false,
+        "sort_order": 130
+      },
+      {
+        "reason_code": "unsuitable",
+        "display_name": "Unsuitable for Fan Card",
+        "description": "Otherwise unsuitable for Fan Card display.",
+        "requires_note": false,
+        "sort_order": 140
+      },
+      {
+        "reason_code": "other",
+        "display_name": "Other",
+        "description": "Other rejection reason (requires an explanatory note).",
+        "requires_note": true,
+        "sort_order": 150
+      }
+    ],
+    "items": [
+      {
+        "asset_id": "22222222-2222-4222-8222-222222222222",
+        "content_sha256": "17d8dc88216f5ddfbdeda9f5ae6c4e42a6a3336b744f0e9e4c01fc296c402123",
+        "expected_local_review_id": null,
+        "artist_key": "ame-fixture",
+        "artist_display_name": "Ánh Minh",
+        "byte_size": 38,
+        "media_type": "image/webp"
+      }
+    ],
+    "manifest_sha256": "8ff71a71de76ec80d3ae0f807cbb9b89c142f0eb0d40c632f01ceb1710170c9c"
+  },
+  "local_manifest": {
+    "manifest": {
+      "contract_version": "fan-card-review-v1",
+      "batch_id": "11111111-1111-4111-8111-111111111111",
+      "taxonomy_version": "yci-rejection-v2-18",
+      "rejection_reasons": [
+        {
+          "reason_code": "low_resolution",
+          "display_name": "Low resolution",
+          "description": "Insufficient pixel dimensions for clean Fan Card rendering.",
+          "requires_note": false,
+          "sort_order": 10
+        },
+        {
+          "reason_code": "pixelation_artifacts",
+          "display_name": "Pixelated / artificially upscaled",
+          "description": "Visible pixelation, blockiness, or artificial upscaling artifacts.",
+          "requires_note": false,
+          "sort_order": 15
+        },
+        {
+          "reason_code": "blurry_subject",
+          "display_name": "Blurry subject",
+          "description": "Overall subject is out of focus or motion-blurred.",
+          "requires_note": false,
+          "sort_order": 20
+        },
+        {
+          "reason_code": "blurry_face",
+          "display_name": "Blurry face",
+          "description": "Artist face specifically lacks focus or crisp detail.",
+          "requires_note": false,
+          "sort_order": 25
+        },
+        {
+          "reason_code": "poor_cutout",
+          "display_name": "Poor background removal",
+          "description": "Rough, jagged, haloed, or damaged cutout edges.",
+          "requires_note": false,
+          "sort_order": 30
+        },
+        {
+          "reason_code": "background_remnants",
+          "display_name": "Background remnants",
+          "description": "Unremoved background artifacts remain around subject.",
+          "requires_note": false,
+          "sort_order": 40
+        },
+        {
+          "reason_code": "incomplete_subject",
+          "display_name": "Missing or damaged face/body part",
+          "description": "Important parts of the subject's face or body are cropped, cut off, or damaged.",
+          "requires_note": false,
+          "sort_order": 50
+        },
+        {
+          "reason_code": "small_face",
+          "display_name": "Face too small",
+          "description": "Artist face is too small relative to the cutout.",
+          "requires_note": false,
+          "sort_order": 60
+        },
+        {
+          "reason_code": "obscured_face",
+          "display_name": "Face obscured",
+          "description": "Artist face is blocked, covered, or heavily turned away.",
+          "requires_note": false,
+          "sort_order": 70
+        },
+        {
+          "reason_code": "multiple_people",
+          "display_name": "Multiple people",
+          "description": "More than one person is present in the cutout.",
+          "requires_note": false,
+          "sort_order": 80
+        },
+        {
+          "reason_code": "wrong_artist",
+          "display_name": "Wrong artist",
+          "description": "Image does not depict the target artist.",
+          "requires_note": false,
+          "sort_order": 90
+        },
+        {
+          "reason_code": "poor_lighting",
+          "display_name": "Poor lighting / exposure",
+          "description": "Severe underexposure, overexposure, or harsh color cast.",
+          "requires_note": false,
+          "sort_order": 100
+        },
+        {
+          "reason_code": "watermark_text",
+          "display_name": "Watermark or unwanted text",
+          "description": "Visible watermark, logo, or overlaid text.",
+          "requires_note": false,
+          "sort_order": 110
+        },
+        {
+          "reason_code": "play_icon",
+          "display_name": "Play icon",
+          "description": "Visible video play button or player overlay icon in the cutout.",
+          "requires_note": false,
+          "sort_order": 115
+        },
+        {
+          "reason_code": "poor_composition",
+          "display_name": "Poor pose or composition",
+          "description": "Awkward framing, pose, or balance for Fan Card use.",
+          "requires_note": false,
+          "sort_order": 120
+        },
+        {
+          "reason_code": "duplicate",
+          "display_name": "Duplicate or near-duplicate",
+          "description": "Duplicate or near-duplicate of another cutout for this artist.",
+          "requires_note": false,
+          "sort_order": 130
+        },
+        {
+          "reason_code": "unsuitable",
+          "display_name": "Unsuitable for Fan Card",
+          "description": "Otherwise unsuitable for Fan Card display.",
+          "requires_note": false,
+          "sort_order": 140
+        },
+        {
+          "reason_code": "other",
+          "display_name": "Other",
+          "description": "Other rejection reason (requires an explanatory note).",
+          "requires_note": true,
+          "sort_order": 150
+        }
+      ],
+      "items": [
+        {
+          "asset_id": "22222222-2222-4222-8222-222222222222",
+          "content_sha256": "17d8dc88216f5ddfbdeda9f5ae6c4e42a6a3336b744f0e9e4c01fc296c402123",
+          "expected_local_review_id": null,
+          "artist_key": "ame-fixture",
+          "artist_display_name": "Ánh Minh",
+          "byte_size": 38,
+          "media_type": "image/webp"
+        }
+      ],
+      "manifest_sha256": "8ff71a71de76ec80d3ae0f807cbb9b89c142f0eb0d40c632f01ceb1710170c9c"
+    },
+    "workspace_fingerprint": "2d340a0fcb7d61a1f29e75ff88a4f717a3bd6a1ab0cd41883adedff170ee074d",
+    "sources": [
+      {
+        "asset_id": "22222222-2222-4222-8222-222222222222",
+        "local_history_tip": null,
+        "source_rel_path": "staging/review-v2/17/17d8dc88216f5ddfbdeda9f5ae6c4e42a6a3336b744f0e9e4c01fc296c402123.webp"
+      }
+    ],
+    "local_manifest_sha256": "b36f78a0d123e41f87f283752a593083389a02555a1037f2eb8afe3b272114b9"
+  },
+  "journal": {
+    "contract_version": "fan-card-review-v1",
+    "batch_id": "11111111-1111-4111-8111-111111111111",
+    "taxonomy_version": "yci-rejection-v2-18",
+    "manifest_sha256": "8ff71a71de76ec80d3ae0f807cbb9b89c142f0eb0d40c632f01ceb1710170c9c",
+    "items": [
+      {
+        "asset_id": "22222222-2222-4222-8222-222222222222",
+        "content_sha256": "17d8dc88216f5ddfbdeda9f5ae6c4e42a6a3336b744f0e9e4c01fc296c402123",
+        "expected_local_review_id": null,
+        "final_decision": "keep",
+        "events": [
+          {
+            "review_event_id": "44444444-4444-4444-8444-444444444441",
+            "reviewer_id": "33333333-3333-4333-8333-333333333333",
+            "reviewed_at": "2026-12-10T21:00:01.123Z",
+            "revision": 1,
+            "decision": "keep",
+            "reason_codes": [],
+            "note": null,
+            "undo_target_event_id": null
+          },
+          {
+            "review_event_id": "44444444-4444-4444-8444-444444444442",
+            "reviewer_id": "33333333-3333-4333-8333-333333333333",
+            "reviewed_at": "2026-12-10T21:00:02.123Z",
+            "revision": 2,
+            "decision": "reject",
+            "reason_codes": [
+              "background_remnants",
+              "other"
+            ],
+            "note": "Nền ảnh vẫn còn.",
+            "undo_target_event_id": null
+          },
+          {
+            "review_event_id": "44444444-4444-4444-8444-444444444443",
+            "reviewer_id": "33333333-3333-4333-8333-333333333333",
+            "reviewed_at": "2026-12-10T21:00:03.123Z",
+            "revision": 3,
+            "decision": "undo",
+            "reason_codes": [],
+            "note": null,
+            "undo_target_event_id": "44444444-4444-4444-8444-444444444442"
+          }
+        ]
+      }
+    ],
+    "journal_sha256": "ad16ff0d11f5ad2ef005d32f1b34fdd349f5c94ee6cb2af83573a722b8c16019"
+  },
+  "webp_base64": "UklGRh4AAABXRUJQVlA4TBEAAAAvB8ABAAfQwNI0t/+BiOh/AAA="
+}

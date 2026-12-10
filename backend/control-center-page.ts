@@ -33,7 +33,7 @@ export const CONTROL_CENTER_HTML = String.raw`<!doctype html>
   dialog { color:var(--text); background:var(--panel); border:1px solid var(--line); border-radius:10px; width:min(94vw,590px); max-height:88vh; padding:22px; }
   #detail { width:min(94vw,1040px); } dialog::backdrop { background:#070a10cc; } .dialog-head { margin-bottom:14px; }
   .fields { display:grid; grid-template-columns:1fr 1fr; gap:12px; } .fields label { display:grid; gap:6px; } .fields select { width:100%; }
-  #quiz-source-row,#quiz-decisions-row { grid-column:1/-1; }
+  #quiz-source-row,#quiz-decisions-row,#fan-card-folder-row,#fan-card-batch-row { grid-column:1/-1; }
   .dialog-actions { margin-top:16px; } .launch-note { color:var(--muted); margin-top:12px; } #confirm-row { margin:12px 0; }
   .row-command { margin-top:8px; display:grid; gap:3px; justify-items:start; }
   .row-command code { font-size:.8rem; overflow-wrap:anywhere; }
@@ -78,6 +78,8 @@ export const CONTROL_CENTER_HTML = String.raw`<!doctype html>
       <label id="workflow-row">Workflow <select id="workflow"><option value="all">All</option><option value="move-to-master">Move to Master</option><option value="move-to-skipped-new">Move to Skipped New</option></select></label>
       <label id="quiz-source-row" hidden>Source path <input id="quiz-source" type="text" maxlength="2048" autocomplete="off"></label>
       <label id="quiz-decisions-row" hidden>Review decisions file (optional) <input id="quiz-decisions" type="text" maxlength="2048" autocomplete="off"></label>
+      <label id="fan-card-folder-row" hidden>YCI folder path <input id="fan-card-folder" type="text" maxlength="2048" autocomplete="off"></label>
+      <label id="fan-card-batch-row" hidden><span id="fan-card-batch-label">Batch ID</span><input id="fan-card-batch" type="text" maxlength="36" autocomplete="off"></label>
     </div>
     <p id="launch-note" class="launch-note"></p>
     <div class="command">
@@ -187,11 +189,15 @@ function render() {
     const actions = element('div',null,'actions');
     actions.append(action('Report',latest && (() => showArtifact(row,target,latest,'report'))),
       action('Error log',latest && (() => showArtifact(row,target,latest,'errors'))),
-      action('History',row.supported && (() => showHistory(row,target,row.agent === 'quiz' ? row.latest?.mode ?? 'dry-run' : 'live'))),
+      action('History',row.supported && (() => showHistory(row,target,['quiz','fanCard'].includes(row.agent) ? row.latest?.mode ?? 'dry-run' : 'live'))),
       action('Launch',row.agent === 'qa' ? null : () => showLaunch(row)));
     if (row.agent === 'quiz' && latest?.details?.reviewBatch) actions.append(action('Review batch',() => showQuizReview(row,target,latest)));
     if (row.agent === 'weekly') {
       const details = element('a','Details'); details.href = '/weekly-sync?target=' + encodeURIComponent(target); actions.append(details);
+    }
+    if (row.agent === 'fanCard' && snapshot.fanCardReviewUrl) {
+      const review = element('a','Review in MH'); review.href = snapshot.fanCardReviewUrl;
+      review.target = '_blank'; review.rel = 'noopener noreferrer'; actions.append(review);
     }
     tableRow($('rows'),[name,health,running,element('time',time(latest?.startedAt),'nowrap'),element('span',duration(latest?.durationMs),'nowrap'),result,actions]);
   }
@@ -336,7 +342,7 @@ async function showHistory(row,target,mode,offset = 0) {
     if (!response.ok) throw new Error();
     const { runs, hasMore } = await response.json();
     if (id !== detailId) return;
-    const picker = element('select'); options(picker,row.agent === 'quiz' ? ['live','dry-run'] : ['live','dry-run','test','fixture']); picker.value = mode;
+    const picker = element('select'); options(picker,['quiz','fanCard'].includes(row.agent) ? ['live','dry-run'] : ['live','dry-run','test','fixture']); picker.value = mode;
     picker.onchange = () => showHistory(row,target,picker.value);
     const pickerLabel = element('label','Execution mode ','inline'); pickerLabel.append(picker);
     $('detail-content').replaceChildren(pickerLabel);
@@ -366,6 +372,12 @@ function launchSelection() {
     if (source) selection.source = source;
     if (decisions) selection.decisions = decisions;
   }
+  if (selection.agent === 'fanCard') {
+    const folder = $('fan-card-folder').value.trim();
+    const batchId = $('fan-card-batch').value.trim();
+    if (folder && selection.action === 'upload') selection.folder = folder;
+    if (batchId) selection.batchId = batchId;
+  }
   return selection;
 }
 async function updateCommand() {
@@ -380,7 +392,9 @@ async function updateCommand() {
     if (!response.ok) {
       const { code } = await response.json();
       throw new Error(code === 'QUIZ_IMPORT_SOURCE_REQUIRED' ? 'Enter an approved source path'
-        : code === 'QUIZ_PREPARE_SOURCE_REQUIRED' ? 'Enter a source path' : 'Command unavailable');
+        : code === 'QUIZ_PREPARE_SOURCE_REQUIRED' ? 'Enter a source path'
+        : code === 'FAN_CARD_FOLDER_REQUIRED' ? 'Enter a YCI folder path'
+          : code === 'FAN_CARD_BATCH_REQUIRED' ? 'Enter the batch UUID' : 'Command unavailable');
     }
     const { command, customConfig } = await response.json();
     if (id !== commandId) return;
@@ -395,6 +409,7 @@ function launchFields() {
   const choices = snapshot.launchOptions[selectedAgent.agent]; const action = $('launch-action').value;
   const selectedMode = $('launch-mode').value;
   const isQuiz = selectedAgent.agent === 'quiz';
+  const isFanCard = selectedAgent.agent === 'fanCard';
   if (isQuiz) {
     const selectedTarget = $('launch-target').value;
     options($('launch-target'),action === 'import' ? ['production'] : ['local','local-test','production']);
@@ -405,13 +420,24 @@ function launchFields() {
       : action === 'prepare' ? 'Compare a source file or folder with captured sources and the selected database, then review the local draft.'
         : 'Audit is read-only in the database. Leave the source blank to recheck previously captured sources.';
   }
-  options($('launch-mode'),action === 'run' ? choices.modes : [['audit','prepare'].includes(action) ? 'dry-run' : 'live']);
+  if (isFanCard) {
+    $('fan-card-folder-row').hidden = action !== 'upload';
+    $('fan-card-folder').required = action === 'upload';
+    $('fan-card-batch-label').textContent = action === 'upload' ? 'Batch ID (for resume)' : 'Batch ID';
+    $('fan-card-batch').required = action !== 'upload';
+    $('launch-note').textContent = action === 'upload' ? 'Select a folder under the configured YCI workspace.'
+      : action === 'status' ? 'The report shows the counts returned by MH.'
+        : 'This requires a fully reviewed batch and syncs Keep files to the configured local MH destination.';
+  }
+  options($('launch-mode'),action === 'run' || action === 'upload' ? choices.modes : [['audit','prepare','status'].includes(action) ? 'dry-run' : 'live']);
   if ([...$('launch-mode').options].some(opt => opt.value === selectedMode)) $('launch-mode').value = selectedMode;
   if (selectedAgent.agent === 'marketing' && action === 'run') disabledOption($('launch-mode'),'Dry run (pending verification)');
   const confirm = $('launch-target').value === 'production' && $('launch-mode').value === 'live';
   $('confirm-row').hidden = !confirm; $('confirm').checked = false; $('confirm').required = confirm;
   $('submit-launch').textContent = action === 'stop' ? 'Request stop'
-    : action === 'audit' ? 'Run audit' : action === 'prepare' ? 'Prepare batch' : action === 'import' ? 'Import questions' : 'Launch';
+    : action === 'audit' ? 'Run audit' : action === 'prepare' ? 'Prepare batch' : action === 'import' ? 'Import questions'
+      : action === 'upload' ? ($('launch-mode').value === 'dry-run' ? 'Preview upload' : 'Upload for Review')
+        : action === 'status' ? 'Review Progress' : action === 'finalize' ? 'Finalize & Sync' : 'Launch';
   void updateCommand();
 }
 function showLaunch(row) {
@@ -422,9 +448,17 @@ function showLaunch(row) {
   if (row.agent === 'quiz') $('launch-target').value = snapshot.target;
   if (row.agent === 'marketing') disabledOption($('launch-target'),'Production (unverified)');
   options($('launch-action'),config.actions); options($('launch-mode'),config.modes); $('launch-mode').value = config.defaultMode;
+  if (row.agent === 'fanCard') {
+    $('launch-target').value = snapshot.target || 'local-test';
+    const names = {upload:'Upload for Review',status:'Review Progress',finalize:'Finalize & Sync'};
+    for (const option of $('launch-action').options) option.textContent = names[option.value];
+  }
   $('workflow-row').hidden = row.agent !== 'movement'; $('workflow').value = 'all'; $('launch-feedback').textContent = '';
   $('quiz-source-row').hidden = $('quiz-decisions-row').hidden = row.agent !== 'quiz';
   $('quiz-source').required = false; $('quiz-source').value = ''; $('quiz-decisions').value = '';
+  $('fan-card-folder-row').hidden = $('fan-card-batch-row').hidden = row.agent !== 'fanCard';
+  $('fan-card-folder').required = $('fan-card-batch').required = false;
+  $('fan-card-folder').value = $('fan-card-batch').value = '';
   $('launch-note').textContent = row.agent === 'marketing' ? 'Production targeting is unverified. Dashboard preview is pending verification. Live runs use the configured local gateway and scoped worker credential.'
     : row.agent === 'pulse' ? 'Live runs automatically reconcile pending files and archive moves.'
       : row.agent === 'skippedNewAutoReview' ? 'Reviews pending skipped-new tracks using the centralized policy.'
@@ -448,6 +482,7 @@ $('launch-form').onsubmit = async event => {
 for (const id of ['launch-action','launch-target','launch-mode']) $(id).onchange = launchFields;
 $('workflow').onchange = updateCommand;
 $('quiz-source').onchange = $('quiz-decisions').onchange = updateCommand;
+$('fan-card-folder').onchange = $('fan-card-batch').onchange = updateCommand;
 $('copy-command').onclick = async () => {
   const input = $('run-command');
   const id = commandId;

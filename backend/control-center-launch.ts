@@ -6,6 +6,8 @@ import { AgentError, projectRoot, requireValue, storagePaths } from './config.ts
 import type { AgentConfig } from './config.ts';
 import type { Target } from './checkpoint.ts';
 import { resolveDatabaseUrl } from './database-target.ts';
+import { uuid as fanCardUuid } from './fan-card-contract.ts';
+import { resolveFanCard } from './fan-card-io.ts';
 import { movementPreflight, preflight } from './preflight.ts';
 import { driveServiceAccountJwt } from './pulse-drive.ts';
 import { previewMarketing } from './marketing-agent.ts';
@@ -14,6 +16,7 @@ import { agents, failReport, newRunId, reportDirectory, runReport, safeCode, saf
 import type { AgentId, RunMode } from './run-report.ts';
 
 export const launchOptions = {
+  fanCard: { actions: ['upload', 'status', 'finalize'], modes: ['dry-run', 'live'], defaultMode: 'dry-run' },
   quiz: { actions: ['audit', 'prepare', 'import'], modes: ['dry-run', 'live'], defaultMode: 'dry-run' },
   weekly: { actions: ['run', 'resume', 'watch'], modes: ['live'], defaultMode: 'live' },
   movement: { actions: ['run', 'resume', 'retry'], modes: ['dry-run', 'live'], defaultMode: 'dry-run' },
@@ -25,7 +28,8 @@ export const launchOptions = {
 
 export function launchCommand(input: any, root = projectRoot) {
   requireValue(input && typeof input === 'object' && !Array.isArray(input)
-    && Object.keys(input).every(key => ['agent', 'target', 'action', 'mode', 'workflow', 'confirmProduction', 'source', 'decisions'].includes(key)), 'INVALID_LAUNCH_REQUEST');
+    && Object.keys(input).every(key => ['agent', 'target', 'action', 'mode', 'workflow', 'confirmProduction', 'source', 'decisions',
+      'folder', 'batchId'].includes(key)), 'INVALID_LAUNCH_REQUEST');
   requireValue(typeof input.agent === 'string' && Object.hasOwn(agents, input.agent) && targets.includes(input.target), 'INVALID_LAUNCH_SCOPE');
   const agent = input.agent as AgentId, target = input.target as Target;
   const action = input.action as string, mode = input.mode as RunMode;
@@ -35,12 +39,30 @@ export function launchCommand(input: any, root = projectRoot) {
   requireValue((launchOptions[agent].modes as readonly string[]).includes(mode), 'UNSUPPORTED_LAUNCH_MODE');
   requireValue(input.confirmProduction === undefined || typeof input.confirmProduction === 'boolean', 'INVALID_LAUNCH_REQUEST');
   requireValue(target !== 'production' || mode !== 'live' || input.confirmProduction === true, 'PRODUCTION_CONFIRMATION_REQUIRED');
-  requireValue(action === 'run' || action === 'audit' || action === 'prepare' || mode === 'live', 'LIVE_MODE_REQUIRED_FOR_ACTION');
+  requireValue(agent === 'fanCard' || action === 'run' || action === 'audit' || action === 'prepare' || mode === 'live', 'LIVE_MODE_REQUIRED_FOR_ACTION');
   requireValue(input.workflow === undefined || (agent === 'movement' && ['all', 'move-to-master', 'move-to-skipped-new'].includes(input.workflow)), 'INVALID_WORKFLOW');
   requireValue(agent === 'quiz' || (input.source === undefined && input.decisions === undefined), 'INVALID_LAUNCH_REQUEST');
+  requireValue(agent === 'fanCard' || (input.folder === undefined && input.batchId === undefined), 'INVALID_LAUNCH_REQUEST');
   const args: string[] = [];
   let source: string | undefined;
   let decisions: string | undefined;
+  if (agent === 'fanCard') {
+    requireValue(action === 'upload' || mode === (action === 'status' ? 'dry-run' : 'live'), 'UNSUPPORTED_LAUNCH_MODE');
+    requireValue(input.batchId === undefined ? action === 'upload' : fanCardUuid(input.batchId), 'FAN_CARD_BATCH_REQUIRED');
+    requireValue(action === 'upload'
+      ? typeof input.folder === 'string' && input.folder.trim() && !input.folder.startsWith('--')
+        && input.folder.length <= 2048 && !/[\p{Cc}\p{Zl}\p{Zp}]/u.test(input.folder)
+      : input.folder === undefined, 'FAN_CARD_FOLDER_REQUIRED');
+    args.push(`fan_card_asset_agent:${action}`, '--target', target);
+    if (action === 'upload') {
+      source = input.folder.trim();
+      args.push('--folder', source!);
+      if (mode === 'dry-run') args.push('--dry-run');
+    }
+    if (input.batchId) args.push('--batch-id', input.batchId);
+    if (target === 'production' && mode === 'live') args.push('--confirm-production');
+    return { agent, target, action, mode, args, source, decisions };
+  }
   if (agent === 'quiz') {
     requireValue(action !== 'import' || target === 'production', 'QUIZ_EXPLICIT_PRODUCTION_REQUIRED');
     requireValue(action === 'import' ? mode === 'live' : mode === 'dry-run', 'UNSUPPORTED_LAUNCH_MODE');
@@ -94,7 +116,9 @@ function validateDatabase(config: AgentConfig, target: Target) {
 async function validatePrerequisites(config: AgentConfig, launch: ReturnType<typeof launchCommand>, root: string) {
   const { agent, target, action, mode } = launch;
   validateDatabase(config, target);
-  if (agent === 'quiz') {
+  if (agent === 'fanCard') {
+    resolveFanCard(config, target);
+  } else if (agent === 'quiz') {
     if (launch.source) {
       const source = fs.lstatSync(launch.source, { throwIfNoEntry: false });
       requireValue(source?.isFile() || (action !== 'import' && source?.isDirectory()), 'QUIZ_SOURCE_NOT_FOUND');

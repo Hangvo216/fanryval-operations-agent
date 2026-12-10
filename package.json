@@ -41,6 +41,12 @@
     "quiz_management_agent:prepare": "node backend/cli.ts quiz_management_agent:prepare",
     "quiz_management_agent:import": "node backend/cli.ts quiz_management_agent:import",
     "quiz_management_agent:status": "node backend/cli.ts quiz_management_agent:status",
+    "fan_card_asset_agent:upload": "node backend/cli.ts fan_card_asset_agent:upload",
+    "fan_card_asset_agent:status": "node backend/cli.ts fan_card_asset_agent:status",
+    "fan_card_asset_agent:finalize": "node backend/cli.ts fan_card_asset_agent:finalize",
+    "fan_card_asset_agent:preflight": "node backend/cli.ts fan_card_asset_agent:preflight",
+    "fan_card_asset_agent:history": "node backend/cli.ts fan_card_asset_agent:history",
+    "fan_card_asset_agent:repair-upload": "node backend/cli.ts fan_card_asset_agent:repair-upload",
     "typecheck": "tsc --noEmit",
     "test": "node --test tests/*.test.ts"
   },

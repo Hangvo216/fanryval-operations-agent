@@ -4,6 +4,8 @@ Lightweight orchestrator for autonomous weekly YouTube synchronization, guarded 
 
 Marketing Studio V1 orchestration is available as `marketing_agent:run/start/stop/status` with a fixture-only `marketing_agent:smoke`. The optional integration uses the accepted renderer CLI and direct signed Storage PUT; enable it with a local scoped worker token and designated synthetic QA jobs. See [the Marketing Agent runbook](docs/marketing/README.md) and [integration handoff](docs/marketing/integration-handoff.md) for configuration and verification boundaries.
 
+The optional Fan Card Asset Agent uploads selected YCI cutouts for MH moderator review, shows batch progress, and finalizes complete batches on request. See the [Fan Card Asset Agent runbook](docs/fan-card-asset-agent.md).
+
 ## Commands
 
 Database connections are reused from `music-history` (`.env.local` / `127.0.0.1:54322` for `local`, `127.0.0.1:57422` for `local-test`, and `.env.production.local` / `PRODUCTION_DATABASE_URL` for `production`). No admin email, password, API key, or NTFS ACL pin setup is required.

@@ -9,6 +9,7 @@ import { AgentError, errorCode, isWithin, projectRoot, requireValue, resolvePhys
 import type { AgentConfig } from './config.ts';
 
 export const agents = {
+  fanCard: 'Fan Card Asset Agent',
   quiz: 'Quiz Agent',
   weekly: 'Weekly Sync', movement: 'Moving Master / Skipped New', pulse: 'Pulse Import', marketing: 'Marketing', qa: 'QA Muse Test',
   skippedNewAutoReview: 'Skipped New Auto Review',
@@ -82,7 +83,8 @@ function evidence(details: Evidence, source: Record<string, unknown> | undefined
 
 export function normalizeResult(report: RunReport, result: Record<string, any>) {
   const raw = result.status ?? result.state;
-  const sourceId = result.runId ?? result.executionId ?? result.id ?? (report.agent === 'quiz' ? result.reportId ?? result.batchId : undefined);
+  const sourceId = result.runId ?? result.executionId ?? result.id
+    ?? (report.agent === 'quiz' ? result.reportId ?? result.batchId : report.agent === 'fanCard' ? result.batchId : undefined);
   report.sourceRunId = typeof sourceId === 'string' && safeId.test(sourceId) ? sourceId : null;
   const details: Evidence = {};
   let status: RunStatus = 'unknown';
@@ -92,6 +94,17 @@ export function normalizeResult(report: RunReport, result: Record<string, any>) 
   let warnings: number | null = null;
   let errors: number | null = null;
   switch (report.agent) {
+    case 'fanCard': {
+      evidence(details, result.counts, ['eligible', 'totalBytes']);
+      evidence(details, result.remote, ['pending', 'keep', 'reject', 'verified', 'removed', 'total']);
+      errors = Array.isArray(result.errors) ? result.errors.length : count(result.checkpoint?.errorCount);
+      pending = raw === 'partial' || raw === 'failed' || Boolean(result.checkpoint?.errorCode);
+      status = raw === 'failed' ? 'failed' : raw === 'partial' ? 'partial' : raw === 'no-op' ? 'no-op'
+        : pending ? 'partial' : 'succeeded';
+      if (typeof result.remote?.state === 'string') summary = `${result.remote.state} · ${details.pending} pending · ${details.keep} Keep · ${details.reject} Reject`;
+      if (utc(result.retryAt)) summary = 'Temporary objects retained until upload grants expire';
+      break;
+    }
     case 'quiz': {
       if (raw === 'prepared' && report.mode === 'dry-run') {
         evidence(details, result.counts, ['received', 'ready', 'needsReview', 'excluded', 'suggestedEdits']);

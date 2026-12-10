@@ -42,6 +42,7 @@ import {
   rejectQaModelRequest,
 } from './qa-agent.ts';
 import type { QaMode, QaProviderName, QaReasoningEffort } from './qa-types.ts';
+import { fanCardOperations, runFanCard } from './fan-card-asset-agent.ts';
 import {
   executeSkippedNewAutoReview,
   getSkippedNewAutoReviewStatus,
@@ -50,6 +51,7 @@ import {
 
 const PULSE_COMMANDS = ['pulse_import_agent:run', 'pulse_import_agent:watch', 'pulse_import_agent:status'] as const;
 const QUIZ_COMMANDS = ['quiz_management_agent:audit', 'quiz_management_agent:prepare', 'quiz_management_agent:import', 'quiz_management_agent:status'] as const;
+const FAN_CARD_COMMANDS = fanCardOperations.map(operation => `fan_card_asset_agent:${operation}`);
 const QA_COMMANDS = [
   'qa_agent:run',
   'qa_agent:status',
@@ -81,6 +83,7 @@ const COMMANDS = [
   ...PULSE_COMMANDS,
   ...QA_COMMANDS,
   ...QUIZ_COMMANDS,
+  ...FAN_CARD_COMMANDS,
 ] as const;
 
 const RUN_COMMANDS = ['weekly_sync_agent:normal', 'weekly_sync_agent:test'] as const;
@@ -96,6 +99,7 @@ const MOVEMENT_COMMANDS = [
 
 export async function main(args: string[]) {
   const [command, ...options] = args;
+  const fanCard = fanCardOperations.find(operation => command === `fan_card_asset_agent:${operation}`);
   const quizCommand = QUIZ_COMMANDS.find(value => value === command);
   const pulseCommand = PULSE_COMMANDS.includes(command as typeof PULSE_COMMANDS[number]);
   const pulseRun = command === 'pulse_import_agent:run';
@@ -132,6 +136,9 @@ export async function main(args: string[]) {
   const quizSources: string[] = [];
   let quizDecisions: string | undefined;
   let quizArtistMap: string | undefined;
+  let fanCardFolder: string | undefined;
+  let fanCardAsset: string | undefined;
+  let fanCardConfirmed = false;
   const seen = new Set<string>();
 
   for (let i = 0; i < options.length; i++) {
@@ -143,6 +150,20 @@ export async function main(args: string[]) {
     if (option === '--config') {
       requireValue(typeof options[i + 1] === 'string' && !options[i + 1]!.startsWith('--'), 'CONFIG_PATH_REQUIRED');
       configFile = path.resolve(options[++i]!);
+    } else if (fanCard && option === '--dry-run' && fanCard === 'upload') {
+      dryRun = true;
+    } else if (fanCard && option === '--confirm-production' && ['upload', 'finalize', 'repair-upload'].includes(fanCard)) {
+      fanCardConfirmed = true;
+    } else if (fanCard && (option === '--target' || (option === '--folder' && ['upload', 'preflight'].includes(fanCard))
+      || (option === '--batch-id' && fanCard !== 'history') || (option === '--asset-id' && fanCard === 'repair-upload'))) {
+      const value = options[++i];
+      requireValue(value && !value.startsWith('--'), 'OPTION_VALUE_REQUIRED');
+      if (option === '--target') {
+        requireValue(value === 'production' || value === 'local' || value === 'local-test', 'INVALID_OPERATIONS_TARGET');
+        operationsTarget = value;
+      } else if (option === '--folder') fanCardFolder = value;
+      else if (option === '--batch-id') executionId = value;
+      else fanCardAsset = value;
     } else if (quizCommand && (option === '--target' || (quizCommand !== 'quiz_management_agent:status'
       && ['--source', '--decisions', '--artist-map'].includes(option)))) {
       const value = options[++i];
@@ -293,6 +314,16 @@ export async function main(args: string[]) {
   const config = loadConfig(configFile);
   if (process.connected && process.env.FANRYVAL_DASHBOARD_CONFIG) {
     requireValue(launchConfigFingerprint(config) === process.env.FANRYVAL_DASHBOARD_CONFIG, 'DASHBOARD_CONFIGURATION_CHANGED');
+  }
+  if (fanCard) {
+    const target = operationsTarget ?? 'local-test';
+    const preview = dryRun || ['preflight', 'status'].includes(fanCard);
+    const execute = () => runFanCard(config, { operation: fanCard, target, folder: fanCardFolder, batchId: executionId,
+      assetId: fanCardAsset, dryRun, confirmProduction: fanCardConfirmed });
+    const result = (fanCard === 'history' || (fanCard === 'status' && !process.connected)) ? await execute()
+      : await trackRun(config, { agent: 'fanCard', target, mode: preview ? 'dry-run' : 'live', trigger: 'cli' }, execute);
+    if ('status' in result && (result.status === 'failed' || result.status === 'partial')) process.exitCode = 1;
+    return result;
   }
   if (quizCommand) {
     const { runQuizManagement } = await import('./quiz-management-agent.ts');

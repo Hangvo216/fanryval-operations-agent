@@ -188,7 +188,7 @@ test('control center isolates target and mode and retains the previous live fail
     startedAt: '2026-12-07T16:20:00Z', heartbeatAt: '2026-12-07T16:29:55Z' });
   writeRunReport(reportDirectory(config, root), active);
   const production = buildControlCenterSnapshot(config, 'production', root, now);
-  assert.equal(production.agents.length, 6);
+  assert.equal(production.agents.find(row => row.agent === 'fanCard')?.name, 'Fan Card Asset Agent');
   assert.equal(production.agents.find(row => row.agent === 'quiz')?.name, 'Quiz Agent');
   assert.equal(production.totals.failed, 1);
   assert.equal(production.totals.running, 1);

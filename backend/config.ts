@@ -61,6 +61,29 @@ export interface AgentConfig {
   pulseImport?: PulseImportConfig;
   marketing?: MarketingConfig;
   qa?: QaConfig;
+  fanCard?: Partial<Record<'local-test' | 'local' | 'production', FanCardTargetConfig>>;
+}
+
+export interface FanCardTargetConfig {
+  workspace: string;
+  mhCheckout: string;
+  supabaseOrigin: string;
+  reviewOrigin: string;
+}
+
+function validateFanCard(value: unknown) {
+  object(value, [], ['local-test', 'local', 'production']);
+  for (const entry of Object.values(value)) {
+    object(entry, ['workspace', 'mhCheckout', 'supabaseOrigin', 'reviewOrigin']);
+    for (const name of ['workspace', 'mhCheckout'] as const) {
+      localPath(entry[name]);
+      requireValue(path.isAbsolute(entry[name]), 'ABSOLUTE_PATH_REQUIRED');
+    }
+    for (const name of ['supabaseOrigin', 'reviewOrigin'] as const) {
+      const url = typeof entry[name] === 'string' ? URL.parse(entry[name]) : null;
+      requireValue(url && ['http:', 'https:'].includes(url.protocol) && entry[name] === url.origin, 'FAN_CARD_INVALID_ORIGIN');
+    }
+  }
 }
 
 function object(value: unknown, keys: string[], optionalKeys: string[] = []): asserts value is Record<string, unknown> {
@@ -490,7 +513,7 @@ export function resolveQaConfig(config: AgentConfig): ResolvedQaConfig {
 }
 
 export function validateConfig(value: unknown): AgentConfig {
-  object(value, ['schemaVersion', 'sync', 'importer', 'storage', 'server', 'scheduling'], ['movement', 'pulseImport', 'marketing', 'qa']);
+  object(value, ['schemaVersion', 'sync', 'importer', 'storage', 'server', 'scheduling'], ['movement', 'pulseImport', 'marketing', 'qa', 'fanCard']);
   requireValue(value.schemaVersion === 1, 'UNSUPPORTED_CONFIG_VERSION');
   object(value.sync, ['checkout', 'executable', 'args', 'entryPoint']);
   object(value.importer, ['checkout', 'executable', 'args', 'prepareEntryPoint', 'reviewEntryPoint']);
@@ -519,6 +542,7 @@ export function validateConfig(value: unknown): AgentConfig {
   if (value.pulseImport !== undefined) validatePulseImportConfig(value.pulseImport);
   if (value.marketing !== undefined) validateMarketingConfig(value.marketing);
   if (value.qa !== undefined) validateQaConfig(value.qa);
+  if (value.fanCard !== undefined) validateFanCard(value.fanCard);
   return value as unknown as AgentConfig;
 }
 
@@ -556,6 +580,10 @@ export function storagePaths(config: AgentConfig, root = projectRoot) {
   if (config.qa?.workspaceDir) checkouts.add(config.qa.workspaceDir);
   if (config.qa?.providers?.codex?.workspaceDir) checkouts.add(config.qa.providers.codex.workspaceDir);
   if (config.qa?.providers?.antigravity?.workspaceDir) checkouts.add(config.qa.providers.antigravity.workspaceDir);
+  for (const entry of Object.values(config.fanCard ?? {})) {
+    checkouts.add(entry.workspace);
+    checkouts.add(entry.mhCheckout);
+  }
   for (const target of [state, logs]) {
     requireValue(isWithin(runtimeRoot, target) && target !== runtimeRoot, 'UNSAFE_STORAGE_PATH');
     for (const checkout of checkouts) {
