@@ -8,8 +8,39 @@ export const TEMPLATE = 'fanryval-marketing-v1.0.0';
 export const OUTPUT = { width: 1080, height: 1920, fps: 30, duration_seconds: 22, frames: 660 } as const;
 export const V2_TEMPLATE = 'fanryval-marketing-guess-song-v2.0.0';
 export const V2_CAPABILITY = { schema_version: 2, template_version: V2_TEMPLATE } as const;
+export const V3_TEMPLATE = 'fanryval-marketing-guess-song-v3.0.0';
+export const V3_CAPABILITY = { schema_version: 3, template_version: V3_TEMPLATE } as const;
+export type WorkerCapability = typeof V2_CAPABILITY | typeof V3_CAPABILITY;
 export const V2_OUTPUT = { ...OUTPUT, duration_seconds: 29, frames: 870 } as const;
 const V2_TIMING = { hook_frames: 120, round_frames: 210, reveal_frames: [30, 30, 60], cta_frames: 120 };
+const fontFiles = (prefix: string, weights: readonly number[]) =>
+  weights.flatMap(w => ['vietnamese', 'latin-ext', 'latin'].map(subset => `${prefix}-${w}-${subset}.woff2`));
+export const CURATED_FONTS = {
+  'system-sans': { weights: [400, 700, 800, 900] as readonly number[], files: [] as readonly string[] },
+  'be-vietnam-pro': { weights: [400, 500, 600, 700] as readonly number[], files: fontFiles('be-vietnam-pro', [400, 500, 600, 700]) },
+  inter: { weights: [400, 500, 600, 700] as readonly number[], files: fontFiles('inter', [400, 500, 600, 700]) },
+  oswald: { weights: [700] as readonly number[], files: fontFiles('oswald', [700]) },
+} as const;
+export const REQUIRED_V3_FONT_FILES: readonly string[] = Object.values(CURATED_FONTS).flatMap(font => font.files);
+const TEXT_LAYER_SPECS = {
+  hook_artist: { segment: 'hook', editable: false, sizeMin: 24, sizeMax: 96, maxLength: 200 },
+  hook_text: { segment: 'hook', editable: false, sizeMin: 28, sizeMax: 140, maxLength: 500 },
+  round_label: { segment: 'round', editable: true, sizeMin: 24, sizeMax: 80, maxLength: 80 },
+  round_difficulty: { segment: 'round', editable: false, sizeMin: 22, sizeMax: 72, maxLength: 80 },
+  round_prompt: { segment: 'round', editable: true, sizeMin: 28, sizeMax: 110, maxLength: 120 },
+  round_options: { segment: 'round', editable: false, sizeMin: 22, sizeMax: 68, maxLength: 300 },
+  round_countdown: { segment: 'round', editable: true, sizeMin: 20, sizeMax: 64, maxLength: 60 },
+  cta_primary: { segment: 'cta', editable: false, sizeMin: 28, sizeMax: 130, maxLength: 500 },
+  cta_game_label: { segment: 'cta', editable: true, sizeMin: 20, sizeMax: 72, maxLength: 120 },
+  cta_brand_label: { segment: 'cta', editable: true, sizeMin: 20, sizeMax: 72, maxLength: 120 },
+} as const;
+export type TextLayerId = keyof typeof TEXT_LAYER_SPECS;
+export type NormalizedPosition = { x: number; y: number };
+export interface TextLayer {
+  font_family: keyof typeof CURATED_FONTS; font_weight: number; font_size: number; color: string;
+  text?: string; position?: NormalizedPosition | null; positions?: (NormalizedPosition | null)[];
+}
+export type TextLayers = Record<TextLayerId, TextLayer>;
 export const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 const stableId = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
 export const sha256 = /^[a-f0-9]{64}$/;
@@ -26,15 +57,19 @@ interface CommonJob {
 export type FrozenJob = CommonJob & (
   { schema_version: 1; template_version: typeof TEMPLATE; video_type: 'guess_song' | 'artist_quiz'; output: typeof OUTPUT; challenges: (Song | Question)[] }
   | { schema_version: 2; template_version: typeof V2_TEMPLATE; video_type: 'guess_song'; output: typeof V2_OUTPUT; challenges: SongV2[];
-    hook_color: string; hook_position: { x: number; y: number } | null; timing: typeof V2_TIMING }
+    hook_color: string; hook_position: NormalizedPosition | null; timing: typeof V2_TIMING }
+  | { schema_version: 3; template_version: typeof V3_TEMPLATE; video_type: 'guess_song'; output: typeof V2_OUTPUT; challenges: SongV2[];
+    hook_color: string; hook_position: NormalizedPosition | null; timing: typeof V2_TIMING; text_layers: TextLayers }
 );
 export interface Claim { job_id: string; attempt: number; lease_token: string; lease_expires_at: string; input: FrozenJob; snapshot_sha256?: string }
 export interface Media {
   width: number; height: number; fps: number; duration_seconds: number; file_size: number; sha256: string;
 }
-export type ClaimMedia = Media & Partial<typeof V2_CAPABILITY & { snapshot_sha256: string; frames: number }>;
+export type ClaimMedia = Media & Partial<{
+  schema_version: 2 | 3; template_version: typeof V2_TEMPLATE | typeof V3_TEMPLATE; snapshot_sha256: string; frames: number;
+}>;
 export interface RenderResult extends Media {
-  status: 'succeeded'; schema_version: 1 | 2; renderer_version: string; output_path: string;
+  status: 'succeeded'; schema_version: 1 | 2 | 3; renderer_version: string; output_path: string;
   job_id: string; attempt_id: string; frames: number; video_codec: string; pixel_format: string; audio_codec: string | null;
 }
 export interface Progress { stage: string; progress: number }
@@ -66,29 +101,68 @@ function validateSongOptions(challenge: Record<string, unknown>) {
     && choices[index].songId === challenge.song_id, 'INVALID_INPUT');
 }
 
+function validatePosition(value: unknown): NormalizedPosition | null {
+  if (value === null) return null;
+  record(value, ['x', 'y']);
+  requireValue(Object.values(value).every(v => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 1), 'INVALID_INPUT');
+  return { x: value.x as number, y: value.y as number };
+}
+function roundCoord(value: number) { return Math.round(value * 10_000) / 10_000; }
+function validateTextLayers(rawLayers: unknown, hookColor: string, hookPosition: NormalizedPosition | null) {
+  const layerIds = Object.keys(TEXT_LAYER_SPECS) as TextLayerId[];
+  record(rawLayers, layerIds);
+  for (const layerId of layerIds) {
+    const spec = TEXT_LAYER_SPECS[layerId];
+    const expectedKeys = ['font_family', 'font_weight', 'font_size', 'color',
+      ...(spec.editable ? ['text'] : []), spec.segment === 'round' ? 'positions' : 'position'];
+    const layer = rawLayers[layerId];
+    record(layer, expectedKeys);
+    requireValue(typeof layer.font_family === 'string' && Object.hasOwn(CURATED_FONTS, layer.font_family), 'INVALID_INPUT');
+    const font = CURATED_FONTS[layer.font_family as keyof typeof CURATED_FONTS];
+    requireValue(typeof layer.font_weight === 'number' && Number.isInteger(layer.font_weight)
+      && font.weights.includes(layer.font_weight), 'INVALID_INPUT');
+    requireValue(typeof layer.font_size === 'number' && Number.isInteger(layer.font_size)
+      && layer.font_size >= spec.sizeMin && layer.font_size <= spec.sizeMax, 'INVALID_INPUT');
+    requireValue(typeof layer.color === 'string' && layer.color.length === 7 && /^#[0-9a-f]{6}$/i.test(layer.color), 'INVALID_INPUT');
+    if (spec.editable) text(layer.text, spec.maxLength);
+    if (spec.segment === 'round') {
+      requireValue(Array.isArray(layer.positions) && layer.positions.length === 3, 'INVALID_INPUT');
+      for (const pos of layer.positions) validatePosition(pos);
+    } else {
+      const pos = validatePosition(layer.position);
+      if (layerId === 'hook_text') {
+        requireValue(layer.color.toLowerCase() === hookColor.toLowerCase(), 'INVALID_INPUT');
+        const posMatches = (pos === null && hookPosition === null)
+          || (pos !== null && hookPosition !== null
+            && roundCoord(pos.x) === roundCoord(hookPosition.x) && roundCoord(pos.y) === roundCoord(hookPosition.y));
+        requireValue(posMatches, 'INVALID_INPUT');
+      }
+    }
+  }
+}
+
 export function validateMarketingJob(raw: unknown): FrozenJob {
   requireValue(Buffer.byteLength(JSON.stringify(raw) ?? '') <= 64 * 1024, 'INVALID_INPUT');
   record(raw);
-  requireValue(raw.schema_version === 1 || raw.schema_version === 2, 'UNSUPPORTED_SCHEMA');
-  const v2 = raw.schema_version === 2;
-  requireValue(raw.template_version === (v2 ? V2_TEMPLATE : TEMPLATE), 'UNSUPPORTED_TEMPLATE');
+  requireValue(raw.schema_version === 1 || raw.schema_version === 2 || raw.schema_version === 3, 'UNSUPPORTED_SCHEMA');
+  const v3 = raw.schema_version === 3;
+  const enhanced = raw.schema_version === 2 || v3;
+  requireValue(raw.template_version === (v3 ? V3_TEMPLATE : enhanced ? V2_TEMPLATE : TEMPLATE), 'UNSUPPORTED_TEMPLATE');
   record(raw, ['schema_version', 'job_id', 'template_version', 'video_type', 'artist', 'challenges', 'hook', 'closing_cta', 'preset', 'assets', 'output', 'promotion_cleared',
-    ...(v2 ? ['hook_color', 'hook_position', 'timing'] : [])]);
+    ...(enhanced ? ['hook_color', 'hook_position', 'timing'] : []), ...(v3 ? ['text_layers'] : [])]);
   requireValue(typeof raw.job_id === 'string' && uuid.test(raw.job_id), 'INVALID_INPUT');
-  requireValue(raw.video_type === 'guess_song' || (!v2 && raw.video_type === 'artist_quiz'), 'INVALID_INPUT');
+  requireValue(raw.video_type === 'guess_song' || (!enhanced && raw.video_type === 'artist_quiz'), 'INVALID_INPUT');
   requireValue(raw.promotion_cleared === true, 'RIGHTS_NOT_CLEARED');
   requireValue(typeof raw.preset === 'string' && ['side-fade', 'editorial-card', 'full-bleed', 'minimal'].includes(raw.preset), 'INVALID_INPUT');
   record(raw.artist, ['id', 'display_name']); id(raw.artist.id); text(raw.artist.display_name, 200);
   text(raw.hook); text(raw.closing_cta);
   record(raw.output, Object.keys(OUTPUT));
-  requireValue(Object.entries(v2 ? V2_OUTPUT : OUTPUT).every(([key, value]) => (raw.output as Record<string, unknown>)[key] === value), 'INVALID_OUTPUT_SPEC');
-  if (v2) {
+  requireValue(Object.entries(enhanced ? V2_OUTPUT : OUTPUT).every(([key, value]) => (raw.output as Record<string, unknown>)[key] === value), 'INVALID_OUTPUT_SPEC');
+  if (enhanced) {
     requireValue(typeof raw.hook_color === 'string' && raw.hook_color.length === 7 && /^#[0-9a-f]{6}$/i.test(raw.hook_color), 'INVALID_INPUT');
-    if (raw.hook_position !== null) {
-      record(raw.hook_position, ['x', 'y']);
-      requireValue(Object.values(raw.hook_position).every(value => typeof value === 'number' && value >= 0 && value <= 1), 'INVALID_INPUT');
-    }
+    const hookPosition = validatePosition(raw.hook_position);
     requireValue(canonicalJSON(raw.timing) === canonicalJSON(V2_TIMING), 'INVALID_INPUT');
+    if (v3) validateTextLayers(raw.text_layers, raw.hook_color, hookPosition);
   }
   record(raw.assets, ['portrait', 'background']);
   for (const ref of Object.values(raw.assets)) if (ref !== null) asset(ref);
@@ -96,11 +170,11 @@ export function validateMarketingJob(raw: unknown): FrozenJob {
   const seen = new Set();
   for (const c of raw.challenges) {
     if (raw.video_type === 'guess_song') {
-      record(c, ['song_id', 'clip_id', 'clip_version', 'difficulty', 'answer', 'audio', ...(v2 ? ['options', 'correct_option_index'] : [])]);
+      record(c, ['song_id', 'clip_id', 'clip_version', 'difficulty', 'answer', 'audio', ...(enhanced ? ['options', 'correct_option_index'] : [])]);
       id(c.song_id); id(c.clip_id); id(c.clip_version); text(c.difficulty, 80); text(c.answer, 300); asset(c.audio);
       const ref = c.audio as AssetRef;
       requireValue(ref.id === c.clip_id && ref.version === c.clip_version && !seen.has(c.song_id), 'INVALID_INPUT'); seen.add(c.song_id);
-      if (v2) validateSongOptions(c);
+      if (enhanced) validateSongOptions(c);
     } else {
       record(c, ['question_id', 'question_version', 'difficulty', 'question', 'options', 'correct_option_index']);
       id(c.question_id); id(c.question_version); text(c.difficulty, 80); text(c.question);
@@ -125,7 +199,7 @@ export function validateClaim(raw: unknown): Claim {
 export function validateClaimJob(claim: Claim) {
   const job = validateMarketingJob(claim.input);
   requireValue(job.job_id === claim.job_id, 'INVALID_INPUT');
-  if (job.schema_version === 2) {
+  if (job.schema_version === 2 || job.schema_version === 3) {
     requireValue(typeof claim.snapshot_sha256 === 'string' && sha256.test(claim.snapshot_sha256)
       && digest(job) === claim.snapshot_sha256, 'INVALID_INPUT');
   } else {

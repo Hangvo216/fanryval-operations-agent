@@ -53,7 +53,7 @@ export class FakeMarketingControl implements ControlPlane {
     j.attempt++; j.state = 'running';
     j.claim = { job_id: j.input.job_id, attempt: j.attempt, lease_token: randomUUID().replaceAll('-', ''),
       lease_expires_at: new Date(Math.max(this.now, Date.now()) + 60_000).toISOString(), input: structuredClone(j.input),
-      ...(j.input.schema_version === 2 ? { snapshot_sha256: digest(j.input) } : {}) };
+      ...(j.input.schema_version === 2 || j.input.schema_version === 3 ? { snapshot_sha256: digest(j.input) } : {}) };
     this.requests.set(requestId, j.claim); return structuredClone(j.claim);
   }
   async inspect(requestId: string): Promise<Inspection> {

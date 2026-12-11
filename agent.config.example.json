@@ -21,6 +21,7 @@
   "marketing": {
     "enabled": false,
     "blindSongV2": false,
+    "blindSongV3": false,
     "contractVersion": "fanryval-marketing-worker-v1",
     "workerId": "desktop-marketing-1",
     "pollSeconds": 15,

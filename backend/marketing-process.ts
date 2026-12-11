@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { StringDecoder } from 'node:string_decoder';
 import { atomicWriteFile } from './checkpoint.ts';
 import { AgentError, isWithin, requireValue, resolvePhysical } from './config.ts';
-import { digest, failureCodes, MARKETING_CONTRACT, MAX_V1_OUTPUT_BYTES, OUTPUT, record, sha256, TEMPLATE, V2_CAPABILITY, V2_OUTPUT } from './marketing-contract.ts';
+import { digest, failureCodes, MARKETING_CONTRACT, MAX_V1_OUTPUT_BYTES, OUTPUT, record, REQUIRED_V3_FONT_FILES, sha256, TEMPLATE, V2_CAPABILITY, V2_OUTPUT, V3_CAPABILITY } from './marketing-contract.ts';
 import type { FrozenJob, Progress, RenderResult } from './marketing-contract.ts';
 
 export interface MarketingRendererConfig {
@@ -14,6 +14,7 @@ export interface MarketingRendererConfig {
 }
 export interface Renderer {
   verifyV2Installation?(): void;
+  verifyV3Installation?(): void;
   render(job: FrozenJob, workspace: string, signal: AbortSignal, progress: (p: Progress) => void): Promise<RenderResult>;
   verify(job: FrozenJob, workspace: string, result: unknown, signal: AbortSignal): Promise<{ result: RenderResult; file: string }>;
 }
@@ -90,7 +91,7 @@ export async function marketingProcess(o: ProcessOptions): Promise<string> {
 export function resultFile(workspace: string, result: unknown, job?: FrozenJob): { result: RenderResult; file: string } {
   record(result);
   const spec = job?.output ?? OUTPUT;
-  const v2 = job?.schema_version === 2;
+  const enhanced = job?.schema_version === 2 || job?.schema_version === 3;
   requireValue(result.status === 'succeeded' && result.schema_version === (job?.schema_version ?? 1)
     && result.renderer_version === (job?.template_version ?? TEMPLATE)
     && result.output_path === 'output.mp4', 'INVALID_RESULT');
@@ -99,10 +100,10 @@ export function resultFile(workspace: string, result: unknown, job?: FrozenJob):
   const stat = fs.statSync(file);
   requireValue(stat.size > 0 && stat.size <= MAX_V1_OUTPUT_BYTES && result.file_size === stat.size && result.width === 1080
     && result.height === 1920 && typeof result.fps === 'number'
-    && (v2 ? Math.abs(result.fps - spec.fps) < 0.001 : result.fps === spec.fps)
+    && (enhanced ? Math.abs(result.fps - spec.fps) < 0.001 : result.fps === spec.fps)
     && typeof result.duration_seconds === 'number' && Math.abs(result.duration_seconds - spec.duration_seconds) <= 0.1
     && result.frames === spec.frames && result.video_codec === 'h264' && result.pixel_format === 'yuv420p'
-    && (result.audio_codec === 'aac' || (!v2 && result.audio_codec === null))
+    && (result.audio_codec === 'aac' || (!enhanced && result.audio_codec === null))
     && typeof result.sha256 === 'string' && sha256.test(result.sha256), 'MEDIA_INVALID');
   return { result: result as unknown as RenderResult, file };
 }
@@ -139,6 +140,25 @@ export class LocalMarketingRenderer implements Renderer {
       throw new AgentError('MARKETING_RENDERER_NOT_READY');
     }
   }
+  verifyV3Installation() {
+    this.verifyV2Installation();
+    try {
+      const { checkout } = this.config;
+      const template = JSON.parse(fs.readFileSync(path.join(checkout, 'contract/template-guess-song-v3.json'), 'utf8'));
+      requireValue(template.schema_version === V3_CAPABILITY.schema_version && template.template_version === V3_CAPABILITY.template_version
+        && template.composition === 'GuessTheSongV3'
+        && digest(template.output) === digest(V2_OUTPUT)
+        && fs.readFileSync(path.join(checkout, 'renderer/job-contract.ts'), 'utf8').includes('../contract/template-guess-song-v3.json'), 'MARKETING_RENDERER_NOT_READY');
+      const fontsDir = path.join(checkout, 'public/fonts');
+      requireValue(fs.statSync(fontsDir).isDirectory(), 'MARKETING_RENDERER_NOT_READY');
+      for (const fontFile of REQUIRED_V3_FONT_FILES) {
+        const stat = fs.statSync(path.join(fontsDir, fontFile));
+        requireValue(stat.isFile() && stat.size > 0, 'MARKETING_RENDERER_NOT_READY');
+      }
+    } catch {
+      throw new AgentError('MARKETING_RENDERER_NOT_READY');
+    }
+  }
   private correlated(job: FrozenJob, workspace: string, event: any) {
     return event?.schema_version === job.schema_version && event.renderer_version === job.template_version
       && event.job_id === job.job_id && event.attempt_id === path.basename(workspace);
@@ -160,15 +180,16 @@ export class LocalMarketingRenderer implements Renderer {
     catch (e) { if (e instanceof AgentError) throw e; throw new AgentError('INVALID_RESULT'); }
   }
   async render(job: FrozenJob, workspace: string, signal: AbortSignal, progress: (p: Progress) => void) {
+    const enhanced = job.schema_version === 2 || job.schema_version === 3;
     if (fs.existsSync(workspace)) {
-      if (job.schema_version === 2 && !fs.existsSync(path.join(workspace, 'result.json'))) throw new AgentError('RENDER_FAILED');
+      if (enhanced && !fs.existsSync(path.join(workspace, 'result.json'))) throw new AgentError('RENDER_FAILED');
       return this.savedResult(job, workspace);
     }
     const inputPath = `${workspace}.input.json`;
     atomicWriteFile(inputPath, JSON.stringify(job));
     requireValue(digest(JSON.parse(fs.readFileSync(inputPath, 'utf8'))) === digest(job), 'INVALID_INPUT');
     // Renderer owns exclusive creation of <job_id>/<attempt_uuid>.
-    const manifest = job.schema_version === 2 ? this.config.v2AssetManifest : this.config.assetManifest;
+    const manifest = enhanced ? this.config.v2AssetManifest : this.config.assetManifest;
     let lastProgress = -1;
     const output = await marketingProcess({ executable: this.config.executable,
       args: [...this.config.args, '--input', inputPath,
@@ -180,7 +201,7 @@ export class LocalMarketingRenderer implements Renderer {
         const event = JSON.parse(line);
         if (event.event !== 'progress') return;
         const correlated = this.correlated(job, workspace, event);
-        if (job.schema_version === 2) {
+        if (enhanced) {
           requireValue(correlated && Number.isInteger(event.progress) && event.progress >= lastProgress
             && event.progress >= 0 && event.progress <= 100, 'INVALID_RESULT');
           lastProgress = event.progress;
@@ -202,6 +223,7 @@ export class LocalMarketingRenderer implements Renderer {
     catch (e) { if (e instanceof AgentError) throw e; throw new AgentError('INVALID_RESULT'); }
   }
   async verify(job: FrozenJob, workspace: string, value: unknown, signal: AbortSignal) {
+    const enhanced = job.schema_version === 2 || job.schema_version === 3;
     requireValue(digest(value) === digest(this.savedResult(job, workspace)), 'INVALID_RESULT');
     const input = JSON.parse(fs.readFileSync(path.join(workspace, 'input.json'), 'utf8'));
     const provenance = JSON.parse(fs.readFileSync(path.join(workspace, 'provenance.json'), 'utf8'));
@@ -209,20 +231,20 @@ export class LocalMarketingRenderer implements Renderer {
       && provenance.snapshot_sha256 === digest(job), 'INVALID_INPUT');
     const verified = resultFile(workspace, value, job);
     requireValue(await fileHash(verified.file) === verified.result.sha256, 'MEDIA_INVALID');
-    const output = await marketingProcess({ executable: this.config.ffprobe, args: ['-v', 'error', ...(job.schema_version === 2 ? ['-count_frames'] : []),
+    const output = await marketingProcess({ executable: this.config.ffprobe, args: ['-v', 'error', ...(enhanced ? ['-count_frames'] : []),
       '-show_streams', '-show_format', '-of', 'json', verified.file], cwd: workspace,
-      timeoutMs: job.schema_version === 2 ? 120_000 : 30_000, signal });
+      timeoutMs: enhanced ? 120_000 : 30_000, signal });
     let probe: unknown;
     try { probe = JSON.parse(output); } catch { throw new AgentError('MEDIA_INVALID'); }
     validateMediaProbe(probe, job.video_type, job.schema_version);
     const p = probe as any; const v = p.streams.find((s: any) => s.codec_type === 'video');
     const audio = p.streams.find((s: any) => s.codec_type === 'audio');
     const [numerator, denominator] = String(v.avg_frame_rate).split('/').map(Number);
-    requireValue((job.schema_version === 2
+    requireValue((enhanced
       ? verified.result.duration_seconds === Number(p.format.duration) && verified.result.fps === numerator / denominator
       : Math.abs(Number(p.format.duration) - verified.result.duration_seconds) <= 0.001)
       && verified.result.audio_codec === (audio?.codec_name ?? null)
-      && verified.result.frames === Number(job.schema_version === 2 ? v.nb_read_frames : v.nb_frames), 'MEDIA_INVALID');
+      && verified.result.frames === Number(enhanced ? v.nb_read_frames : v.nb_frames), 'MEDIA_INVALID');
     return verified;
   }
 }
@@ -240,8 +262,9 @@ export function rendererFailure(code: unknown): string {
   return 'RENDER_FAILED';
 }
 
-export function validateMediaProbe(probe: any, type: 'guess_song' | 'artist_quiz', schema: 1 | 2 = 1) {
-  const spec = schema === 2 ? V2_OUTPUT : OUTPUT;
+export function validateMediaProbe(probe: any, type: 'guess_song' | 'artist_quiz', schema: 1 | 2 | 3 = 1) {
+  const enhanced = schema === 2 || schema === 3;
+  const spec = enhanced ? V2_OUTPUT : OUTPUT;
   requireValue(Array.isArray(probe?.streams), 'MEDIA_INVALID');
   const videos = probe.streams.filter((s: any) => s?.codec_type === 'video');
   const audio = probe.streams.filter((s: any) => s?.codec_type === 'audio');
@@ -252,7 +275,7 @@ export function validateMediaProbe(probe: any, type: 'guess_song' | 'artist_quiz
   };
   requireValue(videos.length === 1 && v.codec_name === 'h264' && v.pix_fmt === 'yuv420p' && v.width === 1080 && v.height === 1920
     && validRate(v.avg_frame_rate) && validRate(v.r_frame_rate)
-    && Number(schema === 2 ? v.nb_read_frames : v.nb_frames) === spec.frames
+    && Number(enhanced ? v.nb_read_frames : v.nb_frames) === spec.frames
     && Math.abs(Number(v.duration) - spec.duration_seconds) <= 1 / 30 + (schema === 1 ? 0.001 : 0)
     && String(probe.format?.format_name).split(',').includes('mp4') && Math.abs(Number(probe.format?.duration) - spec.duration_seconds) <= 0.1
     && (type === 'guess_song' ? audio.length === 1 && audio[0].codec_name === 'aac' : audio.length === 0), 'MEDIA_INVALID');

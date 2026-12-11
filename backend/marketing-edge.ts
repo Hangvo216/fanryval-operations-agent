@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import { Readable } from 'node:stream';
 import { AgentError, requireValue } from './config.ts';
 import { MARKETING_CONTRACT, MAX_V1_OUTPUT_BYTES, objectKey, record, V2_CAPABILITY } from './marketing-contract.ts';
-import type { Claim, ClaimMedia, Progress } from './marketing-contract.ts';
+import type { Claim, ClaimMedia, Progress, WorkerCapability } from './marketing-contract.ts';
 
 import { fence } from './marketing-control.ts';
 import type { ControlPlane, Inspection } from './marketing-control.ts';
@@ -13,8 +13,8 @@ export class HttpMarketingControl implements ControlPlane {
   readonly base: string;
   readonly token: string;
   readonly workerId: string;
-  private readonly v2: boolean;
-  constructor(base: string, token: string, workerId: string, v2 = false) {
+  private readonly capabilities: readonly WorkerCapability[];
+  constructor(base: string, token: string, workerId: string, capabilities: boolean | readonly WorkerCapability[] = false) {
     const u = URL.parse(base);
     requireValue(u && !u.username && !u.password && !u.search && !u.hash
       && (u.protocol === 'https:' || (u.protocol === 'http:' && ['127.0.0.1', 'localhost', '[::1]'].includes(u.hostname))), 'INVALID_MARKETING_ORIGIN');
@@ -22,7 +22,7 @@ export class HttpMarketingControl implements ControlPlane {
     requireValue(token.length >= 16 && token.length <= 4096 && !/[\s\x00-\x1f]/.test(token) && !token.startsWith('sb_secret_'), 'SCOPED_WORKER_CREDENTIAL_REQUIRED');
     requireValue(token.split('.').length !== 3, 'SCOPED_WORKER_CREDENTIAL_REQUIRED');
     this.base = u.href.replace(/\/$/, ''); this.token = token; this.workerId = workerId;
-    this.v2 = v2;
+    this.capabilities = Array.isArray(capabilities) ? [...capabilities] : capabilities ? [V2_CAPABILITY] : [];
   }
   async request(action: string, body: unknown, signal?: AbortSignal): Promise<Record<string, unknown>> {
     let response: Response;
@@ -58,7 +58,7 @@ export class HttpMarketingControl implements ControlPlane {
   }
   async claim(requestId: string, signal?: AbortSignal) {
     const r = await this.request('claim', { worker_id: this.workerId, claim_request_id: requestId, max_attempts: 3, lease_seconds: 60,
-      ...(this.v2 ? { capabilities: [V2_CAPABILITY] } : {}) }, signal);
+      ...(this.capabilities.length > 0 ? { capabilities: this.capabilities } : {}) }, signal);
     requireValue(Object.hasOwn(r, 'claim'), 'PROTOCOL_ERROR'); return r.claim as Claim | null;
   }
   async inspect(requestId: string, signal?: AbortSignal): Promise<Inspection> {
@@ -98,7 +98,9 @@ export class HttpMarketingControl implements ControlPlane {
     finally { stream.destroy(); }
   }
   async finalize(c: Claim, key: string, media: ClaimMedia, signal?: AbortSignal) {
-    const r = await this.request('finalize', { ...fence(c), ...(media.schema_version === 2 ? { worker_id: this.workerId } : {}), object_key: key, media }, signal);
+    const r = await this.request('finalize', { ...fence(c),
+      ...(media.schema_version === 2 || media.schema_version === 3 ? { worker_id: this.workerId } : {}),
+      object_key: key, media }, signal);
     requireValue(r.status === 'succeeded' && r.object_key === key, 'PROTOCOL_ERROR');
   }
   async fail(c: Claim, code: string, retryAfter: number | null, signal?: AbortSignal) {

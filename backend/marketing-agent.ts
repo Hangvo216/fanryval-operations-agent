@@ -8,8 +8,8 @@ import { resolveDatabaseUrl } from './database-target.ts';
 import { localTimestamp } from './week.ts';
 import { AgentError, isWithin, projectRoot, requireValue, resolvePhysical, storagePaths } from './config.ts';
 import type { AgentConfig } from './config.ts';
-import { digest, failureCode, objectKey, retryableCodes, retryDelay, uuid, validateClaim, validateClaimJob, V2_CAPABILITY } from './marketing-contract.ts';
-import type { Claim, ClaimMedia, FrozenJob, RenderResult } from './marketing-contract.ts';
+import { digest, failureCode, objectKey, retryableCodes, retryDelay, uuid, validateClaim, validateClaimJob, V2_CAPABILITY, V3_CAPABILITY } from './marketing-contract.ts';
+import type { Claim, ClaimMedia, FrozenJob, RenderResult, WorkerCapability } from './marketing-contract.ts';
 import { DatabaseMarketingControl } from './marketing-control.ts';
 import type { ControlPlane } from './marketing-control.ts';
 import { HttpMarketingControl } from './marketing-edge.ts';
@@ -18,7 +18,7 @@ import type { Renderer } from './marketing-process.ts';
 import { reportStage } from './run-report.ts';
 
 interface JobIdentity {
-  schema_version: 1 | 2; template_version: string; snapshot_sha256: string; digest_domain: 'renderer-v1' | 'mh-renderer-v2';
+  schema_version: 1 | 2 | 3; template_version: string; snapshot_sha256: string; digest_domain: 'renderer-v1' | 'mh-renderer-v2' | 'mh-renderer-v3';
 }
 interface Journal {
   scope: string; request_id: string; render_attempt_id?: string; claim?: Claim; result?: RenderResult;
@@ -61,22 +61,27 @@ export function stopMarketing(config: AgentConfig, root = projectRoot) {
   return { status: 'stop-requested', behavior: 'Finish the active attempt, then stop polling.' };
 }
 
+function capabilitiesOf(settings?: AgentConfig['marketing']): WorkerCapability[] {
+  return [...(settings?.blindSongV2 ? [V2_CAPABILITY] : []), ...(settings?.blindSongV3 ? [V3_CAPABILITY] : [])];
+}
 function edgeControl(config: AgentConfig, target: Target) {
   const settings = config.marketing!;
   const url = URL.parse(settings.edgeBaseUrl ?? '');
   requireValue(url && url.pathname.replace(/\/$/, '') === '/functions/v1/marketing-worker/v1', 'INVALID_MARKETING_ORIGIN');
   const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
   requireValue((target === 'production') !== loopback, 'INVALID_MARKETING_ORIGIN');
-  return new HttpMarketingControl(url.href, process.env.MARKETING_WORKER_TOKEN ?? '', settings.workerId, true);
+  return new HttpMarketingControl(url.href, process.env.MARKETING_WORKER_TOKEN ?? '', settings.workerId, capabilitiesOf(settings));
 }
 
 /** Local readiness preview. It observes metadata and never contacts the database. */
 export function previewMarketing(config: AgentConfig, root = projectRoot, target: Target = 'local') {
   const settings = config.marketing;
   requireValue(settings?.enabled, 'MARKETING_INTEGRATION_DISABLED');
-  if (settings.blindSongV2) {
+  if (settings.blindSongV2 || settings.blindSongV3) {
     edgeControl(config, target);
-    new LocalMarketingRenderer(settings.renderer).verifyV2Installation();
+    const renderer = new LocalMarketingRenderer(settings.renderer);
+    if (settings.blindSongV3) renderer.verifyV3Installation();
+    else renderer.verifyV2Installation();
   } else {
     requireValue(resolveDatabaseUrl(config, target), target === 'production' ? 'PRODUCTION_TARGET_NOT_CONFIGURED' : 'DATABASE_TARGET_NOT_CONFIGURED');
     new DatabaseMarketingControl({ config, target, workerId: settings.workerId });
@@ -92,8 +97,9 @@ export function previewMarketing(config: AgentConfig, root = projectRoot, target
     stopRequested: fs.existsSync(p.stop), configuredFilesFound: files.length };
 }
 function mediaOf(r: RenderResult, job: FrozenJob, c: Claim): ClaimMedia {
+  const cap = job.schema_version === 3 ? V3_CAPABILITY : job.schema_version === 2 ? V2_CAPABILITY : null;
   return { width: r.width, height: r.height, fps: r.fps, duration_seconds: r.duration_seconds, file_size: r.file_size, sha256: r.sha256,
-    ...(job.schema_version === 2 ? { ...V2_CAPABILITY, frames: r.frames, snapshot_sha256: c.snapshot_sha256! } : {}) };
+    ...(cap ? { ...cap, frames: r.frames, snapshot_sha256: c.snapshot_sha256! } : {}) };
 }
 
 export async function runMarketing(o: MarketingOptions): Promise<MarketingStatus> {
@@ -106,7 +112,9 @@ export async function runMarketing(o: MarketingOptions): Promise<MarketingStatus
   const cfg = o.config.marketing;
   const target = o.target ?? 'local';
   const v2 = cfg?.blindSongV2 === true;
-  const scope = digest(v2 ? { config: cfg, target } : cfg ?? 'injected-contract-fixture');
+  const v3 = cfg?.blindSongV3 === true;
+  const enhanced = v2 || v3;
+  const scope = digest(enhanced ? { config: cfg, target } : cfg ?? 'injected-contract-fixture');
   let journal = read<Journal>(p.journal);
   const previous = read<MarketingStatus>(p.status);
   const started = Date.now();
@@ -144,9 +152,14 @@ export async function runMarketing(o: MarketingOptions): Promise<MarketingStatus
     if (!control || !renderer) {
       requireValue(cfg?.enabled, 'MARKETING_INTEGRATION_DISABLED');
       renderer ??= new LocalMarketingRenderer(cfg.renderer);
-      if (!control && v2) {
-        requireValue(renderer.verifyV2Installation, 'MARKETING_RENDERER_NOT_READY');
-        renderer.verifyV2Installation();
+      if (!control && enhanced) {
+        if (v3) {
+          requireValue(renderer.verifyV3Installation, 'MARKETING_RENDERER_NOT_READY');
+          renderer.verifyV3Installation();
+        } else {
+          requireValue(renderer.verifyV2Installation, 'MARKETING_RENDERER_NOT_READY');
+          renderer.verifyV2Installation();
+        }
         control = edgeControl(o.config, target);
       }
       control ??= new DatabaseMarketingControl({ config: o.config, target, workerId: cfg.workerId });
@@ -224,10 +237,10 @@ export async function runMarketing(o: MarketingOptions): Promise<MarketingStatus
         emit('failed'); clearJournal(); return s;
       }
       const job = validateClaimJob(c);
-      requireValue(job.schema_version === 1 || v2, 'UNSUPPORTED_SCHEMA');
+      requireValue(job.schema_version === 1 || (job.schema_version === 2 && v2) || (job.schema_version === 3 && v3), 'UNSUPPORTED_SCHEMA');
       const identity: JobIdentity = { schema_version: job.schema_version, template_version: job.template_version,
-        snapshot_sha256: job.schema_version === 2 ? c.snapshot_sha256! : digest(job),
-        digest_domain: job.schema_version === 2 ? 'mh-renderer-v2' : 'renderer-v1' };
+        snapshot_sha256: job.schema_version === 1 ? digest(job) : c.snapshot_sha256!,
+        digest_domain: job.schema_version === 3 ? 'mh-renderer-v3' : job.schema_version === 2 ? 'mh-renderer-v2' : 'renderer-v1' };
       requireValue(!j.job_identity || digest(j.job_identity) === digest(identity), 'INVALID_MARKETING_STATE');
       j.job_identity = identity; save(p.journal, j);
       fs.mkdirSync(path.dirname(workspace), { recursive: true });
@@ -258,7 +271,7 @@ export async function runMarketing(o: MarketingOptions): Promise<MarketingStatus
       const code = signal.aborted ? 'LEASE_LOST' : failureCode(e); s.code = code;
       if (e instanceof AgentError && e.code === 'PROCESS_ISOLATION_REQUIRED') { retainLock = true; s.code = 'PROCESS_ISOLATION_REQUIRED'; }
       const uncertainPublication = ['uploading', 'finalizing'].includes(j.phase) && ['CONNECTIVITY', 'PROTOCOL_ERROR'].includes(code);
-      if (uncertainPublication && j.job_identity?.schema_version === 2) {
+      if (uncertainPublication && (j.job_identity?.schema_version === 2 || j.job_identity?.schema_version === 3)) {
         j.publish_failures = (j.publish_failures ?? 0) + 1;
         save(p.journal, j);
         // Always inspect on restart before issuing a fenced failure, including after the last ambiguous response.
@@ -283,7 +296,7 @@ export async function runMarketing(o: MarketingOptions): Promise<MarketingStatus
       closed = true; clearTimeout(leaseTimer!); clearTimeout(beatTimer); await beating;
       if (workspace) {
         // Preserve bounded worker diagnostics outside the disposable workspace.
-        for (const [name, log] of j.job_identity?.schema_version === 2 ? [] :
+        for (const [name, log] of (j.job_identity?.schema_version === 2 || j.job_identity?.schema_version === 3) ? [] :
           [['diagnostics', path.join(workspace, 'diagnostics.log')], ['stderr', `${workspace}.stderr.log`]]) {
           if (!fs.existsSync(log)) continue;
           const fd = fs.openSync(log, 'r');

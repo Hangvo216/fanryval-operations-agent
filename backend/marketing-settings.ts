@@ -5,14 +5,15 @@ import type { MarketingRendererConfig } from './marketing-process.ts';
 
 export interface MarketingConfig {
   enabled: boolean; contractVersion: string; workerId: string;
-  pollSeconds: number; renderer: MarketingRendererConfig; blindSongV2?: boolean; edgeBaseUrl?: string;
+  pollSeconds: number; renderer: MarketingRendererConfig; blindSongV2?: boolean; blindSongV3?: boolean; edgeBaseUrl?: string;
 }
 export function validateMarketingConfig(raw: unknown): void {
   record(raw);
-  requireValue(Object.keys(raw).every(key => ['enabled', 'contractVersion', 'workerId', 'pollSeconds', 'renderer', 'blindSongV2', 'edgeBaseUrl'].includes(key))
+  requireValue(Object.keys(raw).every(key => ['enabled', 'contractVersion', 'workerId', 'pollSeconds', 'renderer', 'blindSongV2', 'blindSongV3', 'edgeBaseUrl'].includes(key))
     && (raw.blindSongV2 === undefined || typeof raw.blindSongV2 === 'boolean')
+    && (raw.blindSongV3 === undefined || typeof raw.blindSongV3 === 'boolean')
     && (raw.edgeBaseUrl === undefined || typeof raw.edgeBaseUrl === 'string')
-    && (!raw.blindSongV2 || raw.edgeBaseUrl), 'INVALID_MARKETING_CONFIG');
+    && ((!raw.blindSongV2 && !raw.blindSongV3) || raw.edgeBaseUrl), 'INVALID_MARKETING_CONFIG');
   requireValue(typeof raw.enabled === 'boolean' && raw.contractVersion === MARKETING_CONTRACT, 'INVALID_MARKETING_CONFIG');
   requireValue(typeof raw.workerId === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(raw.workerId)
     && Number.isInteger(raw.pollSeconds) && Number(raw.pollSeconds) >= 5 && Number(raw.pollSeconds) <= 3600, 'INVALID_MARKETING_CONFIG');
