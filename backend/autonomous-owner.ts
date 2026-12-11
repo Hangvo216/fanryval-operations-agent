@@ -33,6 +33,23 @@ export function normalizeReviewRecord(row: any) {
   return { ...row, published_at: Number.isFinite(instant) ? new Date(instant).toISOString() : publishedAt };
 }
 
+function reviewsMatchForReadback(contract: any, actualReview: any, expectedReview: any): boolean {
+  const normActual = normalizeReviewRecord(actualReview);
+  const normExpected = normalizeReviewRecord(expectedReview);
+  if (contract.canonical(normActual) === contract.canonical(normExpected)) return true;
+  if (!normActual || !normExpected) return false;
+  if (normExpected.review_status !== 'pending' || !['keep', 'delete'].includes(normActual.review_status)) {
+    return false;
+  }
+  return contract.canonical({ ...normActual, review_status: 'pending' }) === contract.canonical(normExpected);
+}
+
+function diffFields(actual: any, expected: any): string[] {
+  if (!actual || !expected) return [!actual ? 'missing_in_db' : 'unexpected_in_db'];
+  const keys = new Set([...Object.keys(actual), ...Object.keys(expected)]);
+  return [...keys].filter(key => JSON.stringify(actual[key]) !== JSON.stringify(expected[key]));
+}
+
 export async function loadDbRecords(client: any, videoIds: string[]) {
   if (videoIds.length === 0) return { songs: [], queue: [] };
   const songRes = await client.query(
@@ -77,17 +94,47 @@ export function ownerOperationsPort(config: AgentConfig, options: { target: Exec
   const channelSyncFiles = new Map<string, string[]>();
   let runLabel: string | undefined;
 
-  const counts = (effects: any[]): Counts => ({
-    created: effects.filter(effect => !effect.before.song && !effect.before.review && effect.after.review).length,
-    updated: effects.filter(effect => (effect.before.song || effect.before.review) && !effect.unchanged).length,
-  });
+  const sourceTypeByVideoId = (plan: any): Map<string, string> | null => {
+    const files = plan?.request?.files;
+    if (!Array.isArray(files)) return null;
+    const map = new Map<string, string>();
+    for (const artist of plan.artists ?? []) {
+      for (const fileIndex of artist.fileIndexes ?? []) {
+        const file = files[fileIndex];
+        const sourceType = file?.sourceType ?? file?.source_type;
+        if (typeof sourceType !== 'string') continue;
+        for (const row of file.rows ?? []) {
+          if (typeof row?.youtube_id === 'string' && !map.has(row.youtube_id)) {
+            map.set(row.youtube_id, sourceType);
+          }
+        }
+      }
+    }
+    return map;
+  };
 
-  const withDbClient = async <T>(fn: (client: any) => Promise<T>): Promise<T> => {
+  const countsFromPlan = (plan: any, effects: any[]): Counts => {
+    const createdEffects = effects.filter(effect => !effect.before.song && !effect.before.review && effect.after.review);
+    const updated = effects.filter(effect => (effect.before.song || effect.before.review) && !effect.unchanged).length;
+    const sourceMap = sourceTypeByVideoId(plan);
+    if (!sourceMap) return { created: createdEffects.length, updated };
+    let master = 0;
+    let skipped_new = 0;
+    for (const effect of createdEffects) {
+      const sourceType = sourceMap.get(effect.youtube_id) ?? effect.after?.review?.source_type;
+      if (sourceType === 'master') master++;
+      else if (sourceType === 'skipped_new') skipped_new++;
+    }
+    return { created: createdEffects.length, updated, createdBySource: { master, skipped_new } };
+  };
+
+  const withDbClient = async <T>(fn: (client: any) => Promise<T>, readOnly = false): Promise<T> => {
     const pgMod = await import(pathToFileURL(path.join(config.importer.checkout, 'node_modules/pg/esm/index.mjs')).href);
     const Client = (pgMod.default ?? pgMod).Client;
     const client = new Client({
       connectionString: dbUrl,
       ...(target === 'production' ? { ssl: { rejectUnauthorized: false } } : {}),
+      ...(readOnly ? { options: '-c default_transaction_read_only=on' } : {}),
       connectionTimeoutMillis: 10_000,
     });
     await client.connect();
@@ -309,7 +356,7 @@ export function ownerOperationsPort(config: AgentConfig, options: { target: Exec
         const built = selectedFiles ? await planner.buildSelectedFilesPlan({ sourceRoot, filePaths: selectedFiles, context,
           target: targetBinding, snapshot, runId, week: isoWeek(), skipArtistConflicts: true })
           : await planner.buildWeeklyPlan({ sourceRoot, manifestPath, context, target: targetBinding, snapshot, runId, skipArtistConflicts: true });
-        const expected = counts(built.plan.artists.flatMap((artist: any) => artist.effects));
+        const expected = countsFromPlan(built.plan, built.plan.artists.flatMap((artist: any) => artist.effects));
         prepared = { plan: built.plan };
         return { expected, payload: prepared };
       });
@@ -344,10 +391,12 @@ export function ownerOperationsPort(config: AgentConfig, options: { target: Exec
     async readback(payload, _executionId) {
       if (payload === null) return { created: 0, updated: 0 };
       const work = payload as Prepared;
-      let created = 0, updated = 0, mismatches = 0;
+      let mismatches = 0;
+      const matchedEffects: any[] = [];
+      const mismatchSamples: Array<{ youtube_id: string; songDiffs?: string[]; reviewDiffs?: string[] }> = [];
       const contract = await ownerModule(config, 'song-import-contract.js');
       const allIds = [...new Set<string>(work.plan.artists.flatMap((a: any) => a.videoIds))];
-      const { songs, queue } = await withDbClient(client => loadDbRecords(client, allIds));
+      const { songs, queue } = await withDbClient(client => loadDbRecords(client, allIds), true);
       const songById = new Map(songs.map((s: any) => [s.youtube_id, s]));
       const queueById = new Map(queue.map((q: any) => [q.youtube_id, q]));
       for (const artist of work.plan.artists) {
@@ -357,17 +406,27 @@ export function ownerOperationsPort(config: AgentConfig, options: { target: Exec
           if (effect.unchanged) continue;
           const actualSong = songById.get(effect.youtube_id) ?? null;
           const actualReview = queueById.get(effect.youtube_id) ?? null;
-          if (contract.canonical(actualSong) !== contract.canonical(effect.after.song)
-            || contract.canonical(normalizeReviewRecord(actualReview)) !== contract.canonical(normalizeReviewRecord(effect.after.review))) {
+          const songMatches = contract.canonical(actualSong) === contract.canonical(effect.after.song);
+          const reviewMatches = reviewsMatchForReadback(contract, actualReview, effect.after.review);
+          if (!songMatches || !reviewMatches) {
             mismatches++;
+            if (mismatchSamples.length < 10) {
+              mismatchSamples.push({
+                youtube_id: effect.youtube_id,
+                ...(!songMatches ? { songDiffs: diffFields(actualSong, effect.after.song) } : {}),
+                ...(!reviewMatches ? { reviewDiffs: diffFields(normalizeReviewRecord(actualReview), normalizeReviewRecord(effect.after.review)) } : {}),
+              });
+            }
             continue;
           }
-          if (!effect.before.song && !effect.before.review && effect.after.review) created++;
-          else if ((effect.before.song || effect.before.review) && !effect.unchanged) updated++;
+          matchedEffects.push(effect);
         }
       }
+      if (mismatches > 0) {
+        console.error(`[readback] READBACK_MISMATCH (${mismatches} total): ${JSON.stringify(mismatchSamples)}`);
+      }
       requireValue(mismatches === 0, 'READBACK_MISMATCH');
-      return { created, updated };
+      return countsFromPlan(work.plan, matchedEffects);
     },
     async record(summary) {
       const { logDirectory } = storagePaths(config);

@@ -6,10 +6,10 @@ import test from 'node:test';
 import type { AgentConfig } from '../backend/config.ts';
 import { buildDashboardSnapshot, classifyRunOutcome } from '../backend/dashboard-data.ts';
 import { startDashboardServer } from '../backend/dashboard-server.ts';
-import { buildControlCenterSnapshot } from '../backend/control-center-data.ts';
+import { agentHistory, buildControlCenterSnapshot } from '../backend/control-center-data.ts';
 import { launchCommand } from '../backend/control-center-launch.ts';
 import { previewMarketing } from '../backend/marketing-agent.ts';
-import { finishReport, normalizeResult, reportDirectory, runReport, trackRun, writeRunReport } from '../backend/run-report.ts';
+import { finishReport, normalizeResult, reportDirectory, reportMarkdown, runReport, trackRun, writeRunReport } from '../backend/run-report.ts';
 import type { RunScope } from '../backend/run-report.ts';
 
 function makeFixture(t: test.TestContext) {
@@ -351,4 +351,47 @@ test('control center includes skippedNewAutoReview status, lock liveness, and la
   const payload = await (await fetch(`${server.url}/api/control-center?target=local`)).json() as any;
   assert.equal(payload.localCommands.skippedNewAutoReview, 'node backend/cli.ts skipped_new_auto_review_agent:run --target local --dry-run');
   assert.deepEqual(payload.launchOptions.skippedNewAutoReview, { actions: ['run'], modes: ['dry-run', 'live'], defaultMode: 'dry-run' });
+});
+
+test('weekly sync history shows only week-level pipeline runs and excludes per-batch logs', t => {
+  const { config, root, logs } = makeFixture(t);
+  const weeklyState = path.join(root, 'runtime', 'state', 'weekly_sync_agent');
+  for (const [week, startedAt, finishedAt] of [
+    ['2026-W49', '2026-12-01T15:00:00-05:00', '2026-12-01T16:00:00-05:00'],
+    ['2026-W50', '2026-12-07T15:41:51-05:00', '2026-12-08T16:59:10-05:00'],
+  ] as const) {
+    const dir = path.join(weeklyState, week, 'normal__production__all');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'pipeline.json'), JSON.stringify({
+      id: `pipe-${week}`,
+      mode: 'normal',
+      target: 'production',
+      week,
+      status: 'completed',
+      startedAt,
+      finishedAt,
+      expected: { created: 288, updated: 25834, createdBySource: { master: 87, skipped_new: 201 } },
+      actual: { created: 288, updated: 25834, createdBySource: { master: 87, skipped_new: 201 } },
+      batches: [{ id: `batch-final-${week}`, batch: '01' }],
+    }));
+  }
+  fs.writeFileSync(path.join(logs, 'autonomous_normal_old-batch-attempt.json'), JSON.stringify({
+    id: 'old-batch-attempt',
+    mode: 'normal',
+    target: 'production',
+    batch: '18',
+    week: '2026-W50',
+    status: 'discrepancy',
+    startedAt: '2026-12-08T13:22:00-05:00',
+    finishedAt: '2026-12-08T14:16:05-05:00',
+  }));
+
+  const history = agentHistory(config, 'weekly', 'production', root).reports;
+  assert.deepEqual(history.map(r => r.runId), ['pipe-2026-W50', 'pipe-2026-W49']);
+  assert.equal(history[0]?.summary, '2026-W50 · Completed successfully');
+  assert.equal(history[1]?.summary, '2026-W49 · Completed successfully');
+  const md = reportMarkdown(history[0]!);
+  assert.match(md, /Created: 288 \/ 288 \(master: 87 \/ 87, skipped_new: 201 \/ 201\)/);
+  assert.match(md, /actualCreatedMaster: 87/);
+  assert.match(md, /actualCreatedSkippedNew: 201/);
 });

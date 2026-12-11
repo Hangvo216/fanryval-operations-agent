@@ -126,20 +126,31 @@ export function normalizeResult(report: RunReport, result: Record<string, any>) 
       }
       break;
     }
-    case 'weekly':
+    case 'weekly': {
       evidence(details, result, ['totalSteps']);
       for (const key of ['expected', 'actual']) {
         for (const field of ['created', 'updated']) {
           const value = count(result[key]?.[field]);
           if (value !== null) details[`${key}${field === 'created' ? 'Created' : 'Updated'}`] = value;
         }
+        const masterCreated = count(result[key]?.createdBySource?.master);
+        if (masterCreated !== null) details[`${key}CreatedMaster`] = masterCreated;
+        const skippedNewCreated = count(result[key]?.createdBySource?.skipped_new);
+        if (skippedNewCreated !== null) details[`${key}CreatedSkippedNew`] = skippedNewCreated;
       }
       if (Array.isArray(result.batches)) details.batchesReported = result.batches.length;
+      const week = typeof result.week === 'string' && /^\d{4}-W\d{2}$/.test(result.week) ? result.week : null;
+      const isRerun = typeof result.runLabel === 'string' && result.runLabel.includes('__rerun_');
+      const weekPrefix = week ? `${isRerun ? `${week} (rerun)` : week} · ` : '';
       status = raw === 'completed' ? result.alreadyCompleted === true ? 'no-op' : 'succeeded'
         : raw === 'discrepancy' ? 'partial' : raw === 'failed' ? 'failed' : 'unknown';
       pending = raw === 'discrepancy';
-      if (pending) summary = 'Weekly Sync readback needs review';
+      if (pending) summary = `${weekPrefix}Weekly Sync readback needs review`;
+      else if (weekPrefix && status === 'succeeded') summary = `${weekPrefix}Completed successfully`;
+      else if (weekPrefix && status === 'no-op') summary = `${weekPrefix}No changes needed`;
+      else if (weekPrefix && status === 'failed') summary = `${weekPrefix}Execution failed`;
       break;
+    }
     case 'movement': {
       evidence(details, result.overall, ['exportedRecords', 'successfullyMoved', 'failedMovement', 'missingEverywhere', 'conflictingRecords',
         'totalUnresolved', 'totalVerifiedSuccessful', 'recoveredFromBackup', 'databaseAcknowledgments']);
@@ -219,11 +230,19 @@ export function normalizeResult(report: RunReport, result: Record<string, any>) 
 }
 
 export function reportMarkdown(r: RunReport) {
+  const weeklyBreakdown = r.agent === 'weekly' && (r.details.actualCreatedMaster !== undefined || r.details.expectedCreatedMaster !== undefined) ? [
+    '',
+    '## Weekly sync breakdown',
+    '',
+    `- Created: ${r.details.actualCreated ?? 0} / ${r.details.expectedCreated ?? 0} (master: ${r.details.actualCreatedMaster ?? 0} / ${r.details.expectedCreatedMaster ?? 0}, skipped_new: ${r.details.actualCreatedSkippedNew ?? 0} / ${r.details.expectedCreatedSkippedNew ?? 0})`,
+    `- Updated: ${r.details.actualUpdated ?? 0} / ${r.details.expectedUpdated ?? 0}`,
+  ] : [];
   return [`# ${r.agentName}`, '', `Run ${r.runId}`, '', `Target: ${r.target}`, `Mode: ${r.mode}`, `Trigger: ${r.trigger}`,
     `Status: ${r.status}`, `Outcome: ${r.outcome}`, `Started (UTC): ${r.startedAt ?? 'unavailable'}`, `Finished (UTC): ${r.finishedAt ?? 'unavailable'}`,
     `Duration (ms): ${r.durationMs ?? 'unavailable'}`, '', r.summary, '',
     `Errors: ${r.errorCount ?? 'unavailable'}`, `Warnings: ${r.warningCount ?? 'unavailable'}`,
     `Pending recovery: ${r.pendingRecovery ?? 'unknown'}`, ...(r.sourceRunId ? [`Source run: ${r.sourceRunId}`] : []),
+    ...weeklyBreakdown,
     '', '## Verification details', '', ...Object.entries(r.details).map(([key, value]) => `- ${key}: ${value}`), ''].join('\n');
 }
 export function reportErrors(r: RunReport) {
@@ -241,6 +260,42 @@ export function writeRunReport(directory: string, report: RunReport) {
     atomicWriteFile(safeRuntimePath(dir, 'errors.log'), reportErrors(report));
   }
   atomicWriteFile(safeRuntimePath(dir, 'report.json'), `${JSON.stringify(report, null, 2)}\n`);
+}
+
+export function reconcileTrackedRuns(
+  directory: string,
+  agent: AgentId,
+  target: Target,
+  mode: RunMode,
+  sourceRunId: string,
+  domainReport: Record<string, any>,
+) {
+  if (!safeId.test(sourceRunId)) return 0;
+  const runRoot = safeRuntimePath(directory, agent, target, mode, 'run');
+  let entries: fs.Dirent[];
+  try {
+    entries = fs.readdirSync(runRoot, { withFileTypes: true });
+  } catch {
+    return 0;
+  }
+  let updated = 0;
+  for (const entry of entries) {
+    if (!entry.isDirectory() || !safeId.test(entry.name)) continue;
+    const reportPath = safeRuntimePath(runRoot, entry.name, 'report.json');
+    let existing: RunReport;
+    try {
+      existing = JSON.parse(fs.readFileSync(reportPath, 'utf8')) as RunReport;
+    } catch {
+      continue;
+    }
+    if (existing.sourceRunId !== sourceRunId) continue;
+    normalizeResult(existing, domainReport);
+    finishReport(existing, utc(domainReport.finishedAt) ?? new Date().toISOString());
+    existing.heartbeatAt = existing.finishedAt;
+    writeRunReport(directory, existing);
+    updated++;
+  }
+  return updated;
 }
 
 export function finishReport(report: RunReport, now = new Date().toISOString()) {

@@ -116,3 +116,73 @@ test('owner readback accepts saved ISO plans and still rejects missing rows and 
   }] }] } };
   assert.deepEqual(await owner.readback(unchangedPayload, 'readback-only'), { created: 0, updated: 0 });
 });
+
+test('owner readback enforces read-only connection and accepts post-commit review_status transitions', async t => {
+  const checkout = fs.mkdtempSync(path.join(os.tmpdir(), 'owner-readback-transition-'));
+  t.after(() => fs.rmSync(checkout, { recursive: true, force: true }));
+  const pgFile = path.join(checkout, 'node_modules/pg/esm/index.mjs');
+  fs.mkdirSync(path.dirname(pgFile), { recursive: true });
+  fs.writeFileSync(pgFile, `export const seenClientOptions = [];
+  export class Client {
+    constructor(opts) { seenClientOptions.push(opts); }
+    async connect() {} async end() {}
+    async query(sql, params) {
+      if (sql === 'SELECT current_database() AS db') return { rows: [{ db: 'postgres' }] };
+      if (sql.includes('FROM public.songs')) return { rows: [] };
+      if (sql.includes('FROM public.youtube_song_review_queue')) {
+        if (params[0].includes('video-delete')) return { rows: [{ ...${JSON.stringify(review)}, youtube_id: 'video-delete', review_status: 'delete' }] };
+        if (params[0].includes('video-keep')) return { rows: [{ ...${JSON.stringify(review)}, youtube_id: 'video-keep', review_status: 'keep' }] };
+        if (params[0].includes('video-invalid')) return { rows: [{ ...${JSON.stringify(review)}, youtube_id: 'video-invalid', review_status: 'invalid' }] };
+      }
+      throw new Error('Unexpected SQL');
+    }
+  }`);
+  const contractFile = path.join(checkout, 'scripts/lib/song-import-contract.js');
+  fs.mkdirSync(path.dirname(contractFile), { recursive: true });
+  fs.writeFileSync(path.join(checkout, 'package.json'), '{"type":"module"}');
+  fs.writeFileSync(contractFile, `export function canonical(value) {
+    if (value === null || typeof value !== 'object') return JSON.stringify(value);
+    return '{' + Object.keys(value).sort().map(key => JSON.stringify(key) + ':' + canonical(value[key])).join(',') + '}';
+  }`);
+  const owner = ownerOperationsPort({ importer: { checkout } } as AgentConfig, { target: 'local' });
+  const payload = (id: string, after: unknown) => ({ plan: { artists: [{ videoIds: [id], effects: [{
+    youtube_id: id, before: { song: null, review: null }, after: { song: null, review: after }, unchanged: false,
+  }] }] } });
+
+  assert.deepEqual(await owner.readback(payload('video-delete', { ...review, youtube_id: 'video-delete' }), 'readback-only'), { created: 1, updated: 0 });
+  assert.deepEqual(await owner.readback(payload('video-keep', { ...review, youtube_id: 'video-keep' }), 'readback-only'), { created: 1, updated: 0 });
+
+  await assert.rejects(owner.readback(payload('video-delete', { ...review, youtube_id: 'video-delete', duration: 999 }), 'readback-only'), /READBACK_MISMATCH/);
+  await assert.rejects(owner.readback(payload('video-delete', { ...review, youtube_id: 'video-delete', review_status: 'keep' }), 'readback-only'), /READBACK_MISMATCH/);
+  await assert.rejects(owner.readback(payload('video-invalid', { ...review, youtube_id: 'video-invalid' }), 'readback-only'), /READBACK_MISMATCH/);
+
+  const pgMod = await import(new URL(`file:///${pgFile.replace(/\\/g, '/')}`).href);
+  assert.ok(pgMod.seenClientOptions.length > 0);
+  assert.ok(pgMod.seenClientOptions.every((opts: { options?: string }) => opts.options === '-c default_transaction_read_only=on'));
+
+  const sourcePlan = {
+    plan: {
+      request: {
+        files: [
+          { sourceType: 'master', rows: [{ youtube_id: 'video-keep' }] },
+          { sourceType: 'skipped_new', rows: [{ youtube_id: 'video-delete' }] },
+        ],
+      },
+      artists: [
+        {
+          fileIndexes: [0, 1],
+          videoIds: ['video-keep', 'video-delete'],
+          effects: [
+            { youtube_id: 'video-keep', before: { song: null, review: null }, after: { song: null, review: { ...review, youtube_id: 'video-keep' } }, unchanged: false },
+            { youtube_id: 'video-delete', before: { song: null, review: null }, after: { song: null, review: { ...review, youtube_id: 'video-delete' } }, unchanged: false },
+          ],
+        },
+      ],
+    },
+  };
+  assert.deepEqual(await owner.readback(sourcePlan, 'readback-only'), {
+    created: 2,
+    updated: 0,
+    createdBySource: { master: 1, skipped_new: 1 },
+  });
+});

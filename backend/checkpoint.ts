@@ -9,7 +9,16 @@ import { isoWeek, localTimestamp } from './week.ts';
 export type CheckpointId = 'CP-01' | 'CP-02' | 'CP-03' | 'CP-04' | 'CP-05' | 'CP-06';
 export type CheckpointStatus = 'pending' | 'in_progress' | 'completed' | 'failed' | 'skipped';
 export type FromStep = 'prepare' | 'execute' | 'readback';
-export type Counts = { created: number; updated: number };
+export type CreatedBySource = { master: number; skipped_new: number };
+export type Counts = { created: number; updated: number; createdBySource?: CreatedBySource };
+
+export function formatCounts(counts: Counts | null | undefined): string {
+  if (!counts) return 'none';
+  const bySource = counts.createdBySource
+    ? ` (master=${counts.createdBySource.master}, skipped_new=${counts.createdBySource.skipped_new})`
+    : '';
+  return `created=${counts.created}${bySource}, updated=${counts.updated}`;
+}
 export type Selection = { master?: string | string[]; skipped?: string | string[] };
 export type Target = 'local-test' | 'local' | 'production';
 export type Mode = 'normal' | 'test';
@@ -393,8 +402,8 @@ export function renderReportMarkdown(doc: CheckpointDocument): string {
   }
 
   lines.push('', '## Counts & Artifacts', '');
-  lines.push(`- **Expected:** ${doc.expected ? `created=${doc.expected.created}, updated=${doc.expected.updated}` : 'none'}`);
-  lines.push(`- **Actual:** ${doc.actual ? `created=${doc.actual.created}, updated=${doc.actual.updated}` : 'none'}`);
+  lines.push(`- **Expected:** ${formatCounts(doc.expected)}`);
+  lines.push(`- **Actual:** ${formatCounts(doc.actual)}`);
   if (doc.artifacts.plan) {
     lines.push(`- **Plan Artifact:** \`${doc.artifacts.plan.path}\` (sha256: \`${doc.artifacts.plan.sha256}\`, ${doc.artifacts.plan.bytes} bytes)`);
   }

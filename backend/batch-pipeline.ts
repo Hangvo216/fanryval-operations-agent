@@ -3,7 +3,7 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { executeAutonomously } from './autonomous.ts';
 import type { ExecuteOptions, OperationsPort, Summary } from './autonomous.ts';
-import { acquireScopeLock, atomicWriteFile, firstIncompleteCheckpoint, loadCheckpointDocument, scopeDirectory } from './checkpoint.ts';
+import { acquireScopeLock, atomicWriteFile, firstIncompleteCheckpoint, formatCounts, loadCheckpointDocument, scopeDirectory } from './checkpoint.ts';
 import type { Counts } from './checkpoint.ts';
 import { projectRoot, requireValue } from './config.ts';
 import type { AgentConfig } from './config.ts';
@@ -102,20 +102,32 @@ export async function executeBatchPipeline(input: ExecuteOptions & { config: Age
     }
     const startedAt = localTimestamp();
     const results: Summary[] = [];
-    const sum = (field: 'expected' | 'actual'): Counts | null => results.every(result => result[field])
-      ? results.reduce((total, result) => ({ created: total.created + result[field]!.created,
-        updated: total.updated + result[field]!.updated }), { created: 0, updated: 0 }) : null;
+    const sum = (field: 'expected' | 'actual'): Counts | null => {
+      if (!results.every(result => result[field])) return null;
+      const created = results.reduce((total, result) => total + result[field]!.created, 0);
+      const updated = results.reduce((total, result) => total + result[field]!.updated, 0);
+      if (results.every(result => result[field]!.createdBySource)) {
+        const master = results.reduce((total, result) => total + result[field]!.createdBySource!.master, 0);
+        const skipped_new = results.reduce((total, result) => total + result[field]!.createdBySource!.skipped_new, 0);
+        return { created, updated, createdBySource: { master, skipped_new } };
+      }
+      return { created, updated };
+    };
     const save = (status: string, code: string | null = null, syncExecutionId: string | null = null) => {
+      const expected = results.length === BATCHES.length ? sum('expected') : null;
+      const actual = results.length === BATCHES.length ? sum('actual') : null;
       const report = { id, mode: 'normal' as const, target, week, ...(runLabel ? { runLabel } : {}), status, code, syncExecutionId,
         startedAt, finishedAt: status === 'in_progress' ? null : localTimestamp(),
-        expected: results.length === BATCHES.length ? sum('expected') : null,
-        actual: results.length === BATCHES.length ? sum('actual') : null,
+        expected,
+        actual,
         totalSteps: results.reduce((total, result) => total + result.totalSteps, 0),
         batches: [...results].sort((a, b) => a.batch!.localeCompare(b.batch!)) };
       atomicWriteFile(pipelinePath, `${JSON.stringify(report, null, 2)}\n`);
       const current = batchPipelineStatus(input.config, target, root, week, runLabel ?? 'original');
       atomicWriteFile(paths.reportPath, [`# Weekly batch pipeline (${week})`, '', `Status: ${status}`,
         ...(runLabel ? [`Run: ${runLabel}`] : []),
+        ...(expected ? [`Expected: ${formatCounts(expected)}`] : []),
+        ...(actual ? [`Actual: ${formatCounts(actual)}`] : []),
         ...(code ? [`Error: ${code}`] : []), '', '| Batch | Status | Next checkpoint |', '| --- | --- | --- |',
         ...current.batches.map(batch => `| ${batch.batch} | ${batch.status} | ${batch.nextCheckpoint ?? 'complete'} |`),
         '', `Summary: ${pipelinePath}`, ''].join('\n'));

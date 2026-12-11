@@ -123,3 +123,16 @@ test('explicit original selection remains compatible with a pre-batch checkpoint
   assert.equal(selected.runLabel, undefined);
   assert.deepEqual(f.counts(), { preparations: 0, syncs: 1, imports: 1 });
 });
+
+test('batch pipeline report includes total created breakdown for master and skipped_new', async t => {
+  const f = fixture(t);
+  f.port.prepare = async () => ({ expected: { created: 3, updated: 2, createdBySource: { master: 1, skipped_new: 2 } }, payload: {} });
+  f.port.readback = async () => ({ created: 3, updated: 2, createdBySource: { master: 1, skipped_new: 2 } });
+  const summary = await f.run();
+  assert.deepEqual(summary.expected, { created: 60, updated: 40, createdBySource: { master: 20, skipped_new: 40 } });
+  assert.deepEqual(summary.actual, { created: 60, updated: 40, createdBySource: { master: 20, skipped_new: 40 } });
+  const status = batchPipelineStatus(f.config, 'local', f.root, week);
+  const reportText = fs.readFileSync(status.reportPath, 'utf8');
+  assert.match(reportText, /Expected: created=60 \(master=20, skipped_new=40\), updated=40/);
+  assert.match(reportText, /Actual: created=60 \(master=20, skipped_new=40\), updated=40/);
+});

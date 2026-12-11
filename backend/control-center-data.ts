@@ -147,8 +147,8 @@ function sources(config: AgentConfig, agent: AgentId, target: Target, root: stri
     }
     for (const file of entries(logDirectory).filter(e => e.isFile() && /^autonomous_(normal|test)_.+\.json$/.test(e.name))) {
       const raw = readJson(logDirectory, file.name);
-      // Pipeline members remain in the weekly drill-down; standalone batch runs still count.
-      if (raw && !childRuns.has(raw.id)) add(raw);
+      // Per-batch logs belong in the weekly drill-down, not top-level weekly run history.
+      if (raw && !raw.batch && !childRuns.has(raw.id)) add(raw);
     }
     ambiguousOwner = fs.existsSync(path.join(config.sync.checkout, 'weekly_sync_state', 'weekly_sync.lock'));
   } else if (agent === 'movement') {
@@ -291,6 +291,17 @@ function observedReport(report: RunReport, now: number) {
     ? interruptedReport(report) : report;
 }
 
+function enrichWeeklyTracked(tracked: RunReport, legacy: RunReport): RunReport {
+  const needsSummary = !/^\d{4}-W\d{2}/.test(tracked.summary) && /^\d{4}-W\d{2}/.test(legacy.summary);
+  const needsDetails = tracked.details.actualCreatedMaster === undefined && legacy.details.actualCreatedMaster !== undefined;
+  if (!needsSummary && !needsDetails) return tracked;
+  return {
+    ...tracked,
+    ...(needsSummary ? { summary: legacy.summary } : {}),
+    details: { ...legacy.details, ...tracked.details },
+  };
+}
+
 export function agentHistory(config: AgentConfig, agent: AgentId, target: Target, root = projectRoot, now = Date.now(),
   selection: { mode?: RunMode; limit?: number } = {}) {
   const dir = reportDirectory(config, root);
@@ -309,8 +320,15 @@ export function agentHistory(config: AgentConfig, agent: AgentId, target: Target
   const unique = new Map<string, RunReport>();
   for (const report of legacy.reports) unique.set(`${report.mode}/${report.runId}`, report);
   for (const report of tracked) {
-    if (report.sourceRunId && report.status !== 'no-op') unique.delete(`${report.mode}/${report.sourceRunId}`);
-    const observed = observedReport(report, now);
+    let observed = observedReport(report, now);
+    if (report.sourceRunId) {
+      const legacyKey = `${report.mode}/${report.sourceRunId}`;
+      const legacyReport = unique.get(legacyKey);
+      if (agent === 'weekly' && legacyReport) {
+        observed = enrichWeeklyTracked(observed, legacyReport);
+      }
+      if (report.status !== 'no-op') unique.delete(legacyKey);
+    }
     unique.set(`${observed.mode}/${observed.runId}`, observed);
   }
   return { ...legacy, tracked, reports: [...unique.values()].sort((a, b) => runTime(b).localeCompare(runTime(a))) };
@@ -319,7 +337,15 @@ export function agentHistory(config: AgentConfig, agent: AgentId, target: Target
 export function findReport(config: AgentConfig, agent: AgentId, target: Target, mode: RunMode, id: string, root = projectRoot, now = Date.now()) {
   const dir = reportDirectory(config, root);
   const tracked = readNewRun(dir, agent, target, mode, 'run', id) ?? readNewRun(dir, agent, target, mode, 'watcher', id);
-  return tracked ? observedReport(tracked, now) : sources(config, agent, target, root, now).reports.find(r => r.mode === mode && r.runId === id);
+  if (tracked) {
+    const observed = observedReport(tracked, now);
+    if (observed.sourceRunId && agent === 'weekly') {
+      const legacy = sources(config, agent, target, root, now).reports.find(r => r.mode === mode && r.runId === observed.sourceRunId);
+      if (legacy) return enrichWeeklyTracked(observed, legacy);
+    }
+    return observed;
+  }
+  return sources(config, agent, target, root, now).reports.find(r => r.mode === mode && r.runId === id);
 }
 
 export function supportsTarget(agent: AgentId, target: Target) {

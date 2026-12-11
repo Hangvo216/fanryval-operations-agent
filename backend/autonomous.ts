@@ -81,7 +81,12 @@ export interface ExecuteOptions {
   beforeProcessing?: () => Promise<void>;
 }
 
-const validCounts = (value: Counts) => [value.created, value.updated].every(n => Number.isSafeInteger(n) && n >= 0);
+const nonNegativeInt = (value: unknown) => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+const validCounts = (value: Counts) =>
+  nonNegativeInt(value.created) &&
+  nonNegativeInt(value.updated) &&
+  (!value.createdBySource ||
+    (nonNegativeInt(value.createdBySource.master) && nonNegativeInt(value.createdBySource.skipped_new)));
 const pause = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
 /** Retries are limited to steps before mutation or independent readback. */
