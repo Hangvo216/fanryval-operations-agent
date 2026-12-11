@@ -152,14 +152,39 @@ export function normalizeResult(report: RunReport, result: Record<string, any>) 
       break;
     }
     case 'movement': {
-      evidence(details, result.overall, ['exportedRecords', 'successfullyMoved', 'failedMovement', 'missingEverywhere', 'conflictingRecords',
-        'totalUnresolved', 'totalVerifiedSuccessful', 'recoveredFromBackup', 'databaseAcknowledgments']);
+      evidence(details, result.overall, ['pendingDatabaseRecords', 'exportedRecords', 'successfullyMoved', 'failedMovement',
+        'missingEverywhere', 'conflictingRecords', 'totalUnresolved', 'totalVerifiedSuccessful', 'recoveredFromBackup',
+        'databaseAcknowledgments', 'verifiedSuccessPercentage']);
+      for (const [prefix, wf] of [['workflowA', result.workflows?.workflow_a], ['workflowB', result.workflows?.workflow_b]] as const) {
+        if (!wf || typeof wf !== 'object') continue;
+        for (const [from, to] of [
+          ['pendingDatabaseRecords', 'Pending'],
+          ['exportedRecords', 'Exported'],
+          ['successfullyMoved', 'Moved'],
+          ['totalVerifiedSuccessful', 'Verified'],
+          ['totalUnresolved', 'Unresolved'],
+        ] as const) {
+          const val = count(wf[from]);
+          if (val !== null) details[`${prefix}${to}`] = val;
+        }
+      }
+      if (result.previousExecutionRecovery?.detected === true) details.resumedPreviousExecution = true;
       warnings = count(result.overall?.totalUnresolved);
       errors = count(result.overall?.failedMovement);
       pending = Boolean(warnings) || raw === 'PARTIALLY_COMPLETED' || raw === 'INTERRUPTED';
       status = raw === 'COMPLETED' ? pending ? 'partial' : 'succeeded' : raw === 'NO_OP' ? 'no-op'
         : raw === 'PARTIALLY_COMPLETED' ? 'partial' : raw === 'INTERRUPTED' ? 'interrupted' : raw === 'FAILED' ? 'failed' : 'unknown';
-      if (pending && warnings) summary = `${warnings} unresolved records`;
+      if (pending && warnings) {
+        summary = `${warnings} unresolved records`;
+      } else if (status === 'succeeded' && details.totalVerifiedSuccessful !== undefined && details.exportedRecords !== undefined) {
+        summary = `${details.totalVerifiedSuccessful}/${details.exportedRecords} moved & verified`
+          + (details.workflowAVerified !== undefined && details.workflowBVerified !== undefined
+            ? ` (A: ${details.workflowAVerified}/${details.workflowAExported ?? 0}, B: ${details.workflowBVerified}/${details.workflowBExported ?? 0})`
+            : '');
+      } else if (status === 'no-op' && result.previousExecutionRecovery?.detected === true && result.previousExecutionRecovery.previousExecutionId) {
+        const prevOutcome = result.previousExecutionRecovery.outcome ?? 'COMPLETED';
+        summary = `No new changes (resumed ${result.previousExecutionRecovery.previousExecutionId}: ${prevOutcome})`;
+      }
       break;
     }
     case 'pulse': {
@@ -237,12 +262,25 @@ export function reportMarkdown(r: RunReport) {
     `- Created: ${r.details.actualCreated ?? 0} / ${r.details.expectedCreated ?? 0} (master: ${r.details.actualCreatedMaster ?? 0} / ${r.details.expectedCreatedMaster ?? 0}, skipped_new: ${r.details.actualCreatedSkippedNew ?? 0} / ${r.details.expectedCreatedSkippedNew ?? 0})`,
     `- Updated: ${r.details.actualUpdated ?? 0} / ${r.details.expectedUpdated ?? 0}`,
   ] : [];
+  const movementBreakdown = r.agent === 'movement' && r.details.exportedRecords !== undefined ? [
+    '',
+    '## Movement breakdown',
+    '',
+    `- Overall: ${r.details.totalVerifiedSuccessful ?? 0}/${r.details.exportedRecords ?? 0} successfully moved and verified (${r.details.verifiedSuccessPercentage ?? 0}%, ${r.details.totalUnresolved ?? 0} unresolved)`,
+    ...(r.details.workflowAExported !== undefined
+      ? [`- workflow_a: ${r.details.workflowAVerified ?? 0}/${r.details.workflowAExported} moved and verified (${r.details.workflowAUnresolved ?? 0} unresolved)`]
+      : []),
+    ...(r.details.workflowBExported !== undefined
+      ? [`- workflow_b: ${r.details.workflowBVerified ?? 0}/${r.details.workflowBExported} moved and verified (${r.details.workflowBUnresolved ?? 0} unresolved)`]
+      : []),
+  ] : [];
   return [`# ${r.agentName}`, '', `Run ${r.runId}`, '', `Target: ${r.target}`, `Mode: ${r.mode}`, `Trigger: ${r.trigger}`,
     `Status: ${r.status}`, `Outcome: ${r.outcome}`, `Started (UTC): ${r.startedAt ?? 'unavailable'}`, `Finished (UTC): ${r.finishedAt ?? 'unavailable'}`,
     `Duration (ms): ${r.durationMs ?? 'unavailable'}`, '', r.summary, '',
     `Errors: ${r.errorCount ?? 'unavailable'}`, `Warnings: ${r.warningCount ?? 'unavailable'}`,
     `Pending recovery: ${r.pendingRecovery ?? 'unknown'}`, ...(r.sourceRunId ? [`Source run: ${r.sourceRunId}`] : []),
     ...weeklyBreakdown,
+    ...movementBreakdown,
     '', '## Verification details', '', ...Object.entries(r.details).map(([key, value]) => `- ${key}: ${value}`), ''].join('\n');
 }
 export function reportErrors(r: RunReport) {

@@ -291,6 +291,25 @@ function observedReport(report: RunReport, now: number) {
     ? interruptedReport(report) : report;
 }
 
+function reconcileStaleTracked(tracked: RunReport, legacy: RunReport): RunReport {
+  return {
+    ...tracked,
+    finishedAt: legacy.finishedAt,
+    durationMs: legacy.durationMs,
+    status: legacy.status,
+    outcome: legacy.outcome,
+    summary: legacy.summary,
+    errorCount: legacy.errorCount,
+    warningCount: legacy.warningCount,
+    error: legacy.error,
+    errorCodes: legacy.errorCodes,
+    errorLog: legacy.errorLog,
+    pendingRecovery: legacy.pendingRecovery,
+    details: legacy.details,
+    artifacts: legacy.artifacts,
+  };
+}
+
 function enrichWeeklyTracked(tracked: RunReport, legacy: RunReport): RunReport {
   const needsSummary = !/^\d{4}-W\d{2}/.test(tracked.summary) && /^\d{4}-W\d{2}/.test(legacy.summary);
   const needsDetails = tracked.details.actualCreatedMaster === undefined && legacy.details.actualCreatedMaster !== undefined;
@@ -324,10 +343,12 @@ export function agentHistory(config: AgentConfig, agent: AgentId, target: Target
     if (report.sourceRunId) {
       const legacyKey = `${report.mode}/${report.sourceRunId}`;
       const legacyReport = unique.get(legacyKey);
-      if (agent === 'weekly' && legacyReport) {
+      if (agent === 'movement' && legacyReport && runTime(legacyReport) > runTime(observed)) {
+        observed = reconcileStaleTracked(observed, legacyReport);
+      } else if (agent === 'weekly' && legacyReport) {
         observed = enrichWeeklyTracked(observed, legacyReport);
       }
-      if (report.status !== 'no-op') unique.delete(legacyKey);
+      if (agent === 'movement' || report.status !== 'no-op') unique.delete(legacyKey);
     }
     unique.set(`${observed.mode}/${observed.runId}`, observed);
   }
@@ -339,9 +360,10 @@ export function findReport(config: AgentConfig, agent: AgentId, target: Target, 
   const tracked = readNewRun(dir, agent, target, mode, 'run', id) ?? readNewRun(dir, agent, target, mode, 'watcher', id);
   if (tracked) {
     const observed = observedReport(tracked, now);
-    if (observed.sourceRunId && agent === 'weekly') {
+    if (observed.sourceRunId && (agent === 'movement' || agent === 'weekly')) {
       const legacy = sources(config, agent, target, root, now).reports.find(r => r.mode === mode && r.runId === observed.sourceRunId);
-      if (legacy) return enrichWeeklyTracked(observed, legacy);
+      if (agent === 'movement' && legacy && runTime(legacy) > runTime(observed)) return reconcileStaleTracked(observed, legacy);
+      if (agent === 'weekly' && legacy) return enrichWeeklyTracked(observed, legacy);
     }
     return observed;
   }

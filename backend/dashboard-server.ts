@@ -3,13 +3,15 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { AddressInfo } from 'node:net';
 import type { AgentConfig } from './config.ts';
-import { errorCode, projectRoot, requireValue } from './config.ts';
+import { AgentError, errorCode, projectRoot, requireValue } from './config.ts';
 import type { Mode, Target } from './checkpoint.ts';
 import type { DashboardFilter } from './dashboard-data.ts';
 import { buildControlCenterSnapshot, buildDashboardSnapshot } from './dashboard-data.ts';
 import { CONTROL_CENTER_HTML } from './control-center-page.ts';
 import { agentHistory, findReport, supportsTarget } from './control-center-data.ts';
 import { launchAgent, launchCommand, launchOptions } from './control-center-launch.ts';
+import { marketingStatus } from './marketing-agent.ts';
+import { getSkippedNewAutoReviewStatus } from './skipped-new-auto-review-agent.ts';
 import { agents, modes, reportErrors, reportMarkdown, safeId, safeRuntimePath, targets } from './run-report.ts';
 import { quizPreparationPath } from './quiz-preparation.ts';
 import type { AgentId, RunMode } from './run-report.ts';
@@ -687,6 +689,8 @@ export function createDashboardRequestHandler(config: AgentConfig, root = projec
       if (route === '/api/dashboard') return json(200, buildDashboardSnapshot(config, parseFilter(url), root));
       if (route === '/' || route === '/index.html') return send(200, 'text/html', CONTROL_CENTER_HTML);
       if (route === '/weekly-sync') return send(200, 'text/html', DASHBOARD_HTML);
+      if (route === '/api/control-center/marketing-status') return json(200, marketingStatus(config, root));
+      if (route === '/api/control-center/skipped-new-auto-review-status') return json(200, getSkippedNewAutoReviewStatus(config, root));
       if (!['/api/control-center', '/api/control-center/history', '/api/control-center/artifact'].includes(route)) {
         return json(404, { code: 'NOT_FOUND' });
       }
@@ -745,9 +749,12 @@ export async function startDashboardServer(
   const server = http.createServer(createDashboardRequestHandler(config, root, options.configFile));
 
   await new Promise<void>((resolve, reject) => {
-    server.once('error', reject);
+    const onError = (error: NodeJS.ErrnoException) => {
+      reject(error.code === 'EADDRINUSE' ? new AgentError('SERVER_PORT_IN_USE') : error);
+    };
+    server.once('error', onError);
     server.listen(requestedPort, host, () => {
-      server.off('error', reject);
+      server.off('error', onError);
       resolve();
     });
   });

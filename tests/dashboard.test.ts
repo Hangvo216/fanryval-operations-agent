@@ -4,12 +4,13 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import type { AgentConfig } from '../backend/config.ts';
+import { AgentError, errorCode } from '../backend/config.ts';
 import { buildDashboardSnapshot, classifyRunOutcome } from '../backend/dashboard-data.ts';
 import { startDashboardServer } from '../backend/dashboard-server.ts';
 import { agentHistory, buildControlCenterSnapshot } from '../backend/control-center-data.ts';
 import { launchCommand } from '../backend/control-center-launch.ts';
 import { previewMarketing } from '../backend/marketing-agent.ts';
-import { finishReport, normalizeResult, reportDirectory, reportMarkdown, runReport, trackRun, writeRunReport } from '../backend/run-report.ts';
+import { finishReport, normalizeResult, reconcileTrackedRuns, reportDirectory, reportMarkdown, runReport, trackRun, writeRunReport } from '../backend/run-report.ts';
 import type { RunScope } from '../backend/run-report.ts';
 
 function makeFixture(t: test.TestContext) {
@@ -166,6 +167,11 @@ test('startDashboardServer serves HTML, health, and filtered dashboard JSON', as
 
   const postRes = await fetch(`${running.url}/api/dashboard`, { method: 'POST' });
   assert.equal(postRes.status, 405);
+
+  await assert.rejects(
+    () => startDashboardServer(config, { port: running.port, root }),
+    (error: unknown) => error instanceof AgentError && error.code === 'SERVER_PORT_IN_USE' && errorCode(error) === 'SERVER_PORT_IN_USE',
+  );
 });
 
 function writeResult(config: AgentConfig, root: string, scope: RunScope, id: string, input: object, startedAt: string) {
@@ -190,6 +196,7 @@ test('control center isolates target and mode and retains the previous live fail
   const production = buildControlCenterSnapshot(config, 'production', root, now);
   assert.equal(production.agents.find(row => row.agent === 'fanCard')?.name, 'Fan Card Asset Agent');
   assert.equal(production.agents.find(row => row.agent === 'quiz')?.name, 'Quiz Agent');
+  assert.equal(production.agents.some(r => r.agent === 'qa'), false);
   assert.equal(production.totals.failed, 1);
   assert.equal(production.totals.running, 1);
   assert.equal(production.agents[0]?.latest?.runId, 'live-failure');
@@ -351,6 +358,86 @@ test('control center includes skippedNewAutoReview status, lock liveness, and la
   const payload = await (await fetch(`${server.url}/api/control-center?target=local`)).json() as any;
   assert.equal(payload.localCommands.skippedNewAutoReview, 'node backend/cli.ts skipped_new_auto_review_agent:run --target local --dry-run');
   assert.deepEqual(payload.launchOptions.skippedNewAutoReview, { actions: ['run'], modes: ['dry-run', 'live'], defaultMode: 'dry-run' });
+
+  const html = await (await fetch(`${server.url}/`)).text();
+  assert.match(html, /Check status/);
+  const marketingStatusRes = await fetch(`${server.url}/api/control-center/marketing-status`);
+  assert.equal(marketingStatusRes.status, 200);
+  const marketingStatusPayload = await marketingStatusRes.json() as any;
+  assert.equal(marketingStatusPayload.status.state, 'not-started');
+  assert.equal(marketingStatusPayload.lockPresent, false);
+  assert.equal(marketingStatusPayload.stopRequested, false);
+
+  const autoReviewStatusRes = await fetch(`${server.url}/api/control-center/skipped-new-auto-review-status`);
+  assert.equal(autoReviewStatusRes.status, 200);
+  const autoReviewStatusPayload = await autoReviewStatusRes.json() as any;
+  assert.equal(autoReviewStatusPayload.status, 'not-started');
+  assert.equal(autoReviewStatusPayload.policyVersion, null);
+  assert.equal(autoReviewStatusPayload.lastRun, null);
+});
+
+test('movement retry reconciles original failed run to completed with workflow breakdown and deduplicates no-op', t => {
+  const { config, root, logs } = makeFixture(t);
+  const scope = { agent: 'movement', target: 'production', mode: 'live', trigger: 'cli' } as const;
+  const dir = reportDirectory(config, root);
+
+  const origDomainFailed = {
+    executionId: '20261208_002649',
+    target: 'production',
+    dryRun: false,
+    status: 'FAILED',
+    errorCode: 'WEEKLY_SYNC_LOCK_ACTIVE',
+    startedAt: '2026-12-08T00:26:49.495-05:00',
+    finishedAt: '2026-12-08T00:26:54.743-05:00',
+    workflows: {
+      workflow_a: { pendingDatabaseRecords: 31, exportedRecords: 31, successfullyMoved: 0, totalVerifiedSuccessful: 0, totalUnresolved: 31 },
+      workflow_b: { pendingDatabaseRecords: 40, exportedRecords: 40, successfullyMoved: 0, totalVerifiedSuccessful: 0, totalUnresolved: 40 },
+    },
+    overall: { pendingDatabaseRecords: 71, exportedRecords: 71, successfullyMoved: 0, failedMovement: 71, totalVerifiedSuccessful: 0, totalUnresolved: 71, verifiedSuccessPercentage: 0 },
+  };
+  writeResult(config, root, scope, 'tracked-orig', origDomainFailed, '2026-12-08T05:26:49.495Z');
+
+  const origDomainCompleted = {
+    ...origDomainFailed,
+    status: 'COMPLETED',
+    errorCode: null,
+    finishedAt: '2026-12-08T17:20:31.124-05:00',
+    workflows: {
+      workflow_a: { pendingDatabaseRecords: 31, exportedRecords: 31, successfullyMoved: 31, totalVerifiedSuccessful: 31, totalUnresolved: 0 },
+      workflow_b: { pendingDatabaseRecords: 40, exportedRecords: 40, successfullyMoved: 40, totalVerifiedSuccessful: 40, totalUnresolved: 0 },
+    },
+    overall: { pendingDatabaseRecords: 71, exportedRecords: 71, successfullyMoved: 71, failedMovement: 0, totalVerifiedSuccessful: 71, totalUnresolved: 0, verifiedSuccessPercentage: 100 },
+  };
+  fs.writeFileSync(path.join(logs, 'moving_master_skipped_new_20261208_002649.json'), JSON.stringify(origDomainCompleted));
+
+  const noopDomain = {
+    executionId: '20261208_171958',
+    target: 'production',
+    dryRun: false,
+    status: 'NO_OP',
+    startedAt: '2026-12-08T17:19:58.247-05:00',
+    finishedAt: '2026-12-08T17:20:34.735-05:00',
+    previousExecutionRecovery: { detected: true, previousExecutionId: '20261208_002649', action: 'resumed', outcome: 'COMPLETED', preservedUnresolvedCount: 0 },
+    overall: { pendingDatabaseRecords: 0, exportedRecords: 0, successfullyMoved: 0, failedMovement: 0, totalVerifiedSuccessful: 0, totalUnresolved: 0, verifiedSuccessPercentage: 0 },
+  };
+  writeResult(config, root, scope, 'tracked-noop', noopDomain, '2026-12-08T22:19:58.247Z');
+  fs.writeFileSync(path.join(logs, 'moving_master_skipped_new_20261208_171958.json'), JSON.stringify(noopDomain));
+
+  const reconciled = reconcileTrackedRuns(dir, 'movement', 'production', 'live', '20261208_002649', origDomainCompleted);
+  assert.equal(reconciled, 1);
+
+  const history = agentHistory(config, 'movement', 'production', root).reports;
+  assert.equal(history.length, 2);
+  assert.equal(history[0]?.runId, 'tracked-noop');
+  assert.equal(history[0]?.status, 'no-op');
+  assert.match(history[0]?.summary ?? '', /resumed 20261208_002649: COMPLETED/);
+  assert.equal(history[1]?.runId, 'tracked-orig');
+  assert.equal(history[1]?.status, 'succeeded');
+  assert.equal(history[1]?.summary, '71/71 moved & verified (A: 31/31, B: 40/40)');
+  const md = reportMarkdown(history[1]!);
+  assert.match(md, /Overall: 71\/71 successfully moved and verified \(100%, 0 unresolved\)/);
+  assert.match(md, /workflow_a: 31\/31 moved and verified/);
+  assert.match(md, /workflow_b: 40\/40 moved and verified/);
 });
 
 test('weekly sync history shows only week-level pipeline runs and excludes per-batch logs', t => {

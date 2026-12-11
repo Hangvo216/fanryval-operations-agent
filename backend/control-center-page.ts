@@ -199,6 +199,9 @@ function render() {
       const review = element('a','Review in MH'); review.href = snapshot.fanCardReviewUrl;
       review.target = '_blank'; review.rel = 'noopener noreferrer'; actions.append(review);
     }
+    if (row.agent === 'marketing' || row.agent === 'skippedNewAutoReview') {
+      actions.append(action('Check status',() => showAgentStatus(row)));
+    }
     tableRow($('rows'),[name,health,running,element('time',time(latest?.startedAt),'nowrap'),element('span',duration(latest?.durationMs),'nowrap'),result,actions]);
   }
 }
@@ -315,6 +318,37 @@ async function showQuizReview(row,target,run,back) {
   } catch {
     if (id === detailId) $('detail-content').replaceChildren(element('p','Quiz review unavailable. Refresh and try again.','warning'));
   }
+}
+async function showAgentStatus(row) {
+  const id = detail(row.name + ' · Status');
+  const endpoint = row.agent === 'marketing' ? '/api/control-center/marketing-status' : '/api/control-center/skipped-new-auto-review-status';
+  try {
+    const response = await fetch(endpoint, { cache:'no-store' });
+    if (!response.ok) throw new Error();
+    const data = await response.json();
+    if (id !== detailId) return;
+    let summary = '';
+    if (row.agent === 'marketing') {
+      const s = data.status || {};
+      summary = [
+        'State: ' + (s.state || 'unknown'),
+        'Worker lock: ' + (data.lockPresent ? 'present' : 'absent'),
+        'Stop requested: ' + (data.stopRequested ? 'yes' : 'no'),
+        s.lastHeartbeat ? 'Last heartbeat: ' + time(s.lastHeartbeat) + ' ET' : null,
+        s.lastSuccess ? 'Last success: ' + time(s.lastSuccess) + ' ET' : null,
+      ].filter(Boolean).join(' · ');
+    } else {
+      const r = data.lastRun || {};
+      summary = [
+        'Status: ' + (data.status || 'unknown'),
+        data.policyVersion ? 'Policy: ' + data.policyVersion : null,
+        r.target ? 'Target: ' + (labels[r.target] || r.target) : null,
+        r.counts ? 'Processed: ' + r.counts.processed + ' / ' + r.counts.fetched : null,
+        r.counts ? 'Deleted: ' + r.counts.deleted : null,
+      ].filter(Boolean).join(' · ');
+    }
+    $('detail-content').replaceChildren(element('p',summary,'launch-note'),element('pre',JSON.stringify(data,null,2)));
+  } catch { if (id === detailId) $('detail-content').replaceChildren(element('p',row.name + ' status unavailable. Refresh and try again.','warning')); }
 }
 async function showArtifact(row,target,run,format,back) {
   const id = detail(row.name + ' · ' + (format === 'errors' ? 'Error log' : 'Report'));
