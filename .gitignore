@@ -6,3 +6,5 @@ agent.config.json
 .env
 .env.*
 *.tsbuildinfo
+do-not-include
+/docs/
