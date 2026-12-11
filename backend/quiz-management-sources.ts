@@ -12,9 +12,10 @@ export interface SourceDocument {
   format: string;
   issues: string[];
   questions: SourceQuestion[];
+  exclusions?: { source: SourceRef; reason: string }[];
 }
 
-const formats = new Set(['.json', '.csv', '.tsv', '.xlsx', '.xlsm', '.xls', '.docx', '.txt', '.sql']);
+const formats = new Set(['.json', '.csv', '.tsv', '.xlsx', '.xlsm', '.xls', '.docx', '.txt', '.md', '.sql']);
 const maxBytes = 20 * 1024 * 1024;
 const difficulty = new Map([
   ['dễ', 'easy'], ['trung bình', 'medium'], ['khó', 'hard'],
@@ -41,7 +42,7 @@ export function discoverSources(roots: string[], state: string) {
     }
     if (stat.isDirectory()) {
       for (const child of fs.readdirSync(filename, { withFileTypes: true })) {
-        if (child.name.startsWith('.') || ['node_modules', 'runtime', 'secrets'].includes(child.name)) continue;
+        if (child.name.startsWith('.') || ['__MACOSX', 'node_modules', 'runtime', 'secrets'].includes(child.name)) continue;
         visit(path.join(filename, child.name), false);
       }
     } else if (stat.isFile() && (explicit || formats.has(path.extname(filename).toLowerCase()))) {
@@ -138,7 +139,7 @@ function fromLegacySql(text: string, ref: Reference) {
   const questions: SourceQuestion[] = [];
   const issues: string[] = [];
   const block = /^WITH (source\w*)\(question_vi,\s*options_vi,\s*correct_option,\s*explanation_vi,\s*level\) AS \(\s*VALUES\s*([\s\S]*?)^\)\s*INSERT INTO public\.quiz_questions\s*\([^)]*\)\s*SELECT\s*'([a-f0-9-]+)'::uuid,\s*question_vi,\s*question_vi,\s*options_vi,\s*options_vi,\s*correct_option,\s*explanation_vi,\s*explanation_vi,\s*level\s*FROM \1\b/gim;
-  const row = /\(\s*\$q\$([\s\S]*?)\$q\$\s*,\s*jsonb_build_array\(([\s\S]*?)\)\s*,\s*(\d+)\s*,\s*\$q\$([\s\S]*?)\$q\$\s*,\s*'(easy|medium|hard|very_hard|true_fan)'\s*\)/g;
+  const row = /\(\s*\$q\$([\s\S]*?)\$q\$\s*,\s*jsonb_build_array\(([\s\S]*?)\)\s*,\s*(\d+)\s*,\s*\$q\$([\s\S]*?)\$q\$\s*,\s*('|\$q\$)(easy|medium|hard|very_hard|true_fan)\5\s*\)/g;
   let parsedBlocks = 0;
   for (const match of text.matchAll(block)) {
     parsedBlocks++;
@@ -159,7 +160,7 @@ function fromLegacySql(text: string, ref: Reference) {
         ...(unexpected ? { issue: 'unparsed_sql_options' } : {}),
         payload: {
           question_vi: item[1], question_en: item[1], options_vi: options, options_en: options,
-          correct_option: Number(item[3]), explanation_vi: item[4], explanation_en: item[4], level: item[5],
+          correct_option: Number(item[3]), explanation_vi: item[4], explanation_en: item[4], level: item[6],
         },
       });
     }
@@ -177,46 +178,58 @@ const docxReader = [
   '    if item.file_size > 20 * 1024 * 1024: raise ValueError("too large")',
   '    document = ET.fromstring(archive.read(item))',
   'w = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"',
-  'paragraphs = ["".join(n.text or "" if n.tag == w+"t" else "\\n" if n.tag in (w+"br", w+"tab") else "" for n in p.iter()) for p in document.iter(w+"p")]',
+  'paragraphs = ["".join(n.text or "" if n.tag == w+"t" else "\\n" if n.tag == w+"br" else "\\t" if n.tag == w+"tab" else "" for n in p.iter()) for p in document.iter(w+"p")]',
   'sys.stdout.buffer.write(json.dumps(paragraphs, ensure_ascii=False).encode("utf-8"))',
 ].join('\n');
 
 function fromProse(lines: string[], ref: Reference, mapping: Record<string, unknown>) {
+  lines = lines.flatMap(line => line.split(/\r?\n/));
   const questions: SourceQuestion[] = [];
+  const sectionKey = (line: string) => normalize(line.replace(/^[^\p{L}\p{N}]+/u, ''));
+  const sections = new Map(Object.entries(object(mapping.sections)).map(([heading, value]) => [sectionKey(heading), object(value)]));
+  let section: Record<string, unknown> | undefined;
   const starts = lines.flatMap((line, index) => {
+    const headingMapping = sections.size ? sections.get(sectionKey(line)) : undefined;
+    if (headingMapping) { section = headingMapping; return []; }
+    if (/^[^\p{L}\p{N}]*Câu\s+\d+\s*(?:[-–—→]|đến)\s*(?:Câu\s+)?\d+\b/iu.test(line)) return [];
     const heading = /^(?:[^\p{L}\p{N}]*Câu\s+(\d+)\b\s*[:.)–—-]?\s*|(\d+)[.)]\s*)(.*)$/iu.exec(line.trim());
-    return heading ? [{ index, isLabel: Boolean(heading[1]), number: heading[1] ?? heading[2], suffix: heading[3]! }] : [];
+    return heading ? [{ index, section, number: heading[1] ?? heading[2], suffix: heading[3]!.replace(/^\*\*(.*?)\*\*$/u, '$1') }] : [];
   });
   const previous = lines.slice(0, starts[0]?.index ?? 0).filter(line => line.trim());
   const implicitArtist = previous[0]?.match(/^[\p{L}\p{M}\d .-]{2,36}$/u)?.[0];
   for (const [offset, start] of starts.entries()) {
     const body = lines.slice(start.index + 1, starts[offset + 1]?.index)
-      .filter(line => line.trim() && !/^\s*(PHẦN\b|[^\p{L}]*LEVEL\b)/iu.test(line));
-    const firstOption = body.findIndex(line => /^\s*A[.)]/u.test(line));
+      .filter(line => /[\p{L}\p{N}]/u.test(line)
+        && !(sections.size && sections.has(sectionKey(line)))
+        && !/^\s*[^\p{L}]*(PHẦN\b|LEVEL\b|Câu\s+\d+\s*[-–—]\s*\d+\b)/iu.test(line));
+    const firstOption = body.findIndex(line => /^\s*(?:✅\s*)?A[.)](?=\s|$)/u.test(line));
     const optionText = firstOption === -1 ? '' : body.slice(firstOption).join('\n')
-      .split(/(?:^|\n)[^\p{L}\n]*(?:Đáp án|Giải thích)\s*:/iu)[0]!;
-    const options = [...optionText.matchAll(/(?<![\p{L}\p{N}])([A-D])[.)][ \t]*([\s\S]*?)(?=(?:\s|^)[A-D][.)]|$)/gu)];
-    const marked = options.filter(item => item[2]!.includes('✅'));
-    const key = body.map(line => /Đáp án\s*:\s*([A-D])(?:[.)\s]|$)/iu.exec(line)).find(Boolean)?.[1]?.toUpperCase();
-    const answer = key ?? (marked.length === 1 ? marked[0]![1] : undefined);
-    const explanation = body.map(line => /Giải thích\s*:\s*(.*)/iu.exec(line)).find(Boolean)?.[1];
+      .split(/(?:^|\n)[^\p{L}\n]*(?:Đáp án(?:\s+đúng)?|Giải thích)(?:\s*[:–—-]|[\t ]+)/iu)[0]!;
+    const lineOptions = [...optionText.matchAll(/(?:^|\n)[ \t]*(✅\s*)?([A-D])[.)](?=\s|$)[ \t]*([\s\S]*?)(?=\n[ \t]*(?:✅\s*)?[A-D][.)](?=\s|$)|$)/gu)];
+    const options = lineOptions.length > 1 ? lineOptions
+      : [...optionText.matchAll(/(?:^|\s)(✅\s*)?([A-D])[.)](?=\s|$)[ \t]*([\s\S]*?)(?=(?:\s|^)(?:✅\s*)?[A-D][.)](?=\s|$)|$)/gu)];
+    const marked = options.filter(item => item[1] || item[3]!.includes('✅'));
+    const key = body.map(line => /Đáp án(?:\s+đúng)?(?:\s*[:–—-]|[\t ]+)\s*\**\s*([A-D])(?=[.):*\s]|$)/iu.exec(line)).find(Boolean)?.[1]?.toUpperCase();
+    const answer = key ?? (marked.length === 1 ? marked[0]![2] : undefined);
+    const explanation = body.map(line => /Giải thích(?:\s*[:–—-]|[\t ]+)\s*(.*)/iu.exec(line)).find(Boolean)?.[1]?.replace(/^\*\*\s*/u, '');
     const artistHeading = /^(.*?)\s+[—–-]\s+(DỄ|TRUNG BÌNH|KHÓ|RẤT KHÓ|FAN CỨNG)\b/iu.exec(start.suffix)
       ?? /^(.*?)\s+[—–-]\s+(DỄ|TRUNG BÌNH|KHÓ|RẤT KHÓ|FAN CỨNG)(?=\s|$)/iu.exec(start.suffix);
     const prompt = [
-      ...(artistHeading || !start.suffix || (start.isLabel && firstOption > 0) ? [] : [start.suffix]),
-      ...body.slice(0, Math.max(0, firstOption)),
+      ...(artistHeading || !start.suffix ? [] : [start.suffix]),
+      ...body.slice(0, Math.max(0, firstOption)).map(line => line.replace(/^\*\*(.*?)\*\*$/u, '$1')),
     ].join('\n').trim();
-    const labels = options.map(item => item[1]).join('');
+    const labels = options.map(item => item[2]).join('');
     questions.push({
-      ...artistSelectors(mapping),
-      artistName: string(mapping.artist_name) ?? artistHeading?.[1]?.trim() ?? implicitArtist,
+      ...artistSelectors(start.section ?? mapping),
+      artistName: string((start.section ?? mapping).artist_name) ?? artistHeading?.[1]?.trim()
+        ?? (sections.size ? undefined : implicitArtist),
       approved: false,
       ref: { ...ref('paragraph/line ' + (start.index + 1)), questionNumber: start.number },
-      ...(labels !== 'ABCD' || !answer || (marked.length > 0 && (marked.length !== 1 || marked[0]![1] !== answer))
+      ...(labels !== 'ABCD' || !answer || (marked.length > 0 && (marked.length !== 1 || marked[0]![2] !== answer))
         ? { issue: 'unrecognized_prose_question_structure' } : {}),
       payload: {
         question_vi: prompt,
-        options_vi: options.map(item => item[2]!.replace(/\s*✅\s*$/u, '').trim()),
+        options_vi: options.map(item => item[3]!.replace(/\s*✅\s*$/u, '').trim()),
         correct_option: answer ? 'ABCD'.indexOf(answer) : -1,
         explanation_vi: explanation,
         level: artistHeading ? difficulty.get(normalize(artistHeading[2]!)) : undefined,
@@ -239,7 +252,7 @@ export function readSource(config: AgentConfig, filename: string, mappings: Reco
     });
     if (extension === '.json') doc.questions = fromJson(content, ref);
     else if (extension === '.sql') Object.assign(doc, fromLegacySql(content.toString('utf8'), ref));
-    else if (extension === '.docx' || extension === '.txt') {
+    else if (extension === '.docx' || extension === '.txt' || extension === '.md') {
       let lines = content.toString('utf8').split(/\r?\n/);
       if (extension === '.docx') {
         const result = spawnSync(config.sync.executable, [...config.sync.args, '-c', docxReader],
@@ -247,7 +260,19 @@ export function readSource(config: AgentConfig, filename: string, mappings: Reco
         if (result.status !== 0) throw Error('docx_extraction_failed');
         lines = JSON.parse(result.stdout.toString('utf8'));
       }
-      doc.questions = fromProse(lines, ref, object(mappings[filename] ?? mappings[path.basename(filename)]));
+      const mapping = object(mappings[filename] ?? mappings[path.basename(filename)]);
+      const exclusions = object(mapping.excludeLocations);
+      const knownHash = mapping.sourceSha256 === doc.sha256;
+      if (mapping.excludedDocument && knownHash) {
+        doc.exclusions = [{ source: ref('entire document'), reason: String(mapping.excludedDocument) }];
+      } else {
+        doc.questions = fromProse(lines, ref, mapping).filter(question => {
+          const reason = knownHash ? exclusions[question.ref.location] : undefined;
+          if (typeof reason !== 'string') return true;
+          (doc.exclusions ??= []).push({ source: question.ref, reason });
+          return false;
+        });
+      }
     } else if (formats.has(extension)) doc.questions = fromWorkbook(content, extension, ref);
     else doc.issues.push('unsupported_source_format');
   } catch (error) {

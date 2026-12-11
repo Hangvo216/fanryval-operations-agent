@@ -138,50 +138,89 @@ export function decisionKey(artistId: string, fingerprints: string[]) {
   return [artistId, ...[...fingerprints].sort()].join(':');
 }
 
-function answer(payload: Payload, locale: 'vi' | 'en') {
-  return normalize(payload[`options_${locale}`]?.[payload.correct_option] ?? '');
+function comparisonFields(payload: Payload) {
+  return (['vi', 'en'] as const).map(locale => {
+    const prompt = normalize(payload[`question_${locale}`] ?? '');
+    const options = payload[`options_${locale}`];
+    return {
+      prompt, words: new Set(prompt.match(/[\p{L}\p{N}]+/gu) ?? []),
+      answer: normalize(options?.[payload.correct_option] ?? ''),
+      options: JSON.stringify(options?.map(normalize).sort()),
+      factCue: locale === 'vi' ? vietnameseFactCue(prompt) : undefined,
+    };
+  }) as [LocaleComparison, LocaleComparison];
 }
 
-function sameOptions(first: Payload, second: Payload, locale: 'vi' | 'en') {
-  const signature = (options?: string[]) => JSON.stringify(options?.map(normalize).sort());
-  return signature(first[`options_${locale}`]) === signature(second[`options_${locale}`]);
+interface LocaleComparison {
+  prompt: string;
+  words: Set<string>;
+  answer: string;
+  options: string | undefined;
+  factCue?: { words: Set<string>; numbers: string };
 }
 
-function wordOverlap(a: string, b: string) {
-  const words = (value: string) => new Set(value.match(/[\p{L}\p{N}]+/gu) ?? []);
-  const left = words(a);
-  const right = words(b);
-  const overlap = [...left].filter(word => right.has(word)).length;
+function vietnameseFactCue(prompt: string) {
+  // These cues only widen quarantine. Titles, dates, and the surrounding words
+  // remain in the comparison so that a shared answer never establishes identity.
+  const standardized = prompt
+    .replace(/(?:được )?(?:phát hành|ra mắt|trình làng)(?!\p{L})/gu, ' release ')
+    .replace(/(?:vào\s+)?năm (?:nào|bao nhiêu|mấy)(?!\p{L})/gu, ' whichyear ')
+    .replace(/(?:kết hợp với|hợp tác với|có sự góp giọng của|song ca cùng|song ca với)/gu, ' collaborator ')
+    .normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/gu, 'd')
+    .replace(/\b(?:duoc|vao|cua|nao|bai hat|ca khuc|single)\b/gu, ' ');
+  const words = new Set(standardized.match(/[a-z0-9]+/g));
+  return { words, numbers: [...words].filter(word => /^\d/.test(word)).sort().join(' ') };
+}
+
+type ComparisonCache = WeakMap<Payload, ReturnType<typeof comparisonFields>>;
+
+function comparisonInput(payload: Payload, cache?: ComparisonCache) {
+  const existing = cache?.get(payload);
+  if (existing) return existing;
+  const fields = comparisonFields(payload);
+  cache?.set(payload, fields);
+  return fields;
+}
+
+function wordOverlap(left: Set<string>, right: Set<string>) {
+  let overlap = 0;
+  for (const word of left) if (right.has(word)) overlap++;
   return { overlap, ratio: overlap / Math.max(left.size, right.size, 1) };
 }
 
-export function compare(first: Payload, second: Payload, decision?: Decision['decision']) {
-  const viA = normalize(first.question_vi);
-  const viB = normalize(second.question_vi);
-  const enA = normalize(first.question_en ?? '');
-  const enB = normalize(second.question_en ?? '');
-  const sameVi = Boolean(viA && viA === viB);
-  const sameEn = Boolean(enA && enA === enB);
-  const sameAnswer = answer(first, 'vi') === answer(second, 'vi')
-    && (!first.options_en || !second.options_en || answer(first, 'en') === answer(second, 'en'));
+export function compare(first: Payload, second: Payload, decision?: Decision['decision'], cache?: ComparisonCache) {
+  const [viA, enA] = comparisonInput(first, cache);
+  const [viB, enB] = comparisonInput(second, cache);
+  const sameVi = Boolean(viA.prompt && viA.prompt === viB.prompt);
+  const sameEn = Boolean(enA.prompt && enA.prompt === enB.prompt);
+  const sameAnswer = viA.answer === viB.answer
+    && (!first.options_en || !second.options_en || enA.answer === enB.answer);
   if (sameVi || sameEn) {
-    const contentDiffers = !sameAnswer || !sameOptions(first, second, 'vi')
-      || Boolean(first.options_en && second.options_en && !sameOptions(first, second, 'en'))
+    const contentDiffers = !sameAnswer || viA.options !== viB.options
+      || Boolean(first.options_en && second.options_en && enA.options !== enB.options)
       || Boolean(first.level && second.level && first.level !== second.level)
       || (['explanation_vi', 'explanation_en'] as const).some(key =>
         Boolean(first[key] && second[key] && normalize(first[key]!) !== normalize(second[key]!)));
     if (contentDiffers) return 'conflicting_version';
-    if (!sameVi || Boolean(enA && enB && !sameEn)) {
+    if (!sameVi || Boolean(enA.prompt && enB.prompt && !sameEn)) {
       return decision === 'same_fact' ? 'confirmed_semantic_duplicate' : 'conflicting_version';
     }
     return 'exact_duplicate';
   }
   if (decision === 'same_fact') return sameAnswer ? 'confirmed_semantic_duplicate' : 'conflicting_answer';
   if (decision === 'distinct') return;
-  const overlaps = [wordOverlap(viA, viB), wordOverlap(enA, enB)];
+  if (sameAnswer && viA.factCue && viB.factCue && viA.factCue.numbers === viB.factCue.numbers) {
+    const { words: firstWords } = viA.factCue;
+    const { words: secondWords } = viB.factCue;
+    if (['release', 'whichyear', 'collaborator'].some(word => firstWords.has(word) && secondWords.has(word))) {
+      const { overlap, ratio } = wordOverlap(firstWords, secondWords);
+      if (overlap >= 4 && ratio >= 0.75) return 'semantic_candidate';
+    }
+  }
+  const overlaps = [wordOverlap(viA.words, viB.words), wordOverlap(enA.words, enB.words)];
   if (overlaps.some(({ overlap, ratio }) => (overlap >= 4 && ratio >= 0.72)
     || (sameAnswer && overlap >= 4 && ratio >= 0.45)
-    || (sameOptions(first, second, 'vi') && overlap >= 3 && ratio >= 0.35))) return 'semantic_candidate';
+    || (viA.options === viB.options && overlap >= 3 && ratio >= 0.35))) return 'semantic_candidate';
 }
 
 export function resolveArtist(source: SourceQuestion, snapshot: Snapshot, byQuestion: Map<string, ProductionQuestion>) {

@@ -285,9 +285,10 @@ function publish(base: string, id: string, target: Target, snapshot: Snapshot, a
   for (const master of reconciled.masters.values()) save(privatePath(masterDirectory, master.artistId + '.json'), master);
   const inventory = quizInventory(reconciled.masters.values(), snapshot);
   const sources = archive.map(doc => ({ filename: doc.filename, sha256: doc.sha256, format: doc.format,
-    questionCount: doc.questions.length, issues: doc.issues }));
+    questionCount: doc.questions.length, issues: doc.issues, exclusions: doc.exclusions }));
   const counts = {
-    artists: inventory.length,
+    artists: reconciled.masters.size,
+    catalogArtists: inventory.length,
     sourceDocuments: sources.length,
     productionRecords: snapshot.questions.length,
     unmappedProductionRecords: reconciled.findings.filter(item => item.reason === 'unmapped_production_question').length,
@@ -301,9 +302,22 @@ function publish(base: string, id: string, target: Target, snapshot: Snapshot, a
   return counts;
 }
 
-export async function runQuizManagement(config: AgentConfig, options: QuizOptions) {
+export function runQuizManagement(config: AgentConfig, options: QuizOptions) {
+  return runQuiz(config, options);
+}
+
+// The CLI cannot create this grant. The disposable fixture must prove its identity on
+// the same connection before the shared import runner can start a write transaction.
+export function runIsolatedQuizImport(config: AgentConfig, options: QuizOptions, fixtureToken: string) {
+  if (options.target !== 'local-test' || options.operation !== 'import' || !uuid.test(fixtureToken)) {
+    throw new AgentError('QUIZ_ISOLATED_FIXTURE_REQUIRED');
+  }
+  return runQuiz(config, options, fixtureToken);
+}
+
+async function runQuiz(config: AgentConfig, options: QuizOptions, fixtureToken?: string) {
   const { target, operation } = options;
-  if (operation === 'import' && (target !== 'production' || !options.roots.length)) {
+  if (operation === 'import' && ((!fixtureToken && target !== 'production') || !options.roots.length)) {
     throw new AgentError('QUIZ_EXPLICIT_PRODUCTION_AND_SOURCES_REQUIRED');
   }
   if (operation === 'prepare' && !options.roots.length) throw new AgentError('QUIZ_PREPARE_SOURCE_REQUIRED');
@@ -331,6 +345,21 @@ export async function runQuizManagement(config: AgentConfig, options: QuizOption
   let precommit = false;
   try {
     const { url, identity } = quizDatabaseTarget(config, target);
+    if (fixtureToken) {
+      const endpoint = new URL(url);
+      if (endpoint.hostname !== '127.0.0.1' || endpoint.pathname !== '/ag_quiz_disposable'
+        || !endpoint.port || endpoint.search || process.env.TEST_DATABASE_URL !== url) {
+        throw Error('QUIZ_ISOLATED_FIXTURE_REQUIRED');
+      }
+      client = await connectQuizDatabase(config, url);
+      await beginQuizTransaction(client, false);
+      const fixture = await client.query(
+        'SELECT 1 FROM public.ag_quiz_fixture_identity WHERE token = $1 AND current_database() = $2',
+        [fixtureToken, 'ag_quiz_disposable'],
+      );
+      if (fixture.rows.length !== 1) throw Error('QUIZ_ISOLATED_FIXTURE_REQUIRED');
+      await client.query('COMMIT');
+    }
     const identityFile = privatePath(base, 'target.json');
     if (fs.existsSync(identityFile) && read<{ identity: string }>(identityFile).identity !== identity) {
       throw Error('QUIZ_STATE_DATABASE_CHANGED');
@@ -362,7 +391,7 @@ export async function runQuizManagement(config: AgentConfig, options: QuizOption
       if (!selected.length) throw Error('QUIZ_NO_SOURCE_FILES_DISCOVERED');
     }
 
-    client = await connectQuizDatabase(config, url);
+    client ??= await connectQuizDatabase(config, url);
     await beginQuizTransaction(client, operation === 'import');
     let snapshot = await readQuizSnapshot(client);
     if (operation === 'prepare') {
