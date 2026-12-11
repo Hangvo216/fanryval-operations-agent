@@ -1,13 +1,21 @@
 import { compare, decisionKey, hash, levels, normalize, object, payloadHash, resolveArtist, validatePayload } from './quiz-management-model.ts';
-import type { Decision, Finding, Master, MasterQuestion, Snapshot, SourceQuestion, Version } from './quiz-management-model.ts';
+import type { Decision, Finding, Master, MasterQuestion, Payload, Snapshot, SourceQuestion, Version } from './quiz-management-model.ts';
 
 export const sourceKey = (source: NonNullable<Version['ref']>) => JSON.stringify([source.filename, source.sha256, source.location]);
 export type ReviewedPairs = Map<string, Decision>;
 
+const validatedVersions = new WeakMap<Version, Payload | undefined>();
+const comparisons: NonNullable<Parameters<typeof compare>[3]> = new WeakMap();
+
+function comparisonPayload(version: Version) {
+  if (!validatedVersions.has(version)) validatedVersions.set(version, version.issue ? undefined : validatePayload(version.payload));
+  return validatedVersions.get(version);
+}
+
 function relation(artistId: string, left: Version, right: Version, decisions?: ReviewedPairs) {
-  const first = validatePayload(left.payload);
-  const second = validatePayload(right.payload);
-  if (left.issue || right.issue || !first || !second) {
+  const first = comparisonPayload(left);
+  const second = comparisonPayload(right);
+  if (!first || !second) {
     if (!left.productionId && !right.productionId) return;
     const matchesPrompt = (['question_vi', 'question_en'] as const).some(key => {
       const a = object(left.payload)[key];
@@ -16,8 +24,8 @@ function relation(artistId: string, left: Version, right: Version, decisions?: R
     });
     return matchesPrompt ? 'invalid_production_match' : undefined;
   }
-  const review = decisions?.get(decisionKey(artistId, [left.fingerprint, right.fingerprint]));
-  const result = compare(first, second, review?.decision);
+  const review = decisions?.size ? decisions.get(decisionKey(artistId, [left.fingerprint, right.fingerprint])) : undefined;
+  const result = compare(first, second, review?.decision, comparisons);
   if (!left.productionId && !right.productionId && review?.decision === 'prefer_version'
     && result === 'conflicting_version') return 'resolved_source_version_conflict';
   return result;
@@ -187,12 +195,14 @@ export function reconcileQuiz(
         const superseded = supersededVersions(artistId, left.versions, decisions);
         const valid = left.versions.find(version => version.approved && !version.issue && !superseded.has(version.fingerprint)
           && validatePayload(version.payload, true));
-        if (!blocked && valid) {
+        const original = valid ?? left.versions.find(version => !version.issue && !superseded.has(version.fingerprint)
+          && validatePayload(version.payload));
+        if (!blocked && original) {
           left.status = 'not_imported';
-          left.payload = valid.payload;
-          left.fingerprint = valid.fingerprint;
+          left.payload = original.payload;
+          left.fingerprint = original.fingerprint;
         }
-        else if (!blocked) left.findings.push({
+        if (!blocked && !valid) left.findings.push({
           reason: left.versions.some(version => version.approved) ? 'incomplete_import_payload' : 'source_approval_missing',
           artistId, canonicalId: left.id, fingerprints: [left.fingerprint],
         });
@@ -237,7 +247,16 @@ export function reconcileQuiz(
 
 export function quizInventory(masters: Iterable<Master>, snapshot: Snapshot) {
   const emptyDifficultyDistribution = { ...Object.fromEntries(levels.map(level => [level, 0])), unknown: 0 };
-  return [...masters].sort((a, b) => a.artistId.localeCompare(b.artistId)).map(master => {
+  const active = new Map([...masters].map(master => [master.artistId, master]));
+  return [...snapshot.artists].sort((a, b) => a.id.localeCompare(b.id)).map(artist => {
+    const master = active.get(artist.id);
+    if (!master) return {
+      artistId: artist.id, artistName: artist.name, hasMaster: false, sourceDocumentCount: 0,
+      masterCount: 0, productionRecordCount: 0, uniqueProductionCount: 0, documentOnlyCount: 0,
+      blockedCount: 0, duplicateCount: 0, conflictCount: 0,
+      difficultyDistribution: { ...emptyDifficultyDistribution },
+      lastReconciledAt: null, lastSuccessfulImportAt: null,
+    };
     const questions = master.questions;
     const production = snapshot.questions.filter(row => row.artist_id === master.artistId);
     const difficultyDistribution: Record<string, number> = { ...emptyDifficultyDistribution };
@@ -246,14 +265,16 @@ export function quizInventory(masters: Iterable<Master>, snapshot: Snapshot) {
       difficultyDistribution[level] = (difficultyDistribution[level] ?? 0) + 1;
     }
     return {
-      artistId: master.artistId, artistName: master.artistName,
+      artistId: master.artistId, artistName: master.artistName, hasMaster: true,
+      sourceDocumentCount: new Set(questions.flatMap(question => question.versions.flatMap(version =>
+        version.ref ? [version.ref.filename] : []))).size,
       masterCount: questions.length, productionRecordCount: production.length,
       uniqueProductionCount: questions.filter(question => question.productionIds.length).length,
       documentOnlyCount: questions.filter(question => !question.productionIds.length
         && question.versions.some(version => version.ref)).length,
       blockedCount: questions.filter(question => question.status === 'blocked').length,
-      duplicateCount: questions.flatMap(question => question.findings)
-        .filter(finding => ['exact_duplicate', 'confirmed_semantic_duplicate', 'multiple_production_records'].includes(finding.reason)).length,
+      duplicateCount: new Set(questions.flatMap(question => question.findings)
+        .filter(finding => ['exact_duplicate', 'confirmed_semantic_duplicate'].includes(finding.reason))).size,
       conflictCount: new Set(questions.flatMap(question => question.findings).filter(finding =>
         ['conflicting_version', 'conflicting_answer', 'semantic_candidate',
           'multiple_canonical_matches', 'production_id_discrepancy', 'invalid_production_match'].includes(finding.reason))).size,
