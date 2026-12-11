@@ -171,10 +171,10 @@ test('buildProviderCommand blocks unapproved gpt-6.2-sol on both codex and antig
   );
 });
 
-test('provider availability enables codex and excludes agy from automatic routing', () => {
+test('provider availability enables both codex and antigravity for automatic routing', () => {
   assert.equal(isProviderAutoRoutingEligible('codex'), true);
-  assert.equal(isProviderAutoRoutingEligible('antigravity'), false);
-  assert.equal(QA_PROVIDER_AVAILABILITY.antigravity.available, false);
+  assert.equal(isProviderAutoRoutingEligible('antigravity'), true);
+  assert.equal(QA_PROVIDER_AVAILABILITY.antigravity.available, true);
 });
 
 test('approval store supports pause, single-use grant consumption, stale revision rejection, and reject', () => {

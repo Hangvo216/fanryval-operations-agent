@@ -3,9 +3,11 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { AgentError, requireValue } from './config.ts';
 import { buildExecutorPrompt } from './qa-contract.ts';
+import { assembleQaContext } from './qa-context.ts';
+import type { QaAssembledContext } from './qa-context.ts';
 import { assertModelInvocationApproved, requiresHumanModelApproval } from './qa-routing.ts';
-import type { QaModelApprovalGrant } from './qa-routing.ts';
-import type { QaMode, QaProviderName, QaReasoningEffort, ResolvedQaConfig } from './qa-types.ts';
+import type { QaBugCategory, QaModelApprovalGrant } from './qa-routing.ts';
+import type { QaContextMode, QaMode, QaProviderName, QaReasoningEffort, QaRequestCase, ResolvedQaConfig } from './qa-types.ts';
 
 const MAX_CAPTURED_LOG_BYTES = 2 * 1024 * 1024;
 const BLOCKED_ENV_PATTERNS = [
@@ -27,6 +29,9 @@ export interface QaProviderInvocation {
   model?: string;
   reasoningEffort?: QaReasoningEffort;
   bugId?: string;
+  bugCase?: QaRequestCase;
+  category?: QaBugCategory;
+  contextMode?: QaContextMode;
   attemptNumber?: number;
   modelApproval?: QaModelApprovalGrant | null;
   timeoutMs?: number;
@@ -222,11 +227,36 @@ export function buildProviderCommand(
   invocation: QaProviderInvocation,
   deps: ProviderResolveDeps = {},
 ): ResolvedProviderCommand {
+  const effectiveContextMode: QaContextMode = invocation.contextMode ?? config.contextMode ?? 'optimized';
+  let assembledContext: QaAssembledContext | undefined;
+  let promptContextMode: QaContextMode = effectiveContextMode;
+  if (effectiveContextMode === 'optimized') {
+    try {
+      assembledContext = assembleQaContext({
+        workspaceDir: invocation.workspaceDir,
+        mode: 'optimized',
+        qaMode: invocation.mode,
+        bugCase: invocation.bugCase,
+        category: invocation.category,
+      });
+    } catch (err) {
+      if (err instanceof AgentError && err.code === 'QA_CONTEXT_MISSING_MANDATORY_SOURCE') {
+        promptContextMode = 'full';
+      } else {
+        throw err;
+      }
+    }
+  }
+
   let prompt = buildExecutorPrompt({
     workspaceDir: invocation.workspaceDir,
     requestPath: invocation.requestPath,
     evidenceDir: invocation.evidenceDir,
     resultPath: invocation.resultPath,
+    mode: invocation.mode,
+    bugId: invocation.bugId,
+    contextMode: promptContextMode,
+    context: assembledContext,
   });
 
   const providerCfg = invocation.provider === 'codex'
@@ -288,9 +318,13 @@ export function buildProviderCommand(
     ...resolved.prefixArgs,
     '--sandbox',
     '--disable-slash-commands',
+    '--dangerously-skip-permissions',
     '--mode', agyMode,
     '--add-dir', path.dirname(invocation.resultPath),
   ];
+  if (invocation.mode !== 'remediate_confirmed') {
+    prompt += '\n\nIn investigate_only mode, do not modify any repository files. Output the complete v1 JSON result object as your final response message (or write it to `result_path`).';
+  }
   if (effectiveModel) {
     args.push('--model', effectiveModel);
   }
@@ -339,8 +373,13 @@ export function createCliProviderRunner(config: ResolvedQaConfig): QaProviderRun
           fs.writeFileSync(stdoutPath, stdoutText, { mode: 0o600 });
           fs.writeFileSync(stderrPath, stderrText, { mode: 0o600 });
 
-          if (!fs.existsSync(invocation.resultPath) && lastMessagePath && fs.existsSync(lastMessagePath)) {
-            const captured = extractJsonResultFromOutput(fs.readFileSync(lastMessagePath, 'utf8'));
+          if (!fs.existsSync(invocation.resultPath)) {
+            const fallbackRaw = lastMessagePath && fs.existsSync(lastMessagePath)
+              ? fs.readFileSync(lastMessagePath, 'utf8')
+              : invocation.provider === 'antigravity'
+                ? stdoutText
+                : null;
+            const captured = fallbackRaw !== null ? extractJsonResultFromOutput(fallbackRaw) : null;
             if (captured !== null) {
               fs.mkdirSync(path.dirname(invocation.resultPath), { recursive: true });
               fs.writeFileSync(invocation.resultPath, `${captured}\n`, { mode: 0o600 });

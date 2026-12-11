@@ -48,6 +48,13 @@ npm run pulse_import_agent:run
 npm run pulse_import_agent:status
 npm run pulse_import_agent:watch
 
+# Muse QA investigation and remediation orchestrator (see docs/qa/README.md)
+npm run qa_agent:run -- --dry-run
+npm run qa_agent:run -- --provider codex --mode investigate_only
+npm run qa_agent:status
+npm run qa_agent:history
+npm run qa_agent:deferred
+
 # Recovery & partial re-run examples (also supported on weekly_sync_agent:test)
 npm run weekly_sync_agent:normal -- --resume
 npm run weekly_sync_agent:normal -- --from prepare

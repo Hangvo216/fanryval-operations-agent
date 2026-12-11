@@ -1,4 +1,5 @@
 export type QaMode = 'investigate_only' | 'remediate_confirmed';
+export type QaContextMode = 'optimized' | 'full';
 export type QaProviderName = 'codex' | 'antigravity';
 export type QaReportedStatus = 'failed' | 'blocked';
 export type QaExecutionStatus = 'completed' | 'partial' | 'failed';
@@ -151,6 +152,7 @@ export interface QaConfig {
   workspaceDir?: string;
   defaultProvider?: QaProviderName;
   defaultMode?: QaMode;
+  contextMode?: QaContextMode;
   authorization?: QaAuthorization;
   maxBatchCases?: number;
   maxEvidenceBytes?: number;
@@ -168,6 +170,7 @@ export interface ResolvedQaConfig {
   workspaceDir: string;
   defaultProvider: QaProviderName;
   defaultMode: QaMode;
+  contextMode?: QaContextMode;
   authorization: QaAuthorization;
   maxBatchCases: number;
   maxEvidenceBytes: number;

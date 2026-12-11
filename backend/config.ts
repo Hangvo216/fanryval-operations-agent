@@ -401,7 +401,7 @@ function validateQaProviderConfig(value: unknown): void {
 
 function validateQaConfig(value: unknown): void {
   object(value, ['museParentFolderId'], [
-    'completionMarkerFile', 'workspaceDir', 'defaultProvider', 'defaultMode',
+    'completionMarkerFile', 'workspaceDir', 'defaultProvider', 'defaultMode', 'contextMode',
     'authorization', 'maxBatchCases', 'maxEvidenceBytes', 'maxReportBytes', 'routing', 'providers',
   ]);
   requireValue(
@@ -423,6 +423,9 @@ function validateQaConfig(value: unknown): void {
   }
   if (value.defaultMode !== undefined) {
     requireValue(value.defaultMode === 'investigate_only' || value.defaultMode === 'remediate_confirmed', 'INVALID_QA_MODE');
+  }
+  if (value.contextMode !== undefined) {
+    requireValue(value.contextMode === 'optimized' || value.contextMode === 'full', 'INVALID_QA_CONTEXT_MODE');
   }
   if (value.authorization !== undefined) {
     object(value.authorization, ['allowed_change_scopes', 'allowed_test_commands', 'allowed_test_environments']);
@@ -482,6 +485,9 @@ export function resolveQaConfig(config: AgentConfig): ResolvedQaConfig {
     workspaceDir: qa?.workspaceDir ?? config.importer.checkout,
     defaultProvider: qa?.defaultProvider ?? 'codex',
     defaultMode: qa?.defaultMode ?? 'investigate_only',
+    contextMode: process.env.QA_CONTEXT_MODE === 'full'
+      ? 'full'
+      : (qa?.contextMode ?? 'optimized'),
     authorization: {
       allowed_change_scopes: [...(qa?.authorization?.allowed_change_scopes ?? [])],
       allowed_test_commands: [...(qa?.authorization?.allowed_test_commands ?? [])],

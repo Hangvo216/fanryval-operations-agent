@@ -91,6 +91,12 @@ Google Drive access reuses AG's existing service-account credentials (`secrets/p
 - **Provider availability:** `codex` is enabled for automatic routing. `antigravity` (`agy`) is marked unavailable in the current environment and excluded from automatic routing while preserving its integration for future use.
 - **Telemetry:** Per-attempt routing and token usage (parsed from `codex exec --json` when exposed, or `'unavailable'`) is written to `runtime/logs/qa_agent/<run_id>-telemetry.jsonl` and summarized in the consolidated report.
 
+## Compact QA Context & Token Optimization
+
+- **Default (`contextMode: "optimized"`):** `backend/qa-context.ts` assembles a deterministic, content-fingerprinted Core Policy Brief (~1,000–1,200 est. tokens) plus bug-specific domain context derived from `classifyQaBugCategory` and bug metadata (`ui_route_responsive`, `gameplay`, `progression_rewards`, `database_security`, `admin_crosscutting`), ordered as a stable core prefix followed by domain context and compact invocation payload.
+- **Caching & invalidation:** Core extracts are cached in-memory by workspace path and SHA-256 content fingerprints of tracked MH sources (including `.agents/AGENTS.md`), invalidating automatically on any file or dirty working-tree change.
+- **Fail-closed & fallback (`contextMode: "full"`):** Missing mandatory MH sources (`AGENTS.md`, `docs/qa/QA_REMEDIATION_EXECUTOR.md`, `docs/qa/QA_REMEDIATION_CONTRACT.md`) fail closed in `assembleQaContext` (`QA_CONTEXT_MISSING_MANDATORY_SOURCE`) and automatically fall back to legacy full-context source loading in `buildProviderCommand`. To force the legacy full-context workflow explicitly, set `qa.contextMode: "full"` in `agent.config.json` or `QA_CONTEXT_MODE=full` in the environment.
+
 ## Recovery & Reconciliation
 
 - State and staged runs live under `runtime/state/qa_agent/` (`ledger.json`, `deferred-queue.json`, `run.lock.json`, `runs/<run_id>/`).

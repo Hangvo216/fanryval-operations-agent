@@ -424,7 +424,7 @@ export async function executeQaAgent(options: QaRunOptions): Promise<QaConsolida
       const { config: resolvedRoutingCfg, catalog: modelCatalog } = resolveQaRoutingConfig({
         ...qaCfg.routing,
         ...(options.routingMode ? { mode: options.routingMode } : {}),
-      });
+      }, provider);
       const approvalStore = loadQaApprovalStore(paths.approvalPath);
       const effectiveMode: QaMode = eligibleCases.length > qaCfg.maxBatchCases ? 'investigate_only' : mode;
       if (eligibleCases.length > qaCfg.maxBatchCases && mode === 'remediate_confirmed') {
@@ -588,6 +588,9 @@ export async function executeQaAgent(options: QaRunOptions): Promise<QaConsolida
             model: decision.route.model,
             reasoningEffort: decision.route.effort,
             bugId: bugCase.case_id,
+            bugCase,
+            category: decision.category,
+            contextMode: qaCfg.contextMode,
             attemptNumber,
             modelApproval: grant,
             signal: options.signal,

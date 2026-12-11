@@ -84,7 +84,7 @@ async function readDownload(response: Response): Promise<Buffer> {
   return Buffer.concat(parts, count);
 }
 
-async function credentials(root: string, writable: boolean): Promise<JWT> {
+export async function driveServiceAccountJwt(root: string, writable: boolean): Promise<JWT> {
   const localFile = path.join(root, 'secrets', 'pulse-drive-service-account.json');
   const filename = fs.existsSync(localFile) ? localFile : process.env.GOOGLE_APPLICATION_CREDENTIALS;
   requireValue(filename, 'PULSE_DRIVE_AUTH_NOT_CONFIGURED');
@@ -103,7 +103,7 @@ async function credentials(root: string, writable: boolean): Promise<JWT> {
 export async function pulseDrive(folderId: string | null | undefined, root = projectRoot, processedFolderId?: string): Promise<PulseDrive> {
   requireValue(folderId, 'PULSE_DRIVE_FOLDER_NOT_CONFIGURED');
   requireValue(!processedFolderId || processedFolderId !== folderId, 'INVALID_PROCESSED_FOLDER_ID');
-  const auth = await credentials(root, Boolean(processedFolderId));
+  const auth = await driveServiceAccountJwt(root, Boolean(processedFolderId));
   const base = 'https://www.googleapis.com/drive/v3/files';
 
   async function request(url: URL, method = 'GET'): Promise<Response> {

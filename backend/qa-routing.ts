@@ -90,9 +90,8 @@ export const QA_PROVIDER_AVAILABILITY: Record<QaProviderName, QaProviderAvailabi
   },
   antigravity: {
     provider: 'antigravity',
-    available: false,
-    autoRoutingEligible: false,
-    reason: 'agy CLI unavailable in current environment; excluded from automatic routing and preserved for future use.',
+    available: true,
+    autoRoutingEligible: true,
   },
 };
 
@@ -132,6 +131,72 @@ export const VERIFIED_CODEX_MODEL_CATALOG: QaProviderModelCatalogEntry[] = [
     supportedEfforts: ['medium', 'high'],
     verificationStatus: 'unverified_approval_required',
     verifiedCli: 'codex-cli 0.174.0',
+  },
+];
+
+export const VERIFIED_ANTIGRAVITY_MODEL_CATALOG: QaProviderModelCatalogEntry[] = [
+  {
+    model: 'gemini-4-neon-low',
+    supportedEfforts: ['low'],
+    verificationStatus: 'verified',
+    verifiedAt: '2026-12-08',
+    verifiedCli: 'agy',
+  },
+  {
+    model: 'gemini-4-neon-medium',
+    supportedEfforts: ['medium'],
+    verificationStatus: 'verified',
+    verifiedAt: '2026-12-08',
+    verifiedCli: 'agy',
+  },
+  {
+    model: 'gemini-4-carbon-medium',
+    supportedEfforts: ['medium'],
+    verificationStatus: 'verified',
+    verifiedAt: '2026-12-08',
+    verifiedCli: 'agy',
+  },
+  {
+    model: 'gemini-4-hydrogen-low',
+    supportedEfforts: ['low'],
+    verificationStatus: 'verified',
+    verifiedAt: '2026-12-08',
+    verifiedCli: 'agy',
+  },
+  {
+    model: 'gemini-4-hydrogen-medium',
+    supportedEfforts: ['medium'],
+    verificationStatus: 'verified',
+    verifiedAt: '2026-12-08',
+    verifiedCli: 'agy',
+  },
+  {
+    model: 'gemini-4-hydrogen-high',
+    supportedEfforts: ['high'],
+    verificationStatus: 'verified',
+    verifiedAt: '2026-12-08',
+    verifiedCli: 'agy',
+  },
+  {
+    model: 'claude-sonnet-5-5-medium',
+    supportedEfforts: ['medium'],
+    verificationStatus: 'verified',
+    verifiedAt: '2026-12-08',
+    verifiedCli: 'agy',
+  },
+  {
+    model: 'claude-opus-5-5-medium',
+    supportedEfforts: ['medium'],
+    verificationStatus: 'verified',
+    verifiedAt: '2026-12-08',
+    verifiedCli: 'agy',
+  },
+  {
+    model: 'claude-opus-5-5-high',
+    supportedEfforts: ['high'],
+    verificationStatus: 'verified',
+    verifiedAt: '2026-12-08',
+    verifiedCli: 'agy',
   },
 ];
 
@@ -185,6 +250,37 @@ export const DEFAULT_QA_ROUTING_CONFIG: QaRoutingConfig = {
     { model: 'gpt-6-sol', effort: 'medium' },
     { model: 'gpt-6.2-sol', effort: 'medium' },
     { model: 'gpt-6.2-sol', effort: 'high' },
+  ],
+};
+
+export const DEFAULT_ANTIGRAVITY_ROUTING_CONFIG: QaRoutingConfig = {
+  mode: 'dynamic',
+  singleModel: { model: 'gemini-4-hydrogen-medium', effort: 'medium' },
+  unknownOrdinaryDefault: { model: 'gemini-4-hydrogen-medium', effort: 'medium' },
+  uncertainHighImpactDefault: { model: 'gemini-4-neon-low', effort: 'low' },
+  maxEscalations: 2,
+  requireApprovalModels: [...MANDATORY_APPROVAL_MODELS],
+  categories: {
+    css_styling: { model: 'gemini-4-hydrogen-low', effort: 'low' },
+    text_translation: { model: 'gemini-4-hydrogen-low', effort: 'low' },
+    responsive_layout: { model: 'gemini-4-hydrogen-medium', effort: 'medium' },
+    button_modal: { model: 'gemini-4-hydrogen-medium', effort: 'medium' },
+    filtering_sorting: { model: 'gemini-4-hydrogen-medium', effort: 'medium' },
+    component_state: { model: 'gemini-4-hydrogen-medium', effort: 'medium' },
+    blind_song_audio: { model: 'gemini-4-hydrogen-medium', effort: 'medium' },
+    mini_quiz_gameplay: { model: 'gemini-4-hydrogen-medium', effort: 'medium' },
+    daily_challenge_logic: { model: 'gemini-4-hydrogen-medium', effort: 'medium' },
+    xp_badge_calculation: { model: 'gemini-4-neon-low', effort: 'low' },
+    supabase_rpc: { model: 'gemini-4-neon-low', effort: 'low' },
+    auth_rls: { model: 'claude-opus-5-5-medium', effort: 'medium' },
+    multiplayer_sync: { model: 'claude-opus-5-5-medium', effort: 'medium' },
+  },
+  escalationLadder: [
+    { model: 'gemini-4-hydrogen-low', effort: 'low' },
+    { model: 'gemini-4-hydrogen-medium', effort: 'medium' },
+    { model: 'gemini-4-neon-low', effort: 'low' },
+    { model: 'claude-opus-5-5-medium', effort: 'medium' },
+    { model: 'claude-opus-5-5-high', effort: 'high' },
   ],
 };
 
@@ -547,27 +643,39 @@ export function loadAwaitingApprovalState(filePath: string): QaAwaitingModelAppr
   return raw.items as QaAwaitingModelApprovalRecord[];
 }
 
-export function resolveQaRoutingConfig(settings?: QaRoutingSettingsConfig): {
+export function resolveQaRoutingConfig(
+  settings?: QaRoutingSettingsConfig,
+  provider: QaProviderName = 'codex',
+): {
   config: QaRoutingConfig;
   catalog: QaProviderModelCatalogEntry[];
 } {
+  const baseConfig = provider === 'antigravity'
+    ? DEFAULT_ANTIGRAVITY_ROUTING_CONFIG
+    : DEFAULT_QA_ROUTING_CONFIG;
+  const catalog = settings?.modelCatalog
+    ?? (provider === 'antigravity' ? VERIFIED_ANTIGRAVITY_MODEL_CATALOG : VERIFIED_CODEX_MODEL_CATALOG);
   const mergedCategories = {
-    ...DEFAULT_QA_ROUTING_CONFIG.categories,
+    ...baseConfig.categories,
     ...(settings?.categories as Partial<QaRoutingConfig['categories']> | undefined),
   };
+  const requestedSingle = settings?.singleModel;
+  const singleModel = requestedSingle && isModelSupportedByCatalog(requestedSingle, catalog)
+    ? requestedSingle
+    : baseConfig.singleModel;
   return {
     config: {
-      mode: settings?.mode ?? DEFAULT_QA_ROUTING_CONFIG.mode,
-      singleModel: settings?.singleModel ?? DEFAULT_QA_ROUTING_CONFIG.singleModel,
-      unknownOrdinaryDefault: settings?.unknownOrdinaryDefault ?? DEFAULT_QA_ROUTING_CONFIG.unknownOrdinaryDefault,
-      uncertainHighImpactDefault: settings?.uncertainHighImpactDefault ?? DEFAULT_QA_ROUTING_CONFIG.uncertainHighImpactDefault,
-      maxEscalations: settings?.maxEscalations ?? DEFAULT_QA_ROUTING_CONFIG.maxEscalations,
+      mode: settings?.mode ?? baseConfig.mode,
+      singleModel,
+      unknownOrdinaryDefault: settings?.unknownOrdinaryDefault ?? baseConfig.unknownOrdinaryDefault,
+      uncertainHighImpactDefault: settings?.uncertainHighImpactDefault ?? baseConfig.uncertainHighImpactDefault,
+      maxEscalations: settings?.maxEscalations ?? baseConfig.maxEscalations,
       requireApprovalModels: [...MANDATORY_APPROVAL_MODELS],
       categories: mergedCategories,
-      escalationLadder: settings?.escalationLadder ?? DEFAULT_QA_ROUTING_CONFIG.escalationLadder,
+      escalationLadder: settings?.escalationLadder ?? baseConfig.escalationLadder,
       ...(settings?.fallbacks ? { fallbacks: settings.fallbacks } : {}),
     },
-    catalog: settings?.modelCatalog ?? VERIFIED_CODEX_MODEL_CATALOG,
+    catalog,
   };
 }
 
