@@ -424,7 +424,9 @@ export function summarizeAgent(config: AgentConfig, agent: AgentId, target: Targ
 
 export function buildControlCenterSnapshot(config: AgentConfig, target: Target, root = projectRoot, now = Date.now()) {
   const order: Record<Health, number> = { failed: 0, warning: 1, overdue: 1, unknown: 2, healthy: 3 };
-  const rows = (Object.keys(agents) as AgentId[]).map(agent => summarizeAgent(config, agent, target, root, now))
+  const rows = (Object.keys(agents) as AgentId[])
+    .filter(agent => supportsTarget(agent, target))
+    .map(agent => summarizeAgent(config, agent, target, root, now))
     .sort((a, b) => order[a.health] - order[b.health]);
   const totals = { total: rows.length, healthy: 0, warning: 0, failed: 0, unknown: 0, running: 0 };
   for (const row of rows) {
