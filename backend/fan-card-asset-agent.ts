@@ -182,7 +182,7 @@ export async function runFanCard(config: AgentConfig, options: FanCardOptions): 
       && previous.batchId === batchId && previous.target === target), 'FAN_CARD_BATCH_BINDING');
     requireValue(previous || upload, 'FAN_CARD_UNKNOWN_BATCH');
     state = previous ?? { version: 1, binding, batchId, target, folder, stage: 'export', startedAt: now(), updatedAt: now() };
-    const worker = () => new CutoutWorker(locations.origin, target);
+    const worker = () => new CutoutWorker(locations.origin, config, target);
     const localFile = artifact('local-manifest.json');
     const exportFolder = () => bridge('export', 'review-export', ['--folder', folder, '--batch-id', batchId]);
     const archived = read(artifact('export.json'));

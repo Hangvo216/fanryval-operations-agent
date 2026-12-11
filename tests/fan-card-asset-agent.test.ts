@@ -89,9 +89,7 @@ async function fixture(t: TestContext, reject = false) {
   let state = 'uploading', verified = false, object: Buffer | undefined;
   let importSha: string | null = null, publishSha: string | null = null;
   let puts = 0, creates = 0, cleanupCalls = 0;
-  const workerToken = 'fcr_' + 'Z'.repeat(43);
-  const signedToken = 'synthetic-signed-secret';
-  const envelope = (data: object) => ({ contract_version: local.manifest.contract_version, data });
+  const secretKey = 'sb_secret_' + 'Z'.repeat(31);
   const status = () => ({ batch_id: batchId, manifest_sha256: local.manifest.manifest_sha256, state,
     updated_at: '2026-12-10T22:00:00.000Z', total: 1, verified: Number(verified), removed: Number(state === 'cleaned'),
     journal_sha256: ['uploading', 'open'].includes(state) ? null : journal.journal_sha256,
@@ -103,90 +101,111 @@ async function fixture(t: TestContext, reject = false) {
     const send = (code: number, data: object) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(data)); };
     try {
       const request = new URL(req.url!, origin);
-      if (req.method === 'OPTIONS') { res.writeHead(204, { 'access-control-allow-headers': 'x-cutout-review-contract' }); res.end(); return; }
+      if (req.method === 'OPTIONS') {
+        assert.equal(request.pathname, '/rest/v1/rpc/review_cutout_worker');
+        assert.equal(req.headers.apikey, secretKey);
+        assert.equal(req.headers.authorization, 'Bearer ' + secretKey);
+        res.writeHead(204);
+        res.end();
+        return;
+      }
+      assert.equal(req.headers.apikey, secretKey);
+      assert.equal(req.headers.authorization, 'Bearer ' + secretKey);
       const chunks: Buffer[] = [];
       for await (const chunk of req) chunks.push(chunk);
       const raw = Buffer.concat(chunks);
-      if (req.method === 'PUT') {
-        assert.equal(request.pathname, '/storage/v1/object/upload/sign/fan-card-cutout-review/' + key);
-        assert.equal(req.headers.authorization, undefined);
-        assert.equal(req.headers.apikey, undefined);
+      if (request.pathname === `/storage/v1/object/info/fan-card-cutout-review/${key}` && req.method === 'GET') {
+        return object ? send(200, { name: key }) : send(404, { statusCode: '404', error: 'not_found' });
+      }
+      if (request.pathname === `/storage/v1/object/fan-card-cutout-review/${key}` && req.method === 'POST') {
         assert.equal(req.headers['x-upsert'], 'false');
         assert.deepEqual(raw, bytes);
         puts++;
         object = raw;
-        return send(503, { code: 'UNAVAILABLE' }); // The bytes made it despite a lost response.
+        return send(503, { error: 'UNAVAILABLE' }); // The bytes made it despite a lost response.
       }
-      const data = JSON.parse(raw.toString());
-      assert.equal(req.headers.authorization, 'Bearer ' + workerToken);
+      if (request.pathname === `/storage/v1/object/fan-card-cutout-review/${key}` && req.method === 'GET') {
+        if (!object) return send(404, { statusCode: '404', error: 'not_found' });
+        res.writeHead(200, { 'content-type': 'image/webp' });
+        res.end(object);
+        return;
+      }
+      if (request.pathname === '/storage/v1/object/fan-card-cutout-review' && req.method === 'DELETE') {
+        const body = JSON.parse(raw.toString());
+        assert.deepEqual(body, { prefixes: [key] });
+        if (behavior.cleanupInterrupted) { behavior.cleanupInterrupted = false; return send(503, { error: 'DELETE_RETRY' }); }
+        object = undefined;
+        return send(200, [{ name: key }]);
+      }
+      assert.equal(request.pathname, '/rest/v1/rpc/review_cutout_worker');
+      const rpcBody = JSON.parse(raw.toString());
+      const operation = rpcBody.p_action as string;
+      const data = rpcBody.p_body;
       assert.equal(data.batch_id, batchId);
-      assert.equal(data.manifest_sha256, local.manifest.manifest_sha256);
-      const operation = request.pathname.split('/').at(-1);
       switch (operation) {
         case 'create':
           creates++;
-          assert.deepEqual(data, local.manifest);
-          return send(200, envelope(status()));
-        case 'status': return send(200, envelope(status()));
-        case 'authorize-upload': {
+          assert.deepEqual(data.manifest, local.manifest);
+          return send(200, status());
+        case 'status': return send(200, status());
+        case 'describe_upload':
           assert.equal(data.asset_id, item.asset_id);
           assert.equal(data.content_sha256, item.content_sha256);
-          if (verified) return send(200, envelope({ status: 'verified', object_key: key }));
-          return send(200, envelope({ status: 'upload_granted', object_key: key, max_bytes: item.byte_size, upload_method: 'PUT',
-            upload_headers: { 'content-type': 'image/webp', 'x-upsert': 'false', 'cache-control': 'no-store' },
-            upload_url: origin + '/storage/v1/object/upload/sign/fan-card-cutout-review/'
-              + (behavior.grantWrongPath ? 'wrong' : key) + '?token=' + signedToken }));
-        }
-        case 'verify-upload':
+          return send(200, { object_key: behavior.grantWrongPath ? 'wrong' : key, byte_size: item.byte_size, verified, repair_id: null });
+        case 'grant_upload':
+          return send(200, { object_key: key, byte_size: item.byte_size, verified, repair_id: null });
+        case 'mark_verified':
           assert.deepEqual(object, bytes);
           verified = true;
-          return send(200, envelope({ status: 'verified', object_key: key }));
+          return send(200, { object_key: key, byte_size: item.byte_size, verified: true, repair_id: null });
         case 'activate':
           assert(verified);
           state = 'open';
-          return send(200, envelope(status()));
+          return send(200, status());
         case 'seal':
           assert(behavior.reviewed);
           state = 'sealed';
-          if (behavior.sealInterrupted) { behavior.sealInterrupted = false; return send(503, { code: 'UNAVAILABLE' }); }
-          return send(200, envelope(journal));
-        case 'journal': return send(200, envelope(journal));
-        case 'record-import':
+          if (behavior.sealInterrupted) { behavior.sealInterrupted = false; return send(503, { message: 'UNAVAILABLE' }); }
+          return send(200, journal);
+        case 'journal': return send(200, journal);
+        case 'record_import':
           assert.equal(state, 'sealed');
           assert.equal(data.items[0].local_review_id, 41);
           assert.equal(data.items[0].decision, reject ? 'reject' : 'keep');
           importSha = digest(data);
           state = 'imported';
-          return send(200, envelope({ receipt_sha256: importSha, state }));
-        case 'record-publish':
+          return send(200, { receipt_sha256: importSha, state });
+        case 'record_publish':
           assert.equal(state, 'imported');
           assert.equal(data.items[0].published_sha256, reject ? null : item.content_sha256);
           assert.equal(fs.existsSync(published), !reject);
           publishSha = digest(data);
           state = 'published';
-          return send(200, envelope({ receipt_sha256: publishSha, state }));
-        case 'cleanup':
+          return send(200, { receipt_sha256: publishSha, state });
+        case 'cleanup_plan':
           assert(importSha && publishSha);
           cleanupCalls++;
-          if (!behavior.drained) return send(200, envelope({ state, retry_at: '2030-01-01T00:00:00Z', removed: 0 }));
-          object = undefined;
-          if (behavior.cleanupInterrupted) { behavior.cleanupInterrupted = false; return send(503, { code: 'DELETE_RETRY' }); }
+          if (!behavior.drained) return send(200, { state, retry_at: '2030-01-01T00:00:00Z', items: [] });
+          if (state === 'cleaned') return send(200, { state: 'cleaned', items: [] });
+          return send(200, { state: 'published', items: [{ asset_id: item.asset_id, content_sha256: item.content_sha256, object_key: key }] });
+        case 'cleanup_mark':
+          assert.equal(object, undefined);
           state = 'cleaned';
-          return send(200, envelope({ state, retry_at: null, removed: 1 }));
+          return send(200, { state: 'cleaned', items: [] });
         default: throw Error('Unexpected call ' + operation);
       }
-    } catch (error) { serverAssertion = error; send(500, { code: 'UNAVAILABLE' }); }
+    } catch (error) { serverAssertion = error; send(500, { message: 'UNAVAILABLE' }); }
   });
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
   const address = server.address();
   assert(address && typeof address !== 'string');
   const port = address.port;
   origin = `http://127.0.0.1:${port}`;
-  const original = { database: process.env.TEST_DATABASE_URL, worker: process.env.CUTOUT_REVIEW_WORKER_TOKEN_LOCAL_TEST };
+  const original = { database: process.env.TEST_DATABASE_URL, secret: process.env.CUTOUT_REVIEW_SECRET_KEY_LOCAL_TEST };
   process.env.TEST_DATABASE_URL = `postgresql://fixture@127.0.0.1:${port + 1}/postgres`;
-  process.env.CUTOUT_REVIEW_WORKER_TOKEN_LOCAL_TEST = workerToken;
+  process.env.CUTOUT_REVIEW_SECRET_KEY_LOCAL_TEST = secretKey;
   t.after(async () => {
-    for (const [key, value] of Object.entries({ TEST_DATABASE_URL: original.database, CUTOUT_REVIEW_WORKER_TOKEN_LOCAL_TEST: original.worker })) {
+    for (const [key, value] of Object.entries({ TEST_DATABASE_URL: original.database, CUTOUT_REVIEW_SECRET_KEY_LOCAL_TEST: original.secret })) {
       if (value === undefined) delete process.env[key]; else process.env[key] = value;
     }
     await new Promise<void>(resolve => server.close(() => resolve()));
@@ -206,7 +225,7 @@ async function fixture(t: TestContext, reject = false) {
     return result;
   };
   return { run, config, root, behavior, sourceFile, savedFixture, preserved, published,
-    calls: () => ({ puts, creates, cleanupCalls }), credentials: [workerToken, signedToken] };
+    calls: () => ({ puts, creates, cleanupCalls }), credentials: [secretKey] };
 }
 
 test('orchestration reconciles exact uploads, stage interruption and partial cleanup', async t => {

@@ -110,44 +110,93 @@ class WorkerError extends AgentError {
   }
 }
 
-const codes = new Set(['FORBIDDEN', 'CONFLICT', 'DUPLICATE_ACTIVE_ITEM', 'UPLOAD_CONFLICT', 'UPLOAD_MISSING',
-  'OBJECT_MISMATCH', 'INVALID_REQUEST', 'DELETE_RETRY', 'UNAVAILABLE', 'NOT_FOUND', 'BODY_TOO_LARGE']);
+const BUCKET = 'fan-card-cutout-review';
+
+function readEnvVar(filePath: string, key: string): string | undefined {
+  if (!fs.existsSync(filePath)) return undefined;
+  const match = fs.readFileSync(filePath, 'utf8').match(new RegExp(`^${key}=(.+)$`, 'm'));
+  return match ? match[1]!.trim().replace(/^['"]|['"]$/g, '') : undefined;
+}
+
+function resolveSupabaseSecretKey(config: AgentConfig, target: Target): string {
+  const suffix = target.toUpperCase().replace('-', '_');
+  let key = process.env[`CUTOUT_REVIEW_SECRET_KEY_${suffix}`]?.trim()
+    || process.env.SUPABASE_SECRET_KEY?.trim();
+  if (!key && target !== 'local-test') {
+    const envFile = target === 'production' ? '.env.production.local' : '.env.local';
+    key = readEnvVar(path.join(config.importer.checkout, envFile), 'SUPABASE_SECRET_KEY');
+  }
+  requireValue(key, 'FAN_CARD_SECRET_KEY_REQUIRED');
+  if (!/^sb_secret_[\w-]+$/.test(key)) {
+    let role: unknown;
+    try { role = JSON.parse(Buffer.from(key.split('.')[1]!, 'base64url').toString()).role; } catch { /* invalid token */ }
+    requireValue(role === 'service_role', 'FAN_CARD_SECRET_KEY_REQUIRED');
+  }
+  return key;
+}
+
+function webpDimensions(bytes: Buffer): { width: number; height: number } | null {
+  if (bytes.length < 25 || bytes.toString('ascii', 0, 4) !== 'RIFF' || bytes.toString('ascii', 8, 12) !== 'WEBP') return null;
+  const chunk = bytes.toString('ascii', 12, 16);
+  const size = bytes.readUInt32LE(16);
+  if (size > bytes.length - 20) return null;
+  if (chunk === 'VP8X' && size === 10) {
+    const u24 = (offset: number) => bytes.readUInt16LE(offset) + bytes[offset + 2]! * 65536;
+    return { width: 1 + u24(24), height: 1 + u24(27) };
+  }
+  if (chunk === 'VP8L' && size >= 5 && bytes[20] === 0x2f) {
+    const packed = bytes.readUInt32LE(21);
+    return { width: 1 + (packed & 0x3fff), height: 1 + ((packed >>> 14) & 0x3fff) };
+  }
+  if (chunk === 'VP8 ' && size >= 10 && !(bytes[20]! & 1)
+    && bytes[23] === 0x9d && bytes[24] === 1 && bytes[25] === 0x2a) {
+    return { width: bytes.readUInt16LE(26) & 0x3fff, height: bytes.readUInt16LE(28) & 0x3fff };
+  }
+  return null;
+}
+
+function isStorageMissing(status: number, bodyText: string): boolean {
+  if (status === 404) return true;
+  if (status === 400) {
+    try {
+      const parsed = JSON.parse(bodyText);
+      return Number(parsed?.statusCode) === 404 || parsed?.error === 'not_found';
+    } catch { return false; }
+  }
+  return false;
+}
 
 export class CutoutWorker {
-  private readonly token: string;
-  private readonly apiKey: string | undefined;
+  private readonly secretKey: string;
+  private readonly workerId: string;
   readonly origin: string;
-  constructor(origin: string, target: Target) {
+  constructor(origin: string, config: AgentConfig, target: Target) {
     this.origin = origin;
-    const suffix = target.toUpperCase().replace('-', '_');
-    const token = process.env[`CUTOUT_REVIEW_WORKER_TOKEN_${suffix}`];
-    this.apiKey = process.env[`CUTOUT_REVIEW_PUBLISHABLE_KEY_${suffix}`];
-    requireValue(token && /^fcr_[\w-]{43,128}$/.test(token), 'FAN_CARD_WORKER_TOKEN_REQUIRED');
-    this.token = token;
-    if (this.apiKey && !/^sb_publishable_[\w-]+$/.test(this.apiKey)) {
-      let role: unknown;
-      try { role = JSON.parse(Buffer.from(this.apiKey.split('.')[1]!, 'base64url').toString()).role; } catch { /* invalid token */ }
-      requireValue(role === 'anon', 'FAN_CARD_PUBLIC_KEY_REQUIRED');
-    }
+    this.secretKey = resolveSupabaseSecretKey(config, target);
+    const workerId = process.env.CUTOUT_REVIEW_WORKER_ID?.trim() || 'ag-fan-card-worker';
+    requireValue(/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/.test(workerId), 'FAN_CARD_WORKER_ID_INVALID');
+    this.workerId = workerId;
+  }
+  private authHeaders() {
+    return { apikey: this.secretKey, Authorization: `Bearer ${this.secretKey}` };
   }
   async checkRoute() {
     let response: Response;
     try {
-      response = await fetch(`${this.origin}/functions/v1/review-cutout/v1/status`,
-        { method: 'OPTIONS', redirect: 'error', signal: AbortSignal.timeout(10_000) });
+      response = await fetch(`${this.origin}/rest/v1/rpc/review_cutout_worker`,
+        { method: 'OPTIONS', redirect: 'error', headers: this.authHeaders(), signal: AbortSignal.timeout(10_000) });
     } catch { throw new WorkerError('FAN_CARD_CONNECTIVITY'); }
     await response.body?.cancel();
-    requireValue(response.ok && response.headers.get('access-control-allow-headers')?.toLowerCase()
-      .includes('x-cutout-review-contract'), 'FAN_CARD_WORKER_ROUTE_UNAVAILABLE');
+    requireValue(response.ok, 'FAN_CARD_WORKER_ROUTE_UNAVAILABLE');
   }
-  async call(action: string, body: object) {
+  private async rpc(operation: string, body: Record<string, unknown>): Promise<any> {
     let response: Response;
     let raw: string;
     try {
-      response = await fetch(`${this.origin}/functions/v1/review-cutout/v1/${action}`, {
-        method: 'POST', redirect: 'error', signal: AbortSignal.timeout(90_000), body: JSON.stringify(body),
-        headers: { Authorization: `Bearer ${this.token}`, 'Content-Type': 'application/json',
-          'X-Cutout-Review-Contract': VERSION, ...(this.apiKey ? { apikey: this.apiKey } : {}) },
+      response = await fetch(`${this.origin}/rest/v1/rpc/review_cutout_worker`, {
+        method: 'POST', redirect: 'error', signal: AbortSignal.timeout(90_000),
+        headers: { ...this.authHeaders(), 'Content-Type': 'application/json' },
+        body: JSON.stringify({ p_worker_id: this.workerId, p_action: operation, p_body: body }),
       });
       raw = await response.text();
     } catch { throw new WorkerError('FAN_CARD_CONNECTIVITY', true); }
@@ -157,47 +206,137 @@ export class CutoutWorker {
       if (response.status >= 500) throw new WorkerError('FAN_CARD_UNAVAILABLE', true);
       throw error;
     }
-    if (!response.ok) throw new WorkerError(codes.has(payload?.code) ? `FAN_CARD_${payload.code}` : 'FAN_CARD_HTTP_ERROR',
-      response.status >= 500 || response.status === 429 || payload?.code === 'UPLOAD_CONFLICT');
-    const envelope = fields(payload, 'contract_version data');
-    requireValue(envelope.contract_version === VERSION && envelope.data && typeof envelope.data === 'object', 'FAN_CARD_WORKER_PROTOCOL');
-    return { data: envelope.data as any, raw };
+    if (!response.ok) {
+      const code = typeof payload?.code === 'string' ? payload.code : '';
+      if (code === '42501') throw new WorkerError('FAN_CARD_FORBIDDEN');
+      if (code === '23505') throw new WorkerError('FAN_CARD_DUPLICATE_ACTIVE_ITEM');
+      if (code === 'PT409') throw new WorkerError('FAN_CARD_CONFLICT');
+      if (code === '22023' || code === '22P02') throw new WorkerError('FAN_CARD_INVALID_REQUEST');
+      throw new WorkerError(response.status >= 500 || response.status === 429 ? 'FAN_CARD_UNAVAILABLE' : 'FAN_CARD_HTTP_ERROR',
+        response.status >= 500 || response.status === 429);
+    }
+    return payload;
+  }
+  private async objectInfo(objectKey: string): Promise<boolean> {
+    let response: Response;
+    let text: string;
+    try {
+      response = await fetch(`${this.origin}/storage/v1/object/info/${BUCKET}/${objectKey}`, {
+        method: 'GET', redirect: 'error', headers: this.authHeaders(), signal: AbortSignal.timeout(30_000),
+      });
+      text = await response.text();
+    } catch { throw new WorkerError('FAN_CARD_CONNECTIVITY', true); }
+    if (isStorageMissing(response.status, text)) return false;
+    if (response.ok) return true;
+    throw new WorkerError('FAN_CARD_UNAVAILABLE', response.status >= 500 || response.status === 429);
+  }
+  private async deleteExactObject(objectKey: string): Promise<void> {
+    let response: Response;
+    let text: string;
+    try {
+      response = await fetch(`${this.origin}/storage/v1/object/${BUCKET}`, {
+        method: 'DELETE', redirect: 'error', signal: AbortSignal.timeout(30_000),
+        headers: { ...this.authHeaders(), 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prefixes: [objectKey] }),
+      });
+      text = await response.text();
+    } catch { throw new WorkerError('FAN_CARD_DELETE_RETRY', true); }
+    if (!response.ok && !isStorageMissing(response.status, text)) {
+      throw new WorkerError('FAN_CARD_DELETE_RETRY', true);
+    }
+    if (await this.objectInfo(objectKey)) {
+      throw new WorkerError('FAN_CARD_DELETE_RETRY', true);
+    }
+  }
+  async call(action: string, body: Record<string, unknown>) {
+    let data: any;
+    if (action === 'create') {
+      data = await this.rpc('create', { batch_id: body.batch_id, manifest: body });
+    } else if (action === 'register-inspection') {
+      data = await this.rpc('register_inspection', body);
+    } else if (action === 'record-import') {
+      data = await this.rpc('record_import', body);
+    } else if (action === 'record-publish') {
+      data = await this.rpc('record_publish', body);
+    } else if (action === 'repair-upload') {
+      const repair = await this.rpc('repair_claim', body);
+      if (repair.status !== 'delete') {
+        data = repair;
+      } else {
+        await this.deleteExactObject(repair.object_key);
+        data = await this.rpc('repair_finish', body);
+      }
+    } else if (action === 'cleanup') {
+      let progress = await this.rpc('cleanup_plan', body);
+      const planned = progress.items as Array<{ asset_id: string; content_sha256: string; object_key: string }>;
+      let removed = 0;
+      for (const item of planned) {
+        await this.deleteExactObject(item.object_key);
+        progress = await this.rpc('cleanup_mark', { ...body, asset_id: item.asset_id, content_sha256: item.content_sha256 });
+        removed++;
+      }
+      data = { state: progress.state, retry_at: progress.retry_at ?? null, removed };
+    } else if (['status', 'activate', 'seal', 'journal'].includes(action)) {
+      data = await this.rpc(action, body);
+    } else {
+      throw new WorkerError('FAN_CARD_NOT_FOUND');
+    }
+    requireValue(data && typeof data === 'object', 'FAN_CARD_WORKER_PROTOCOL');
+    const raw = JSON.stringify({ contract_version: VERSION, data });
+    return { data, raw };
   }
   async upload(batch: { batch_id: string; manifest_sha256: string }, item: UploadItem, bytes: () => Buffer) {
     const identity = { ...batch, asset_id: item.asset_id, content_sha256: item.content_sha256 };
     const key = `${batch.batch_id}/${item.asset_id}/${item.content_sha256}.webp`;
     for (let attempt = 0; ; attempt++) {
       try {
-        const { data } = await this.call('authorize-upload', identity);
-        requireValue(data.object_key === key, 'FAN_CARD_UPLOAD_OBJECT');
-        if (data.status === 'verified') return { ...identity, object_key: key, status: 'verified' };
-        requireValue(data.status === 'upload_granted' && data.upload_method === 'PUT' && data.max_bytes === item.byte_size,
-          'FAN_CARD_UPLOAD_GRANT');
-        const url = typeof data.upload_url === 'string' && URL.parse(data.upload_url);
-        requireValue(url && url.origin === this.origin && !url.username && !url.password && !url.hash
-          && url.pathname === `/storage/v1/object/upload/sign/fan-card-cutout-review/${key}` && url.searchParams.has('token'),
-        'FAN_CARD_UPLOAD_GRANT');
-        const issued = fields(data.upload_headers, 'content-type x-upsert cache-control');
-        requireValue(Object.entries(headers).every(([name, value]) => issued[name] === value), 'FAN_CARD_UPLOAD_HEADERS');
-        const content = bytes();
+        const described = await this.rpc('describe_upload', identity);
+        requireValue(described.object_key === key, 'FAN_CARD_UPLOAD_OBJECT');
+        if (described.verified) return { ...identity, object_key: key, status: 'verified' };
+        const exists = await this.objectInfo(key);
         let outcome: number | undefined;
-        try {
-          const put = await fetch(url, { method: 'PUT', redirect: 'error', headers, body: content,
-            signal: AbortSignal.timeout(120_000) });
-          outcome = put.status;
-          await put.body?.cancel();
-        } catch { /* Verify the exact key after an ambiguous PUT. */ }
-        try {
-          const { data: checked } = await this.call('verify-upload', identity);
-          requireValue(checked.status === 'verified' && checked.object_key === key, 'FAN_CARD_UPLOAD_OBJECT');
-          return { ...identity, object_key: key, status: 'verified' };
-        } catch (error) {
-          if (error instanceof WorkerError && error.message === 'FAN_CARD_UPLOAD_MISSING'
-            && (outcome === undefined || outcome < 300 || outcome === 409 || outcome === 429 || outcome >= 500)) {
-            throw new WorkerError('FAN_CARD_UPLOAD_MISSING', true);
-          }
-          throw error;
+        if (!exists) {
+          const grant = await this.rpc('grant_upload', identity);
+          requireValue(grant.object_key === key, 'FAN_CARD_UPLOAD_OBJECT');
+          if (grant.verified) return { ...identity, object_key: key, status: 'verified' };
+          const content = bytes();
+          try {
+            const put = await fetch(`${this.origin}/storage/v1/object/${BUCKET}/${key}`, {
+              method: 'POST', redirect: 'error', signal: AbortSignal.timeout(120_000),
+              headers: { ...this.authHeaders(), ...headers }, body: content,
+            });
+            outcome = put.status;
+            await put.body?.cancel();
+          } catch { /* Verify the exact key after an ambiguous upload. */ }
         }
+        let downloaded: Response;
+        try {
+          downloaded = await fetch(`${this.origin}/storage/v1/object/${BUCKET}/${key}`, {
+            method: 'GET', redirect: 'error', headers: this.authHeaders(), signal: AbortSignal.timeout(30_000),
+          });
+        } catch { throw new WorkerError('FAN_CARD_CONNECTIVITY', true); }
+        if (downloaded.status === 404) {
+          await downloaded.body?.cancel();
+          const retryable = outcome === undefined || outcome < 300 || outcome === 409 || outcome === 429 || outcome >= 500;
+          throw new WorkerError('FAN_CARD_UPLOAD_MISSING', retryable);
+        }
+        if (!downloaded.ok) {
+          await downloaded.body?.cancel();
+          throw new WorkerError('FAN_CARD_UNAVAILABLE', downloaded.status >= 500 || downloaded.status === 429);
+        }
+        const stored = Buffer.from(await downloaded.arrayBuffer());
+        const contentType = downloaded.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase();
+        if (contentType !== 'image/webp' || stored.length !== item.byte_size
+          || stored.toString('ascii', 0, 4) !== 'RIFF' || stored.toString('ascii', 8, 12) !== 'WEBP'
+          || hash(stored) !== item.content_sha256) {
+          throw new WorkerError('FAN_CARD_OBJECT_MISMATCH');
+        }
+        const dimensions = webpDimensions(stored);
+        await this.rpc('mark_verified', {
+          ...identity, repair_id: described.repair_id ?? null,
+          image_width: dimensions?.width ?? null, image_height: dimensions?.height ?? null,
+        });
+        return { ...identity, object_key: key, status: 'verified' };
       } catch (error) {
         if (!(error instanceof WorkerError) || !error.retryable || attempt >= 2) throw error;
         await pause(500 * 2 ** attempt);
