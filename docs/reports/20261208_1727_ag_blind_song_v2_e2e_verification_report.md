@@ -1,0 +1,83 @@
+# Blind Song V2 local approved-asset acceptance
+
+December 8, 2026, Eastern time
+
+| Decision | Result |
+| --- | --- |
+| Local approved-asset lifecycle | **GO** for the exercised V2 Blind Song and V1 Artist Quiz paths. Both ran from authenticated Admin submission through the normal YCI CLI, private Storage, finalization and authenticated download. |
+| Full local presentation acceptance | **NO-GO** pending human listening to the downloaded V2 video. Decoded waveform checks and visual frame review passed. The sampled arbitrary hook coordinate also exposed a precision discrepancy before claim. |
+| Production | **NO-GO**. This run accessed only the verified local primary and read-only local Playwright preflight. |
+
+## Preflight
+
+| Check | Result |
+| --- | --- |
+| Local project identity | **PASS**. Selected primary `music-history` on `127.0.0.1:54322` (PostgreSQL) and `127.0.0.1:54321` (Kong). Docker shows PostgreSQL, Kong, Edge, REST, Auth and Storage on `supabase_network_music-history`. The Edge mount resolves to the current MH checkout's `supabase/functions`. `marketing-videos` is private. |
+| Migration and live capability routing | **PASS**. The primary ledger contains `20261208162057` and the capability RPC exists. The scoped worker endpoint returned HTTP 200 on health with an empty queue. A deliberately unsupported capability returned HTTP 400 with `INVALID_INPUT` and `Unsupported marketing worker capabilities`, with no claim. |
+| Dedicated Playwright alternative | **NOT RUN**. Its `57422/57421` instance has the migration and the private bucket, but the mounted Edge copy lacks capability routing and its catalog contains zero approved active clips with usable SHA-256. |
+| Renderer and AG configuration | **PASS**. Installed Node 24.14.1, tsx 4.23.13 and FFmpeg/FFprobe 8.1. AG `marketing_agent:preview` returned `preview-ready` with no pending recovery, lock, or stop request. The disposable worker token was issued and matched the configured worker on the verified primary endpoint. |
+| Installed assets | **PASS**. The normal YCI CLI has no clip-root flag and resolves clips under `A:/CODING/data/blind_song/approved_clips/<song_id>`. All three nominated Hồ Quang Hiếu MP3 files already existed under that effective root and matched the MH catalog SHA-256. The artwork was the MH Fan Card file `public/fan-card-assets/ho-quang-hieu/cutout1.webp`. No copies or manifest changes were required. |
+| Queue isolation | **PASS**. Both primary V2 switches were initially false, and authenticated health and read-only SQL showed zero queued or running jobs. No existing marketing worker process was running. The verification used one-shot commands with a separately scoped worker and isolated state directory. It verified each designated job was the sole eligible job before starting a worker. |
+
+| Approved song | MH clip ID | SHA-256 of `clip_02.mp3` in the song directory |
+| --- | --- | --- |
+| Dem Khoc - Hồ Quang Hiếu | `ac262e28-5399-425d-bd14-c3fd721c5ceb` | `8ff4cb28b5439d24dc3c86a892ba9ee9c967aa1573f8a7fd8ded910bfbc13fd9` |
+| Trăng Vỡ - Hồ Quang Hiếu | `f131b1ba-935e-4728-8f73-040eb60e0242` | `b5cb472e3968568e1e0f02ba81135a4d18d0cf7afb82cd31acf3c08906bbad94` |
+| Ta Say Nhau Thôi - Hồ Quang Hiếu | `28190917-33db-43bb-863c-8d8957dd46d1` | `573876c3d0bd50f898e9f01aecb662db63a7a23f5287458b4dca75661c2185c0` |
+
+The source review included the AG integration report, MH implementation report and AG handoff, both MH fixtures, the MH Admin feature map and QA handbook, the current capability migration and Edge handlers, and YCI's renderer report, CLI and asset resolver. The shared root discrepancy was resolved for the designated clips by verifying the actual root and file bytes. YCI's general handoff still describes a checkout-relative root.
+
+## Hook precision preflight
+
+**FAIL** for exact browser-to-frozen equality at the initial arbitrary coordinate. One browser-created V2 draft saved and reloaded the exact drag position `{x:1,y:0.2911390391072215}`, but the MH RPC froze `{x:1,y:0.291139039107221}`. The migration casts each coordinate to PostgreSQL `double precision` and builds a new JSONB object. The strict equality check stopped the run before any claim, and the harness cancelled the owned job `0e0fb676-be1c-4288-8dfd-e34636c1de89`. Both gates returned to false and the disposable token was revoked. The designated render run used the UI's exactly representable bottom-right position `{x:1,y:1}`. The MH owner should confirm that this serialization is intended and cover browser-coordinate round trips if exact preservation is required. See the [draft](../../runtime/blind-song-approved-20261208/preflight-rounded-draft.json) and [frozen job](../../runtime/blind-song-approved-20261208/preflight-rounded-frozen.json).
+
+## V2 real lifecycle
+
+| Criterion | Result |
+| --- | --- |
+| Authenticated UI draft and queue | **PASS**. The local Admin selected Hồ Quang Hiếu, the three hash-matched approved clips, a Fan Card cutout, a Vietnamese hook in `#335577` at `(1,1)`, and the CTA. All three four-choice lists and correct indices survived save/reload. The authenticated Admin UI queued job `be12c2e4-af5d-4cec-a5aa-273494411b7e` via HTTP 200. The frozen queue preview showed the correct answer. |
+| Frozen snapshot | **PASS**. Schema 2, `fanryval-marketing-guess-song-v2.0.0`, `guess_song`. The stored snapshot, AG's received input and YCI's persisted renderer provenance independently matched SHA-256 `b51d570adea126337753115196c1ee1821103161229b6a152cc87cf48b872f34`. The frozen ordering, hook and CTA matched the saved draft, clip digests matched the local files, and read-only SQL confirmed same-artist ownership for every choice. |
+| Claim, progress and correlation | **PASS**. Under the capability-enabled Edge worker, database attempt `dfab4b87-ac01-4082-be07-1406e92b695b` and YCI attempt UUID `099243a8-01ce-4dd5-9742-b1ca99a1a5e4` refer to the single winning attempt. The standard AG run invoked YCI's normal single-job CLI. Read-only progress samples were nondecreasing through claim, validation, render, upload and completion. The Edge claim and all eight observed heartbeats returned HTTP 200. |
+| Private upload and finalization | **PASS**. AG's sanitized trace records upload authorization, direct same-origin signed PUT and finalize, each HTTP 200. MH reports `succeeded` at 100% and one winning publication after 79 seconds. YCI's measured media digest equals MH's stored digest. |
+| Authenticated download | **PASS**. The Admin UI's download authorization POST and signed Storage GET both returned HTTP 200. The downloaded file had 1,256,735 bytes and SHA-256 `36522d20235d7e962ccdcf7c2d1eb32034ce7fd8bfcba9e34c7ab3e52ab06c96`, matching YCI and finalized MH media. The first negative probe used the wrong JSON body field and received HTTP 400. The corrected request `{jobId}` with the authenticated non-admin returned HTTP 403 and no download grant. |
+| Independent technical media | **PASS**. The downloaded MP4 has 870 decoded frames, 1080×1920, 30/1 nominal and average FPS, H.264/yuv420p, one AAC stream, and 29.000000 seconds on video, AAC and container. It satisfies the 20 MiB cap. |
+| Visual review | **PASS** for the sampled positions, text and boundaries. At frame 60 the blue Vietnamese hook is bottom-right, as in the browser preview. The chosen blue has weak contrast over parts of the artwork. At frames 120/330/540 all four titles are visible in the saved order, with no observed clipping. No highlight is present at 299/509/689. The correct B/C/A rows highlight at 300/510/690 and remain highlighted through 329/539/749. The CTA starts at frame 750 with its fade and is visible at 810 and 869. |
+| Audio review | **PASS** for measured clip identity and timing. At 8 kHz, waveform correlation against the correct approved MP3s was 0.99783, 0.99806, and 0.99680 at zero measured offset in the first four seconds of each round. The three listening windows end at frames 299/509/689. First-reveal residues were −69.37/−41.88/−35.85 dBFS and the remaining reveals measured −71.78/−62.37/below analysis floor. Hook RMS was −67.33 dBFS and the CTA was below the analysis floor. **NOT RUN** for human listening, intelligibility and perceptual judgment of the remaining transients. |
+| Retry and stale-worker fault injection | **NOT RUN** on the real job. The real attempt is correlated and terminal. The AG implementation report contains simulated recovery evidence. No intentional failure or retry was introduced into this queue. |
+
+Evidence includes the [frozen V2 job](../../runtime/blind-song-approved-20261208/frozen-v2.json), [worker trace and renderer result](../../runtime/blind-song-approved-20261208/worker-v2.json), [browser network](../../runtime/blind-song-approved-20261208/v2-browser-network.json), [draft](../../runtime/blind-song-approved-20261208/v2-browser-draft.json), [frozen queue preview](../../runtime/blind-song-approved-20261208/v2-queued-preview.png), [downloaded V2 MP4](../../runtime/blind-song-approved-20261208/approved-v2.mp4), [FFprobe JSON](../../runtime/blind-song-approved-20261208/ffprobe-v2.json), [frame contact sheet](../../runtime/blind-song-approved-20261208/v2-contact-sheet.png) and [audio comparisons](../../runtime/blind-song-approved-20261208/v2-audio-analysis.json).
+
+## V1 real lifecycle
+
+| Criterion | Result |
+| --- | --- |
+| Authenticated UI draft and queue | **PASS**. The Admin created Artist Quiz job `062fe6dc-e143-4bf7-9418-39e353389373` with three existing Hồ Quang Hiếu questions and the same approved portrait. Both V2 switches and the worker V2 opt-in were off. Schema 1 and `fanryval-marketing-v1.0.0` were preserved. The browser preview and the sampled rendered round show the same Vietnamese question and ordered answers. |
+| Frozen and renderer digests | **PASS**. The MH storage-domain SHA-256 was `76b09ed01e0980c75652fb08e1de13830ab4cfb1ef5d513dde65c9860b8b7c10`. The AG received input and YCI renderer provenance matched the compact JSON-domain SHA-256 `3b8ee2c641589bb7bd9c753f24cbad77b7cb61a312c2d20dbf49abee7e37e3d2`. |
+| Claim, upload and completion | **PASS**. The legacy DB worker and existing private Storage path finished once in 62 seconds. MH attempt 1 ID `d1d07879-2f53-4479-a9b8-29c3bfeab615` correlated with YCI attempt UUID `c185689b-2e4c-4973-8a4a-6c715abc4fbe`. Storage confirmed the private bucket, reported no attempt object on the first lookup, returned HTTP 200 on upload and returned HTTP 200 on readback before finalization. The job reached `succeeded` at 100%. |
+| Download and decoded media | **PASS**. Admin download matched YCI and finalized MH bytes at 1,789,392 and SHA-256 `61044ffadf80aece54ffea8dbccad42759015c2c3c080a79ce134ffd42e82e06`. The authenticated non-admin received 403. Independent FFprobe counted 660 decoded frames, 1080×1920, 30/1 FPS, H.264/yuv420p, 22.000000 seconds and no audio, as expected for Artist Quiz. This run exercises the V1 Artist Quiz subtype. |
+
+Evidence includes the [frozen V1 job](../../runtime/blind-song-approved-20261208/frozen-v1.json), [worker trace](../../runtime/blind-song-approved-20261208/worker-v1.json), [browser preview](../../runtime/blind-song-approved-20261208/v1-preview.png), [rendered round](../../runtime/blind-song-approved-20261208/v1-render-round.png), [downloaded V1 MP4](../../runtime/blind-song-approved-20261208/approved-v1.mp4) and [FFprobe JSON](../../runtime/blind-song-approved-20261208/ffprobe-v1.json).
+
+### V1 through the V2-capable worker
+
+**PASS.** The isolated Admin UI queued a separate V1 Artist Quiz, `e3944eb4-68f3-4667-8c2d-df3d3df6b22c`, with both MH V2 switches off. The AG worker advertised V2 and claimed the V1 job through Edge. Claim, heartbeat, upload grant, signed PUT and finalization succeeded. MH attempt 1 `0552855f-ef51-48c8-9177-588cfed1a85d` and YCI UUID `a91ab5bb-220e-47cf-b65c-da4aaa31f031` identify the single winning attempt. The stored V1 snapshot domain hash was `3e248bc4725c978b1b8d68d05f68113abb89dca381acd06be7d40c5d1e643c52`. The renderer domain hash was `0e3e53c1d0b5fae5229bc01b49932037b40aaf5931ffa36cc3e5080eb0fc9e70`. The Admin UI downloaded 1,782,278 bytes with SHA-256 `07eedd2ec250f3e2a3585ea4d014c2a091fc5bedfd7f36fc15d8a518f95a246d`. The non-admin received 403. The downloaded MP4 passed the same 660-frame, 22-second V1 Artist Quiz checks. [Worker trace](../../runtime/blind-song-approved-20261208/worker-v1-edge.json) · [Download](../../runtime/blind-song-approved-20261208/approved-v1-edge.mp4) · [FFprobe JSON](../../runtime/blind-song-approved-20261208/ffprobe-v1-edge.json)
+
+## Commands and cleanup
+
+- Read-only database identity, capability migration, gates, lease correlation and Storage checks used `docker exec -i supabase_db_music-history psql -X -Atq -v ON_ERROR_STOP=1 -U postgres -d postgres` with SQL passed on stdin inside a read-only transaction. The same check against `supabase_db_music-history-playwright` was preflight only.
+- Ran `node runtime/blind-song-approved-20261208/accept.mjs` for browser submission, AG verification, rendering and download. Its initial UI attempts encountered a cold Vite navigation timeout and a case-sensitive test selector. The harness switched to DOM-ready navigation and matched the actual uppercase artist label. Later it stopped on the arbitrary hook-coordinate difference described above. The corrected V2 run completed and downloaded successfully before the malformed negative download probe stopped the harness. A corrected separate probe verified V2 denial without creating or reprocessing the job. The V1-only run used `BLIND_E2E_V1_ONLY=1`, and the V1 Edge run also used `BLIND_E2E_V1_EDGE=1`.
+- The harness invoked `node backend/cli.ts marketing_agent:preview --config <isolated-config.json>` and `node backend/cli.ts marketing_agent:run --config <isolated-config.json>` on the primary local target. Each one-shot used an isolated state directory. No automated regression suite was run during this acceptance.
+- Technical validation used `ffprobe -v error -count_frames -show_streams -show_format -of json <downloaded-mp4>`. `py runtime/blind-song-approved-20261208/inspect-media.py` extracted the V2 transition frames and compared decoded AAC PCM against the three approved source MP3s.
+- **PASS** for cleanup. Primary gates were `false/false` before and after and were re-queried directly. Final queue count was zero; each of the three completed jobs had one attempt with a matching winning object. The discarded position-check job was cancelled at attempt 0 and created no object. The disposable credentials were revoked and a read-only check found zero still active. The temporary Vite listener stopped, no AG worker lock or journal remained, and the two disposable config copies were removed. The original ignored AG config was read without edits. Sanitized local artifacts and the designated private job records remain as evidence.
+
+| Checkout | Revision | Initial Short Status and index | Final observation |
+| --- | --- | --- | --- |
+| AG | `b13b9ba`, local `main` | 60 entries, 3 staged, index tree `af2e67e82dc4f0560ca87d069e147bbb083fa84a` | 63 entries before this report, 6 staged, index tree `4456b8d6207c175152a08b6cddb71f84c6ac0e43`. Parallel changes added the AG CLI, control center data and run report files to the staged set. This acceptance did not stage or edit those files. |
+| MH | `b130cb66`, local `main` | 461 entries, 0 staged, index tree `72a2ab434239f0e8b2152fb65cd0b86169e032a0` | Same status fingerprint and index tree. |
+| YCI | `52c7ecf`, local `master` | 23,776 entries, 0 staged, index tree `a1b022a6ad35fc91fc15eb744758d97b874cd5e4` | 23,787 entries and the same index tree. The broad working tree changed during the run. This acceptance did not edit YCI source or alter YCI's index. No pre-existing edits were reset, stashed or overwritten. |
+
+## Remaining acceptance work
+
+- The local operator should play the [downloaded V2 MP4](../../runtime/blind-song-approved-20261208/approved-v2.mp4) and judge intelligibility and the audible reveal transitions. The waveform test established clip identity and measured the tails. No human listening verdict was obtained.
+- MH owns the browser-to-frozen hook precision discrepancy. YCI owns the clip-root documentation discrepancy. Neither requires re-encoding the completed evidence to finish listening review.
+- Production remains **NO-GO**. No migration, deployment, commit, push, merge or production action occurred. Release review still includes MH's historical QA documentation failures, the 31 security controls requiring separate verification, the primary local ledger gap `20261208111500`, hosted parity and the unconfirmed legacy YCI frontend cleanup.

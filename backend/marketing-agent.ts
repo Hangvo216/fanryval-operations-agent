@@ -3,18 +3,28 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { atomicWriteFile } from './checkpoint.ts';
+import type { Target } from './checkpoint.ts';
+import { resolveDatabaseUrl } from './database-target.ts';
 import { localTimestamp } from './week.ts';
 import { AgentError, isWithin, projectRoot, requireValue, resolvePhysical, storagePaths } from './config.ts';
 import type { AgentConfig } from './config.ts';
-import { digest, failureCode, objectKey, retryableCodes, retryDelay, uuid, validateClaim, validateMarketingJob } from './marketing-contract.ts';
-import type { Claim, Media, Progress, RenderResult } from './marketing-contract.ts';
-import { HttpMarketingControl } from './marketing-control.ts';
+import { digest, failureCode, objectKey, retryableCodes, retryDelay, uuid, validateClaim, validateClaimJob, V2_CAPABILITY } from './marketing-contract.ts';
+import type { Claim, ClaimMedia, FrozenJob, RenderResult } from './marketing-contract.ts';
+import { DatabaseMarketingControl } from './marketing-control.ts';
 import type { ControlPlane } from './marketing-control.ts';
+import { HttpMarketingControl } from './marketing-edge.ts';
 import { LocalMarketingRenderer } from './marketing-process.ts';
 import type { Renderer } from './marketing-process.ts';
 import { reportStage } from './run-report.ts';
 
-interface Journal { scope: string; request_id: string; render_attempt_id?: string; claim?: Claim; result?: RenderResult; failure?: { code: string; retry: number | null }; phase: string }
+interface JobIdentity {
+  schema_version: 1 | 2; template_version: string; snapshot_sha256: string; digest_domain: 'renderer-v1' | 'mh-renderer-v2';
+}
+interface Journal {
+  scope: string; request_id: string; render_attempt_id?: string; claim?: Claim; result?: RenderResult;
+  failure?: { code: string; retry: number | null }; phase: string; worker_id?: string; job_identity?: JobIdentity;
+  publish_failures?: number;
+}
 export interface MarketingStatus {
   state: string; connected: boolean | null; observedAt: string; lastHeartbeat: string | null; lastSuccess: string | null;
   durationMs: number; rendererVersion: string | null;
@@ -22,7 +32,7 @@ export interface MarketingStatus {
   jobId: string | null; attempt: number | null; stage: string | null; progress: number | null; code: string | null;
 }
 export interface MarketingOptions {
-  config: AgentConfig; root?: string; control?: ControlPlane; renderer?: Renderer;
+  config: AgentConfig; root?: string; target?: Target; control?: ControlPlane; renderer?: Renderer;
   signal?: AbortSignal; heartbeatMs?: number;
 }
 function paths(config: AgentConfig, root = projectRoot) {
@@ -51,15 +61,29 @@ export function stopMarketing(config: AgentConfig, root = projectRoot) {
   return { status: 'stop-requested', behavior: 'Finish the active attempt, then stop polling.' };
 }
 
-/** Local readiness preview. It observes metadata and never contacts the worker gateway. */
-export function previewMarketing(config: AgentConfig, root = projectRoot) {
+function edgeControl(config: AgentConfig, target: Target) {
+  const settings = config.marketing!;
+  const url = URL.parse(settings.edgeBaseUrl ?? '');
+  requireValue(url && url.pathname.replace(/\/$/, '') === '/functions/v1/marketing-worker/v1', 'INVALID_MARKETING_ORIGIN');
+  const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+  requireValue((target === 'production') !== loopback, 'INVALID_MARKETING_ORIGIN');
+  return new HttpMarketingControl(url.href, process.env.MARKETING_WORKER_TOKEN ?? '', settings.workerId, true);
+}
+
+/** Local readiness preview. It observes metadata and never contacts the database. */
+export function previewMarketing(config: AgentConfig, root = projectRoot, target: Target = 'local') {
   const settings = config.marketing;
-  requireValue(settings?.enabled && settings.baseUrl, 'MARKETING_INTEGRATION_DISABLED');
-  requireValue(['localhost', '127.0.0.1', '[::1]'].includes(new URL(settings.baseUrl).hostname), 'MARKETING_LOCAL_ORIGIN_REQUIRED');
-  new HttpMarketingControl(settings.baseUrl, process.env.MARKETING_WORKER_TOKEN ?? '', settings.workerId);
+  requireValue(settings?.enabled, 'MARKETING_INTEGRATION_DISABLED');
+  if (settings.blindSongV2) {
+    edgeControl(config, target);
+    new LocalMarketingRenderer(settings.renderer).verifyV2Installation();
+  } else {
+    requireValue(resolveDatabaseUrl(config, target), target === 'production' ? 'PRODUCTION_TARGET_NOT_CONFIGURED' : 'DATABASE_TARGET_NOT_CONFIGURED');
+    new DatabaseMarketingControl({ config, target, workerId: settings.workerId });
+  }
   const renderer = settings.renderer;
   const entries = renderer.args.filter(arg => !arg.startsWith('-') && /\.(?:ts|mjs|js)$/.test(arg));
-  const files = [renderer.executable, renderer.assetManifest, ...entries.map(arg => path.resolve(renderer.checkout, arg)),
+  const files = [renderer.executable, ...(renderer.assetManifest ? [renderer.assetManifest] : []), ...entries.map(arg => path.resolve(renderer.checkout, arg)),
     ...(path.isAbsolute(renderer.ffprobe) ? [renderer.ffprobe] : [])];
   requireValue(fs.statSync(renderer.checkout, { throwIfNoEntry: false })?.isDirectory()
     && files.every(file => fs.statSync(file, { throwIfNoEntry: false })?.isFile()), 'MARKETING_RENDERER_NOT_READY');
@@ -67,8 +91,9 @@ export function previewMarketing(config: AgentConfig, root = projectRoot) {
   return { state: 'preview-ready', pendingRecovery: fs.existsSync(p.journal), workerLockPresent: fs.existsSync(p.lock),
     stopRequested: fs.existsSync(p.stop), configuredFilesFound: files.length };
 }
-function mediaOf(r: RenderResult): Media {
-  return { width: r.width, height: r.height, fps: r.fps, duration_seconds: r.duration_seconds, file_size: r.file_size, sha256: r.sha256 };
+function mediaOf(r: RenderResult, job: FrozenJob, c: Claim): ClaimMedia {
+  return { width: r.width, height: r.height, fps: r.fps, duration_seconds: r.duration_seconds, file_size: r.file_size, sha256: r.sha256,
+    ...(job.schema_version === 2 ? { ...V2_CAPABILITY, frames: r.frames, snapshot_sha256: c.snapshot_sha256! } : {}) };
 }
 
 export async function runMarketing(o: MarketingOptions): Promise<MarketingStatus> {
@@ -78,7 +103,10 @@ export async function runMarketing(o: MarketingOptions): Promise<MarketingStatus
   try { fs.mkdirSync(p.lock); } catch (e: any) { if (e.code === 'EEXIST') throw new AgentError('MARKETING_WORKER_LOCKED'); throw e; }
   save(path.join(p.lock, 'owner.json'), { pid: process.pid, startedAt: localTimestamp() });
   let retainLock = false;
-  const scope = digest(o.config.marketing ?? 'injected-contract-fixture');
+  const cfg = o.config.marketing;
+  const target = o.target ?? 'local';
+  const v2 = cfg?.blindSongV2 === true;
+  const scope = digest(v2 ? { config: cfg, target } : cfg ?? 'injected-contract-fixture');
   let journal = read<Journal>(p.journal);
   const previous = read<MarketingStatus>(p.status);
   const started = Date.now();
@@ -90,7 +118,9 @@ export async function runMarketing(o: MarketingOptions): Promise<MarketingStatus
     reportStage(s.stage ?? state);
     s.state = state; s.observedAt = localTimestamp(); s.durationMs = Date.now() - started; save(p.status, s);
     // Strict projection: no claim tokens, snapshots, answer keys or upstream text.
-    fs.appendFileSync(path.join(p.logs, 'events.jsonl'), `${JSON.stringify(s)}\n`, { mode: 0o600 });
+    const context = journal ? { request_id: journal.request_id, worker_id: cfg?.workerId, render_attempt_id: journal.render_attempt_id,
+      ...journal.job_identity, retry_after_seconds: journal.failure?.retry } : {};
+    fs.appendFileSync(path.join(p.logs, 'events.jsonl'), `${JSON.stringify({ ...s, ...context })}\n`, { mode: 0o600 });
   };
   const clearJournal = () => { fs.rmSync(p.journal, { force: true }); journal = null; };
   const workspaceFor = (c: Claim) => {
@@ -112,10 +142,14 @@ export async function runMarketing(o: MarketingOptions): Promise<MarketingStatus
     if (fs.existsSync(p.stop) || o.signal?.aborted) { emit('stopped'); return s; }
     let control = o.control; let renderer = o.renderer;
     if (!control || !renderer) {
-      const cfg = o.config.marketing;
-      requireValue(cfg?.enabled && cfg.baseUrl, 'MARKETING_INTEGRATION_DISABLED');
-      control ??= new HttpMarketingControl(cfg.baseUrl, process.env.MARKETING_WORKER_TOKEN ?? '', cfg.workerId);
+      requireValue(cfg?.enabled, 'MARKETING_INTEGRATION_DISABLED');
       renderer ??= new LocalMarketingRenderer(cfg.renderer);
+      if (!control && v2) {
+        requireValue(renderer.verifyV2Installation, 'MARKETING_RENDERER_NOT_READY');
+        renderer.verifyV2Installation();
+        control = edgeControl(o.config, target);
+      }
+      control ??= new DatabaseMarketingControl({ config: o.config, target, workerId: cfg.workerId });
     }
     const cp = control; const render = renderer;
     requireValue(!journal || journal.scope === scope, 'MARKETING_RECOVERY_SCOPE_CHANGED');
@@ -128,22 +162,23 @@ export async function runMarketing(o: MarketingOptions): Promise<MarketingStatus
           const c = validateClaim(journal.claim); s.jobId = c.job_id; s.attempt = c.attempt; cleanLocal(c);
         }
         s.rendererVersion = journal.result?.renderer_version ?? null; s.progress = 100; s.stage = 'complete';
-        s.lastSuccess = localTimestamp(); clearJournal(); emit('succeeded'); return s;
+        s.lastSuccess = localTimestamp(); emit('succeeded'); clearJournal(); return s;
       }
       if (remote.status === 'lost' || remote.status === 'absent') {
         if (journal.claim) {
           const c = validateClaim(journal.claim);
           await cp.cleanup(c, objectKey(c), o.signal); cleanLocal(c);
         }
-        clearJournal(); emit('reconciled'); return s;
+        emit('reconciled'); clearJournal(); return s;
       }
       requireValue(remote.status === 'active', 'PROTOCOL_ERROR');
       const c = validateClaim(remote.claim);
       if (journal.claim) requireValue(c.job_id === journal.claim.job_id && c.attempt === journal.claim.attempt
-        && c.lease_token === journal.claim.lease_token && digest(c.input) === digest(journal.claim.input), 'PROTOCOL_ERROR');
+        && c.lease_token === journal.claim.lease_token && c.snapshot_sha256 === journal.claim.snapshot_sha256
+        && digest(c.input) === digest(journal.claim.input), 'PROTOCOL_ERROR');
       journal.claim = c; save(p.journal, journal);
     } else {
-      journal = { scope, request_id: randomUUID(), render_attempt_id: randomUUID(), phase: 'claiming' }; save(p.journal, journal);
+      journal = { scope, request_id: randomUUID(), render_attempt_id: randomUUID(), worker_id: cfg?.workerId, phase: 'claiming' }; save(p.journal, journal);
       const claim = await cp.claim(journal.request_id, o.signal);
       if (claim === null) { clearJournal(); emit('idle'); return s; }
       journal.claim = validateClaim(claim); journal.phase = 'claimed'; save(p.journal, journal);
@@ -186,12 +221,18 @@ export async function runMarketing(o: MarketingOptions): Promise<MarketingStatus
       workspace = workspaceFor(c);
       if (j.failure) {
         await cp.fail(c, j.failure.code, j.failure.retry, signal); s.code = j.failure.code;
-        clearJournal(); emit('failed'); return s;
+        emit('failed'); clearJournal(); return s;
       }
-      const job = validateMarketingJob(c.input);
-      requireValue(job.job_id === c.job_id, 'INVALID_INPUT');
+      const job = validateClaimJob(c);
+      requireValue(job.schema_version === 1 || v2, 'UNSUPPORTED_SCHEMA');
+      const identity: JobIdentity = { schema_version: job.schema_version, template_version: job.template_version,
+        snapshot_sha256: job.schema_version === 2 ? c.snapshot_sha256! : digest(job),
+        digest_domain: job.schema_version === 2 ? 'mh-renderer-v2' : 'renderer-v1' };
+      requireValue(!j.job_identity || digest(j.job_identity) === digest(identity), 'INVALID_MARKETING_STATE');
+      j.job_identity = identity; save(p.journal, j);
       fs.mkdirSync(path.dirname(workspace), { recursive: true });
       if (!j.result) {
+        await cp.verifyStorage?.(signal); check();
         j.phase = 'rendering'; save(p.journal, j); s.stage = 'rendering'; emit();
         j.result = await render.render(job, workspace, signal, progress => {
           if (signal.aborted) return;
@@ -203,7 +244,7 @@ export async function runMarketing(o: MarketingOptions): Promise<MarketingStatus
       const verified = await render.verify(job, workspace, j.result, signal); check();
       s.rendererVersion = verified.result.renderer_version;
       j.result = verified.result; j.phase = 'uploading'; save(p.journal, j);
-      const key = objectKey(c); const media = mediaOf(verified.result);
+      const key = objectKey(c); const media = mediaOf(verified.result, job, c);
       s.stage = 'uploading'; s.progress = Math.max(s.progress ?? 0, 90); emit();
       // Idempotent create-or-verify by key+checksum; never overwrite an object.
       await cp.upload(c, key, verified.file, media, signal); check();
@@ -211,27 +252,39 @@ export async function runMarketing(o: MarketingOptions): Promise<MarketingStatus
       await cp.finalize(c, key, media, signal);
       // A lost acknowledgement is reconciled by inspect before the next action.
       s.lastSuccess = localTimestamp(); s.progress = 100; s.stage = 'complete';
-      clearJournal(); emit('succeeded');
+      emit('succeeded'); clearJournal();
       return s;
     } catch (e) {
       const code = signal.aborted ? 'LEASE_LOST' : failureCode(e); s.code = code;
       if (e instanceof AgentError && e.code === 'PROCESS_ISOLATION_REQUIRED') { retainLock = true; s.code = 'PROCESS_ISOLATION_REQUIRED'; }
-      // Keep a verified artifact on ambiguous upload/finalization or lease loss.
+      const uncertainPublication = ['uploading', 'finalizing'].includes(j.phase) && ['CONNECTIVITY', 'PROTOCOL_ERROR'].includes(code);
+      if (uncertainPublication && j.job_identity?.schema_version === 2) {
+        j.publish_failures = (j.publish_failures ?? 0) + 1;
+        save(p.journal, j);
+        // Always inspect on restart before issuing a fenced failure, including after the last ambiguous response.
+        if (j.publish_failures >= 3) {
+          j.failure = { code, retry: retryableCodes.has(code) && c.attempt < 3 ? retryDelay(c.attempt) : null };
+          save(p.journal, j);
+        }
+      }
+      // Keep a verified artifact on ambiguous upload/finalization, credential/bucket errors, or lease loss.
       // Remote inspect determines ownership before any retry or deletion.
       if (signal.aborted || retainLock || code === 'LEASE_LOST' || code === 'WORKER_UNAUTHORIZED'
-        || ['uploading', 'finalizing'].includes(j.phase) && ['CONNECTIVITY', 'PROTOCOL_ERROR'].includes(code)) {
+        || code === 'STORAGE_CREDENTIAL_REQUIRED' || code === 'STORAGE_BUCKET_UNAVAILABLE'
+        || uncertainPublication) {
         emit('held'); return s;
       }
       j.failure = { code, retry: retryableCodes.has(code) && c.attempt < 3 ? retryDelay(c.attempt) : null };
       j.phase = 'failing'; save(p.journal, j);
-      try { await cp.fail(c, code, j.failure.retry, signal); clearJournal(); emit('failed'); }
+      try { await cp.fail(c, code, j.failure.retry, signal); emit('failed'); clearJournal(); }
       catch { emit('held'); }
       return s;
     } finally {
       closed = true; clearTimeout(leaseTimer!); clearTimeout(beatTimer); await beating;
       if (workspace) {
         // Preserve bounded worker diagnostics outside the disposable workspace.
-        for (const [name, log] of [['diagnostics', path.join(workspace, 'diagnostics.log')], ['stderr', `${workspace}.stderr.log`]]) {
+        for (const [name, log] of j.job_identity?.schema_version === 2 ? [] :
+          [['diagnostics', path.join(workspace, 'diagnostics.log')], ['stderr', `${workspace}.stderr.log`]]) {
           if (!fs.existsSync(log)) continue;
           const fd = fs.openSync(log, 'r');
           try {
@@ -263,7 +316,9 @@ export async function watchMarketing(o: MarketingOptions, execute = () => runMar
   while (!o.signal?.aborted && !fs.existsSync(p.stop)) {
     const result = await execute();
     if (['PROCESS_ISOLATION_REQUIRED', 'WORKER_UNAUTHORIZED', 'MARKETING_INTEGRATION_DISABLED',
-      'SCOPED_WORKER_CREDENTIAL_REQUIRED', 'MARKETING_RECOVERY_SCOPE_CHANGED', 'INVALID_MARKETING_ORIGIN', 'INVALID_WORKER_ID'].includes(result.code ?? '')) break;
+      'DATABASE_TARGET_NOT_CONFIGURED', 'PRODUCTION_TARGET_NOT_CONFIGURED', 'STORAGE_CREDENTIAL_REQUIRED',
+      'STORAGE_BUCKET_UNAVAILABLE', 'MARKETING_RECOVERY_SCOPE_CHANGED', 'INVALID_WORKER_ID', 'MARKETING_RENDERER_NOT_READY',
+      'INVALID_MARKETING_ORIGIN', 'SCOPED_WORKER_CREDENTIAL_REQUIRED'].includes(result.code ?? '')) break;
     if (result.state === 'succeeded' || result.state === 'failed' || result.state === 'reconciled') continue;
     try { await delay((o.config.marketing?.pollSeconds ?? 15) * 1000, undefined, { signal: o.signal }); }
     catch { break; }

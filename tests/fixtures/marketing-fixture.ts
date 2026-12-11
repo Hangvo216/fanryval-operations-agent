@@ -52,7 +52,8 @@ export class FakeMarketingControl implements ControlPlane {
     if (!j) { this.requests.set(requestId, null); return null; }
     j.attempt++; j.state = 'running';
     j.claim = { job_id: j.input.job_id, attempt: j.attempt, lease_token: randomUUID().replaceAll('-', ''),
-      lease_expires_at: new Date(Math.max(this.now, Date.now()) + 60_000).toISOString(), input: structuredClone(j.input) };
+      lease_expires_at: new Date(Math.max(this.now, Date.now()) + 60_000).toISOString(), input: structuredClone(j.input),
+      ...(j.input.schema_version === 2 ? { snapshot_sha256: digest(j.input) } : {}) };
     this.requests.set(requestId, j.claim); return structuredClone(j.claim);
   }
   async inspect(requestId: string): Promise<Inspection> {
@@ -102,15 +103,15 @@ export class FakeMarketingRenderer implements Renderer {
       // Deliberately not playable media. The fake verifier never claims ffprobe validation.
       fs.writeFileSync(file, `FAKE-MP4-CONTRACT-FIXTURE:${job.job_id}`);
       progress({ stage: 'rendering', progress: 50 });
-      return { schema_version: 1, status: 'succeeded', renderer_version: TEMPLATE, output_path: 'output.mp4',
-        job_id: job.job_id, attempt_id: path.basename(workspace), frames: 660, video_codec: 'h264', pixel_format: 'yuv420p',
+      return { schema_version: job.schema_version, status: 'succeeded', renderer_version: job.template_version, output_path: 'output.mp4',
+        job_id: job.job_id, attempt_id: path.basename(workspace), frames: job.output.frames, video_codec: 'h264', pixel_format: 'yuv420p',
         audio_codec: job.video_type === 'guess_song' ? 'aac' : null,
-        width: 1080, height: 1920, fps: 30, duration_seconds: 22, file_size: fs.statSync(file).size, sha256: await fileHash(file) };
+        width: 1080, height: 1920, fps: 30, duration_seconds: job.output.duration_seconds, file_size: fs.statSync(file).size, sha256: await fileHash(file) };
     } finally { this.active--; }
   }
-  async verify(_job: FrozenJob, workspace: string, r: unknown, signal: AbortSignal) {
+  async verify(job: FrozenJob, workspace: string, r: unknown, signal: AbortSignal) {
     if (signal.aborted) throw new AgentError('LEASE_LOST');
-    const result = resultFile(workspace, r);
+    const result = resultFile(workspace, r, job);
     requireValue(await fileHash(result.file) === result.result.sha256, 'MEDIA_INVALID'); return result;
   }
 }

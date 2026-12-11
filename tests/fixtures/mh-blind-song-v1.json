@@ -1,0 +1,67 @@
+{
+  "job": {
+    "hook": "Chỉ fan cứng mới đoán được!",
+    "artist": {
+      "id": "c2000000-0000-0000-0000-000000000001",
+      "display_name": "Sơn Tùng M-TP (Test)"
+    },
+    "assets": {
+      "portrait": null,
+      "background": null
+    },
+    "job_id": "3a55a38b-789d-493a-b6db-dd78aa0ff8e8",
+    "output": {
+      "fps": 30,
+      "width": 1080,
+      "frames": 660,
+      "height": 1920,
+      "duration_seconds": 22
+    },
+    "preset": "side-fade",
+    "challenges": [
+      {
+        "audio": {
+          "id": "clip-c4000000-0000-0000-0000-000000000001",
+          "sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+          "version": "v1"
+        },
+        "answer": "Chúng Ta Của Hiện Tại",
+        "clip_id": "clip-c4000000-0000-0000-0000-000000000001",
+        "song_id": "c3000000-0000-0000-0000-000000000001",
+        "difficulty": "MEDIUM",
+        "clip_version": "v1"
+      },
+      {
+        "audio": {
+          "id": "clip-c4000000-0000-0000-0000-000000000002",
+          "sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+          "version": "v1"
+        },
+        "answer": "Muộn Rồi Mà Sao Còn",
+        "clip_id": "clip-c4000000-0000-0000-0000-000000000002",
+        "song_id": "c3000000-0000-0000-0000-000000000002",
+        "difficulty": "MEDIUM",
+        "clip_version": "v1"
+      },
+      {
+        "audio": {
+          "id": "clip-c4000000-0000-0000-0000-000000000003",
+          "sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+          "version": "v1"
+        },
+        "answer": "Đừng Làm Trái Tim Anh Đau",
+        "clip_id": "clip-c4000000-0000-0000-0000-000000000003",
+        "song_id": "c3000000-0000-0000-0000-000000000003",
+        "difficulty": "MEDIUM",
+        "clip_version": "v1"
+      }
+    ],
+    "video_type": "guess_song",
+    "closing_cta": "Chơi ngay trên FanRyval",
+    "schema_version": 1,
+    "template_version": "fanryval-marketing-v1.0.0",
+    "promotion_cleared": true
+  },
+  "mh_snapshot_sha256": "e9a23f6bd2d45acff0e0447c48dd105ada7ec54e9c11b7abf0ce88225102cbcb",
+  "renderer_snapshot_sha256": "dcb9149884591f4dd9b38826aff6d6f99626c97c2c578e86d74b3f0a83b561b5"
+}

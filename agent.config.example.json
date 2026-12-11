@@ -20,6 +20,7 @@
   "pulseImport": { "folderId": null, "processedFolderId": "YOUR_PROCESSED_FOLDER_ID", "scheduling": { "enabled": false, "intervalSeconds": 300 } },
   "marketing": {
     "enabled": false,
+    "blindSongV2": false,
     "contractVersion": "fanryval-marketing-worker-v1",
     "workerId": "desktop-marketing-1",
     "pollSeconds": 15,

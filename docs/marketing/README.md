@@ -1,6 +1,6 @@
 # Marketing Agent local runbook
 
-The optional Marketing Agent polls the canonical V1 gateway and runs one job at a time through the accepted renderer CLI. It uses the existing worker slot, heartbeat and journal, plus the renderer's shared render slot. It installs no service, scheduler, dashboard or database. See [integration details](integration-handoff.md) and the timestamped root integration report for verification status.
+The optional Marketing Agent runs one job at a time through the YCI renderer CLI. It uses the existing worker slot, heartbeat and journal, plus the renderer's shared render slot. The current V1 path uses the database target and server-side Storage credential. V2 opt-in selects the scoped HTTP gateway.
 
 ## Local configuration
 
@@ -9,7 +9,7 @@ Preserve the existing ignored `agent.config.json`. Merge the `marketing` block f
 | Setting | Local value |
 | --- | --- |
 | contractVersion | `fanryval-marketing-worker-v1` |
-| baseUrl | `http://127.0.0.1:54321/functions/v1/marketing-worker/v1` |
+| edgeBaseUrl (V2 opt-in) | `http://127.0.0.1:54321/functions/v1/marketing-worker/v1` |
 | workerId | `desktop-marketing-1` (must match token scope) |
 | pollSeconds | `15` |
 | renderer.checkout | `A:/CODING/music-history-youtube-channel-import/marketing` |
@@ -32,6 +32,10 @@ node scripts/export-marketing-manifest.js --issue-worker desktop-marketing-1 --d
 Store its returned token securely and expose it as `MARKETING_WORKER_TOKEN` to the launching process. Do not paste it into chat, JSON, Git or command arguments. The worker never loads sibling secrets or accepts a service-role/secret key or JWT as its worker token.
 
 ## Commands
+
+Blind Song V2 is opt-in. With the current V1 database-backed worker configuration, omit `blindSongV2` or leave it false to keep the existing database target and Storage credential. Reconcile any pending V1 journal with its original configuration before changing transports. To opt in on a controlled local worker, set `marketing.blindSongV2` to `true` and set `marketing.edgeBaseUrl` to the full Edge base shown above, using the verified local target's origin. Provision `MARKETING_WORKER_TOKEN` for the configured worker ID. This selects the scoped Edge worker path for both versions. It requires the separate worker token.
+
+V2 uses the installed YCI CLI, its shared approved clip root and frozen SHA-256 bindings. Set `renderer.v2AssetManifest` only for a trusted schema 1 manifest with full **V2** challenge digests. `renderer.assetManifest` remains the V1 setting. Leave the MH create and claim gates disabled until local acceptance is authorized. The [V2 integration report](../reports/20261208_1658_ag_blind_song_v2_worker_integration_report.md) records staging requirements and verification scope.
 
 Run from `A:\CODING\fanryval-operations-agent`:
 

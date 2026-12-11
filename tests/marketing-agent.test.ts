@@ -8,7 +8,8 @@ import { createHash } from 'node:crypto';
 import { runMarketing, marketingStatus, stopMarketing } from '../backend/marketing-agent.ts';
 import { AgentError } from '../backend/config.ts';
 import { digest, MARKETING_CONTRACT, MAX_V1_OUTPUT_BYTES, objectKey, validateMarketingJob } from '../backend/marketing-contract.ts';
-import { HttpMarketingControl } from '../backend/marketing-control.ts';
+import { DatabaseMarketingControl, resolveMarketingStorageConfig, SupabaseMarketingStorage } from '../backend/marketing-control.ts';
+import type { MarketingStorage, PgClientLike, StorageErrorLogEntry } from '../backend/marketing-control.ts';
 import { LocalMarketingRenderer, marketingProcess, rendererFailure, resultFile, validateMediaProbe } from '../backend/marketing-process.ts';
 import { marketingFixture, sampleJob } from './fixtures/marketing-fixture.ts';
 
@@ -157,84 +158,74 @@ test('safe subprocess timeout kills and waits for the local process tree', async
   await assert.rejects(marketingProcess({ executable: process.execPath, args: [script], cwd: f.root,
     timeoutMs: 50, signal: new AbortController().signal }), { code: 'RENDER_TIMEOUT' });
 });
-test('HTTP adapter denies unauthorized workers and broad privileged credentials', async t => {
-  const server = http.createServer((_request, response) => { response.writeHead(403); response.end('secret upstream response'); });
-  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
-  t.after(() => new Promise<void>(resolve => server.close(() => resolve())));
-  const base = `http://127.0.0.1:${(server.address() as any).port}`;
-  const cp = new HttpMarketingControl(base, 'fixture-scoped-token', 'fixture-worker');
-  await assert.rejects(cp.health(), { code: 'WORKER_UNAUTHORIZED' });
-  assert.throws(() => new HttpMarketingControl(base, 'sb_secret_fixture-token', 'fixture'), { code: 'SCOPED_WORKER_CREDENTIAL_REQUIRED' });
-  const jwt = `x.${Buffer.from(JSON.stringify({ role: 'service_role' })).toString('base64url')}.x`;
-  assert.throws(() => new HttpMarketingControl(base, jwt, 'fixture'), { code: 'SCOPED_WORKER_CREDENTIAL_REQUIRED' });
-});
-test('HTTP contract version mismatch fails closed', async t => {
-  const server = http.createServer((_request, response) => response.end(JSON.stringify({ contract_version: 'different', queued: 0 })));
-  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
-  t.after(() => new Promise<void>(resolve => server.close(() => resolve())));
-  const cp = new HttpMarketingControl(`http://127.0.0.1:${(server.address() as any).port}`, 'fixture-scoped-token', 'fixture');
-  await assert.rejects(cp.health(), { code: 'PROTOCOL_ERROR' });
-  assert.ok(MARKETING_CONTRACT);
+test('DatabaseMarketingControl enforces restricted service_role RPC calls and maps authorization/lease errors', async t => {
+  const f = fixture(t);
+  const queries: string[] = [];
+  const makeClient = (error?: { code: string; message: string }): PgClientLike => ({
+    async connect() {},
+    async query(sql: string) {
+      queries.push(sql);
+      if (sql.includes('marketing_worker_') && error) throw error;
+      if (sql.includes('marketing_worker_health')) return { rows: [{ result: { queued: 1, running: 0, observed_at: new Date().toISOString() } }] };
+      return { rows: [] };
+    },
+    async end() {},
+  });
+  const okControl = new DatabaseMarketingControl({ config: f.config, workerId: 'fixture-worker', databaseUrl: 'postgresql://postgres:postgres@127.0.0.1:54322/postgres', createClient: async () => makeClient() });
+  const health = await okControl.health();
+  assert.equal(health.queued, 1);
+  assert.ok(queries.includes('SET LOCAL ROLE service_role'));
+  assert.ok(queries.some(q => q.includes("set_config('request.jwt.claim.role', 'service_role', true)")));
+
+  const unauthControl = new DatabaseMarketingControl({ config: f.config, workerId: 'fixture-worker', databaseUrl: 'postgresql://postgres:postgres@127.0.0.1:54322/postgres', createClient: async () => makeClient({ code: '42501', message: 'Not authorized' }) });
+  await assert.rejects(unauthControl.health(), { code: 'WORKER_UNAUTHORIZED' });
+
+  const leaseLostControl = new DatabaseMarketingControl({ config: f.config, workerId: 'fixture-worker', databaseUrl: 'postgresql://postgres:postgres@127.0.0.1:54322/postgres', createClient: async () => makeClient({ code: 'P0409', message: 'LEASE_LOST' }) });
+  await assert.rejects(leaseLostControl.health(), { code: 'LEASE_LOST' });
+  assert.throws(() => new DatabaseMarketingControl({ config: f.config, workerId: 'bad worker!', databaseUrl: 'postgresql://postgres:postgres@127.0.0.1:54322/postgres' }), { code: 'INVALID_WORKER_ID' });
 });
 
-test('real HTTP client sends fenced requests and streams upload bytes through a loopback contract server', async t => {
-  const f = fixture(t); let uploaded = 0; const calls: string[] = [];
-  const server = http.createServer((request, response) => { void (async () => {
-    try {
-      if (request.method === 'PUT') {
-        assert.equal(request.headers.authorization, undefined);
-        assert.equal(request.headers['x-marketing-contract'], undefined);
-        assert.equal(request.headers['content-type'], 'video/mp4');
-        assert.equal(request.headers['x-upsert'], 'false');
-        const chunks: Buffer[] = []; for await (const chunk of request) chunks.push(chunk);
-        const bytes = Buffer.concat(chunks); const c = f.control.jobs[0].claim!;
-        const media = f.control.objects.get(objectKey(c))!;
-        assert.equal(bytes.length, media.file_size);
-        assert.equal(createHash('sha256').update(bytes).digest('hex'), media.sha256);
-        calls.push('signed-put'); uploaded++; response.end('{}'); return;
-      }
-      assert.equal(request.headers.authorization, 'Bearer fixture-scoped-token');
-      assert.equal(request.headers['x-marketing-contract'], MARKETING_CONTRACT);
-      const chunks: Buffer[] = []; for await (const chunk of request) chunks.push(chunk);
-      const bytes = Buffer.concat(chunks);
-      const action = request.url!.slice(1); calls.push(action);
-      assert.equal(request.headers['content-type'], 'application/json');
-      const body = JSON.parse(bytes.toString());
+test('DatabaseMarketingControl runs fenced RPC lifecycle and uploads/verifies private storage', async t => {
+  const f = fixture(t);
+  const calls: string[] = [];
+  const stored = new Map<string, { size: number; sha256: string }>();
+  const storage: MarketingStorage = {
+    async statAndHash(key) { return stored.get(key) ?? null; },
+    async upload(key, file) {
+      const bytes = fs.readFileSync(file);
+      stored.set(key, { size: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') });
+      calls.push('storage-upload');
+    },
+    async remove(key) { stored.delete(key); calls.push('storage-remove'); },
+  };
+  const createClient = async (): Promise<PgClientLike> => ({
+    async connect() {},
+    async query(sql: string, params: unknown[] = []) {
       const c = f.control.jobs[0].claim!;
-      if (['heartbeat', 'upload', 'finalize', 'fail', 'cleanup'].includes(action)) {
-        assert.equal(body.lease_token, c.lease_token); assert.equal(body.attempt, c.attempt); assert.equal(body.job_id, c.job_id);
+      if (sql.includes('marketing_worker_health')) { calls.push('health'); return { rows: [{ result: await f.control.health() }] }; }
+      if (sql.includes('marketing_worker_claim')) { calls.push('claim'); return { rows: [{ result: { claim: await f.control.claim(String(params[1])) } }] }; }
+      if (sql.includes('marketing_worker_heartbeat')) {
+        calls.push('heartbeat');
+        return { rows: [{ result: { lease_expires_at: await f.control.heartbeat(c, { stage: String(params[4]), progress: Number(params[5]) }) } }] };
       }
-      let result: object;
-      if (action === 'health') result = await f.control.health();
-      else if (action === 'claim') result = { claim: await f.control.claim(body.claim_request_id) };
-      else if (action === 'inspect') result = await f.control.inspect(body.claim_request_id);
-      else if (action === 'heartbeat') result = { lease_expires_at: await f.control.heartbeat(c, body) };
-      else if (action === 'upload') {
-        await f.control.upload(c, body.object_key, '', body.media);
-        result = { upload_mode: 'signed_storage_put', status: 'upload_granted', object_key: body.object_key, sha256: body.media.sha256,
-          max_bytes: MAX_V1_OUTPUT_BYTES, upload_method: 'PUT', upload_headers: { 'content-type': 'video/mp4', 'x-upsert': 'false' },
-          upload_url: `http://127.0.0.1:${(server.address() as any).port}/storage/v1/object/upload/sign/marketing-videos/${body.object_key}?token=fixture` };
-      } else if (action === 'finalize') {
-        await f.control.finalize(c, body.object_key, body.media); result = { status: 'succeeded', object_key: body.object_key };
-      } else throw new Error('unexpected operation');
-      response.end(JSON.stringify({ contract_version: MARKETING_CONTRACT, ...result }));
-    } catch { response.writeHead(500); response.end('{}'); }
-  })(); });
-  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
-  t.after(() => new Promise<void>(resolve => server.close(() => resolve())));
-  const control = new HttpMarketingControl(`http://127.0.0.1:${(server.address() as any).port}`, 'fixture-scoped-token', 'fixture');
+      if (sql.includes('marketing_worker_authorize_upload')) {
+        calls.push('authorize-upload');
+        await f.control.upload(c, String(params[4]), '', JSON.parse(String(params[5])));
+        return { rows: [{ result: { object_key: String(params[4]) } }] };
+      }
+      if (sql.includes('marketing_worker_finalize')) {
+        calls.push('finalize');
+        await f.control.finalize(c, String(params[4]), JSON.parse(String(params[5])));
+        return { rows: [{ result: { status: 'succeeded', object_key: String(params[4]) } }] };
+      }
+      return { rows: [] };
+    },
+    async end() {},
+  });
+  const control = new DatabaseMarketingControl({ config: f.config, workerId: 'fixture', databaseUrl: 'postgresql://postgres:postgres@127.0.0.1:54322/postgres', createClient, storage });
   assert.equal((await runMarketing({ ...f, control })).state, 'succeeded');
-  assert.equal(uploaded, 1);
-  assert.deepEqual(calls, ['health', 'claim', 'heartbeat', 'upload', 'signed-put', 'finalize']);
-});
-
-test('all worker HTTP operations reject unauthorized identity without exposing upstream text', async t => {
-  const server = http.createServer((_request, response) => { response.writeHead(401); response.end('private upstream detail'); });
-  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
-  t.after(() => new Promise<void>(resolve => server.close(() => resolve())));
-  const cp = new HttpMarketingControl(`http://127.0.0.1:${(server.address() as any).port}`, 'fixture-scoped-token', 'fixture');
-  for (const action of ['health', 'claim', 'inspect', 'heartbeat', 'upload', 'finalize', 'fail', 'cleanup'])
-    await assert.rejects(cp.request(action, {}), e => e instanceof AgentError && e.message === 'WORKER_UNAUTHORIZED');
+  assert.equal(stored.size, 1);
+  assert.deepEqual(calls, ['health', 'claim', 'heartbeat', 'authorize-upload', 'storage-upload', 'finalize']);
 });
 
 test('ffprobe validation enforces both formats, audio, container, frame count and timing', () => {
@@ -292,36 +283,44 @@ test('attempt object key matches canonical raw-token SHA-256, independently of J
   assert.notEqual(hash, digest(claim.lease_token).slice(0, 24));
 });
 
-test('signed PUT ambiguity is held, inspected and authorized as already uploaded before finalize', async t => {
-  const f = fixture(t); let puts = 0; let authorizations = 0; let inspections = 0;
-  const server = http.createServer((request, response) => { void (async () => {
-    const chunks: Buffer[] = []; for await (const chunk of request) chunks.push(chunk);
-    const reply = (body: object) => response.end(JSON.stringify({ contract_version: MARKETING_CONTRACT, ...body }));
-    if (request.method === 'PUT') { puts++; request.socket.destroy(); return; }
-    const body = JSON.parse(Buffer.concat(chunks).toString()); const c = f.control.jobs[0].claim!;
-    switch (request.url) {
-      case '/health': reply(await f.control.health()); break;
-      case '/claim': reply({ claim: await f.control.claim(body.claim_request_id) }); break;
-      case '/inspect': inspections++; reply(await f.control.inspect(body.claim_request_id)); break;
-      case '/heartbeat': reply({ lease_expires_at: await f.control.heartbeat(c, body) }); break;
-      case '/upload': {
+test('storage upload ambiguity is held, inspected and reconciled as already uploaded before finalize', async t => {
+  const f = fixture(t); let uploads = 0; let authorizations = 0; let inspections = 0;
+  const stored = new Map<string, { size: number; sha256: string }>();
+  const storage: MarketingStorage = {
+    async statAndHash(key) { return stored.get(key) ?? null; },
+    async upload(key, file) {
+      uploads++;
+      const bytes = fs.readFileSync(file);
+      stored.set(key, { size: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') });
+      if (uploads === 1) throw new AgentError('CONNECTIVITY');
+    },
+    async remove(key) { stored.delete(key); },
+  };
+  const createClient = async (): Promise<PgClientLike> => ({
+    async connect() {},
+    async query(sql: string, params: unknown[] = []) {
+      const c = f.control.jobs[0].claim!;
+      if (sql.includes('marketing_worker_health')) return { rows: [{ result: await f.control.health() }] };
+      if (sql.includes('marketing_worker_claim')) return { rows: [{ result: { claim: await f.control.claim(String(params[1])) } }] };
+      if (sql.includes('marketing_worker_inspect')) { inspections++; return { rows: [{ result: await f.control.inspect(String(params[1])) }] }; }
+      if (sql.includes('marketing_worker_heartbeat')) return { rows: [{ result: { lease_expires_at: await f.control.heartbeat(c, { stage: String(params[4]), progress: Number(params[5]) }) } }] };
+      if (sql.includes('marketing_worker_authorize_upload')) {
         authorizations++;
-        await f.control.upload(c, body.object_key, '', body.media);
-        reply({ upload_mode: 'signed_storage_put', status: puts ? 'already_uploaded' : 'upload_granted',
-          object_key: body.object_key, sha256: body.media.sha256, max_bytes: MAX_V1_OUTPUT_BYTES,
-          upload_method: 'PUT', upload_headers: { 'content-type': 'video/mp4', 'x-upsert': 'false' },
-          upload_url: `http://127.0.0.1:${(server.address() as any).port}/storage/v1/object/upload/sign/marketing-videos/${body.object_key}?token=fixture` }); break;
+        await f.control.upload(c, String(params[4]), '', JSON.parse(String(params[5])));
+        return { rows: [{ result: { object_key: String(params[4]) } }] };
       }
-      case '/finalize': await f.control.finalize(c, body.object_key, body.media); reply({ status: 'succeeded', object_key: body.object_key }); break;
-      default: response.writeHead(500); response.end('{}');
-    }
-  })().catch(() => { response.writeHead(500); response.end('{}'); }); });
-  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
-  t.after(() => new Promise<void>(resolve => server.close(() => resolve())));
-  const control = new HttpMarketingControl(`http://127.0.0.1:${(server.address() as any).port}`, 'fixture-scoped-token', 'fixture');
+      if (sql.includes('marketing_worker_finalize')) {
+        await f.control.finalize(c, String(params[4]), JSON.parse(String(params[5])));
+        return { rows: [{ result: { status: 'succeeded', object_key: String(params[4]) } }] };
+      }
+      return { rows: [] };
+    },
+    async end() {},
+  });
+  const control = new DatabaseMarketingControl({ config: f.config, workerId: 'fixture', databaseUrl: 'postgresql://postgres:postgres@127.0.0.1:54322/postgres', createClient, storage });
   assert.equal((await runMarketing({ ...f, control })).state, 'held');
   assert.equal((await runMarketing({ ...f, control })).state, 'succeeded');
-  assert.equal(inspections, 1); assert.equal(authorizations, 2); assert.equal(puts, 1); assert.equal(f.renderer.calls, 1);
+  assert.equal(inspections, 1); assert.equal(authorizations, 2); assert.equal(uploads, 1); assert.equal(f.renderer.calls, 1);
 });
 
 test('renderer rejects duplicate results and a result that differs from persisted evidence', async t => {
@@ -341,4 +340,118 @@ test('renderer rejects duplicate results and a result that differs from persiste
     `);
     await assert.rejects(renderer.render(job, workspace, new AbortController().signal, () => {}), { code: 'INVALID_RESULT' });
   }
+});
+
+test('resolveMarketingStorageConfig requires sb_secret_ key and rejects legacy JWTs', t => {
+  const f = fixture(t);
+  fs.mkdirSync(f.config.importer.checkout, { recursive: true });
+  const envFile = path.join(f.config.importer.checkout, '.env.production.local');
+  const prevUrl = process.env.SUPABASE_URL;
+  const prevViteUrl = process.env.VITE_SUPABASE_URL;
+  const prevSecret = process.env.SUPABASE_SECRET_KEY;
+  delete process.env.SUPABASE_URL;
+  delete process.env.VITE_SUPABASE_URL;
+  delete process.env.SUPABASE_SECRET_KEY;
+  t.after(() => {
+    if (prevUrl !== undefined) process.env.SUPABASE_URL = prevUrl; else delete process.env.SUPABASE_URL;
+    if (prevViteUrl !== undefined) process.env.VITE_SUPABASE_URL = prevViteUrl; else delete process.env.VITE_SUPABASE_URL;
+    if (prevSecret !== undefined) process.env.SUPABASE_SECRET_KEY = prevSecret; else delete process.env.SUPABASE_SECRET_KEY;
+  });
+
+  fs.writeFileSync(envFile, 'SUPABASE_URL=https://example.supabase.co\nSUPABASE_SERVICE_ROLE_KEY=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.a.b\n');
+  assert.throws(() => resolveMarketingStorageConfig(f.config, 'production'), { code: 'STORAGE_CREDENTIAL_REQUIRED' });
+
+  fs.writeFileSync(envFile, 'SUPABASE_URL=https://example.supabase.co\nSUPABASE_SECRET_KEY=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.a.b\n');
+  assert.throws(() => resolveMarketingStorageConfig(f.config, 'production'), { code: 'STORAGE_CREDENTIAL_REQUIRED' });
+
+  fs.writeFileSync(envFile, 'SUPABASE_URL=https://example.supabase.co\nSUPABASE_SECRET_KEY=sb_secret_test_key_123456\n');
+  assert.deepEqual(resolveMarketingStorageConfig(f.config, 'production'), {
+    supabaseUrl: 'https://example.supabase.co',
+    secretKey: 'sb_secret_test_key_123456',
+  });
+});
+
+test('SupabaseMarketingStorage sends apikey header without Bearer JWT, validates private bucket, and logs sanitized errors', async t => {
+  const f = fixture(t);
+  const requests: { method: string; url: string; apikey?: string; authorization?: string }[] = [];
+  let mode: 'ok' | 'public-bucket' | 'missing-bucket' | 'unauthorized' | 'rate-limit' = 'ok';
+  const server = http.createServer((req, res) => {
+    requests.push({
+      method: req.method ?? '',
+      url: req.url ?? '',
+      apikey: typeof req.headers.apikey === 'string' ? req.headers.apikey : undefined,
+      authorization: typeof req.headers.authorization === 'string' ? req.headers.authorization : undefined,
+    });
+    if (mode === 'unauthorized') {
+      res.writeHead(401, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ error: 'Unauthorized', message: 'Rejected sb_secret_test_key_123456' }));
+      return;
+    }
+    if (mode === 'rate-limit') {
+      res.writeHead(429, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ error: 'TooManyRequests', message: 'Slow down' }));
+      return;
+    }
+    if (req.url === '/storage/v1/bucket/marketing-videos') {
+      if (mode === 'missing-bucket') {
+        res.writeHead(404, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ error: 'Bucket not found' }));
+        return;
+      }
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ id: 'marketing-videos', name: 'marketing-videos', public: mode === 'public-bucket' }));
+      return;
+    }
+    res.writeHead(200, { 'content-type': 'application/octet-stream' });
+    res.end('ok');
+  });
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', () => resolve()));
+  t.after(() => server.close());
+  const { port } = server.address() as { port: number };
+
+  const prevUrl = process.env.SUPABASE_URL;
+  const prevSecret = process.env.SUPABASE_SECRET_KEY;
+  process.env.SUPABASE_URL = `http://127.0.0.1:${port}`;
+  process.env.SUPABASE_SECRET_KEY = 'sb_secret_test_key_123456';
+  t.after(() => {
+    if (prevUrl !== undefined) process.env.SUPABASE_URL = prevUrl; else delete process.env.SUPABASE_URL;
+    if (prevSecret !== undefined) process.env.SUPABASE_SECRET_KEY = prevSecret; else delete process.env.SUPABASE_SECRET_KEY;
+  });
+
+  const logs: StorageErrorLogEntry[] = [];
+  const storage = new SupabaseMarketingStorage(f.config, 'local', entry => logs.push(entry));
+  await storage.verifyBucketAccess();
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].apikey, 'sb_secret_test_key_123456');
+  assert.equal(requests[0].authorization, undefined);
+
+  mode = 'public-bucket';
+  await assert.rejects(storage.verifyBucketAccess(), { code: 'STORAGE_BUCKET_UNAVAILABLE' });
+  assert.equal(logs.at(-1)?.retryable, false);
+
+  mode = 'missing-bucket';
+  await assert.rejects(storage.verifyBucketAccess(), { code: 'STORAGE_BUCKET_UNAVAILABLE' });
+  assert.equal(logs.at(-1)?.status, 404);
+  assert.equal(logs.at(-1)?.retryable, false);
+
+  mode = 'unauthorized';
+  await assert.rejects(storage.verifyBucketAccess(), { code: 'WORKER_UNAUTHORIZED' });
+  assert.equal(logs.at(-1)?.status, 401);
+  assert.equal(logs.at(-1)?.retryable, false);
+  assert.doesNotMatch(logs.at(-1)?.detail ?? '', /sb_secret_test_key_123456/);
+  assert.match(logs.at(-1)?.detail ?? '', /\[redacted-key\]/);
+
+  mode = 'rate-limit';
+  await assert.rejects(storage.verifyBucketAccess(), { code: 'CONNECTIVITY' });
+  assert.equal(logs.at(-1)?.status, 429);
+  assert.equal(logs.at(-1)?.retryable, true);
+});
+
+test('runMarketing validates storage before rendering and holds without invoking renderer on bucket failure', async t => {
+  const f = fixture(t);
+  (f.control as any).verifyStorage = async () => { throw new AgentError('STORAGE_BUCKET_UNAVAILABLE'); };
+  const result = await runMarketing(f);
+  assert.equal(result.state, 'held');
+  assert.equal(result.code, 'STORAGE_BUCKET_UNAVAILABLE');
+  assert.equal(f.renderer.calls, 0);
 });
