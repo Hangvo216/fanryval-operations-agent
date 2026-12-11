@@ -1,0 +1,257 @@
+{
+  "manifest": {
+    "contract_version": "fan-card-review-v1",
+    "batch_id": "11111111-1111-4111-8111-111111111111",
+    "taxonomy_version": "yci-rejection-v2-18",
+    "rejection_reasons": [
+      {
+        "reason_code": "low_resolution",
+        "display_name": "Low resolution",
+        "description": "Insufficient pixel dimensions for clean Fan Card rendering.",
+        "requires_note": false,
+        "sort_order": 10
+      },
+      {
+        "reason_code": "pixelation_artifacts",
+        "display_name": "Pixelated / artificially upscaled",
+        "description": "Visible pixelation, blockiness, or artificial upscaling artifacts.",
+        "requires_note": false,
+        "sort_order": 15
+      },
+      {
+        "reason_code": "blurry_subject",
+        "display_name": "Blurry subject",
+        "description": "Overall subject is out of focus or motion-blurred.",
+        "requires_note": false,
+        "sort_order": 20
+      },
+      {
+        "reason_code": "blurry_face",
+        "display_name": "Blurry face",
+        "description": "Artist face specifically lacks focus or crisp detail.",
+        "requires_note": false,
+        "sort_order": 25
+      },
+      {
+        "reason_code": "poor_cutout",
+        "display_name": "Poor background removal",
+        "description": "Rough, jagged, haloed, or damaged cutout edges.",
+        "requires_note": false,
+        "sort_order": 30
+      },
+      {
+        "reason_code": "background_remnants",
+        "display_name": "Background remnants",
+        "description": "Unremoved background artifacts remain around subject.",
+        "requires_note": false,
+        "sort_order": 40
+      },
+      {
+        "reason_code": "incomplete_subject",
+        "display_name": "Missing or damaged face/body part",
+        "description": "Important parts of the subject's face or body are cropped, cut off, or damaged.",
+        "requires_note": false,
+        "sort_order": 50
+      },
+      {
+        "reason_code": "small_face",
+        "display_name": "Face too small",
+        "description": "Artist face is too small relative to the cutout.",
+        "requires_note": false,
+        "sort_order": 60
+      },
+      {
+        "reason_code": "obscured_face",
+        "display_name": "Face obscured",
+        "description": "Artist face is blocked, covered, or heavily turned away.",
+        "requires_note": false,
+        "sort_order": 70
+      },
+      {
+        "reason_code": "multiple_people",
+        "display_name": "Multiple people",
+        "description": "More than one person is present in the cutout.",
+        "requires_note": false,
+        "sort_order": 80
+      },
+      {
+        "reason_code": "wrong_artist",
+        "display_name": "Wrong artist",
+        "description": "Image does not depict the target artist.",
+        "requires_note": false,
+        "sort_order": 90
+      },
+      {
+        "reason_code": "poor_lighting",
+        "display_name": "Poor lighting / exposure",
+        "description": "Severe underexposure, overexposure, or harsh color cast.",
+        "requires_note": false,
+        "sort_order": 100
+      },
+      {
+        "reason_code": "watermark_text",
+        "display_name": "Watermark or unwanted text",
+        "description": "Visible watermark, logo, or overlaid text.",
+        "requires_note": false,
+        "sort_order": 110
+      },
+      {
+        "reason_code": "play_icon",
+        "display_name": "Play icon",
+        "description": "Visible video play button or player overlay icon in the cutout.",
+        "requires_note": false,
+        "sort_order": 115
+      },
+      {
+        "reason_code": "poor_composition",
+        "display_name": "Poor pose or composition",
+        "description": "Awkward framing, pose, or balance for Fan Card use.",
+        "requires_note": false,
+        "sort_order": 120
+      },
+      {
+        "reason_code": "duplicate",
+        "display_name": "Duplicate or near-duplicate",
+        "description": "Duplicate or near-duplicate of another cutout for this artist.",
+        "requires_note": false,
+        "sort_order": 130
+      },
+      {
+        "reason_code": "unsuitable",
+        "display_name": "Unsuitable for Fan Card",
+        "description": "Otherwise unsuitable for Fan Card display.",
+        "requires_note": false,
+        "sort_order": 140
+      },
+      {
+        "reason_code": "other",
+        "display_name": "Other",
+        "description": "Other rejection reason (requires an explanatory note).",
+        "requires_note": true,
+        "sort_order": 150
+      }
+    ],
+    "items": [
+      {
+        "asset_id": "62000000-0000-4000-8000-000000000001",
+        "content_sha256": "db6838d3f8845dcef5324d8f1f4007c6b70052b1a474df2b46f663a21a4972dd",
+        "artist_key": "fixture-artist",
+        "artist_display_name": null,
+        "byte_size": 46,
+        "media_type": "image/webp",
+        "expected_local_review_id": null
+      },
+      {
+        "asset_id": "62000000-0000-4000-8000-000000000002",
+        "content_sha256": "069a402d4ed10b8614bfa1efcf192d20b6c93370b428141c9445daeff5390513",
+        "artist_key": "fixture-artist",
+        "artist_display_name": null,
+        "byte_size": 48,
+        "media_type": "image/webp",
+        "expected_local_review_id": null
+      },
+      {
+        "asset_id": "62000000-0000-4000-8000-000000000003",
+        "content_sha256": "a42c6ec7d01b04ff9a86d854e5a7d3b5827d672208d82d600a4b2553073b70f4",
+        "artist_key": "fixture-other",
+        "artist_display_name": null,
+        "byte_size": 46,
+        "media_type": "image/webp",
+        "expected_local_review_id": null
+      }
+    ],
+    "manifest_sha256": "8ad105985fe49d84f711ed4b4a1911614d4dde21086191c93032f14a3d422162"
+  },
+  "inspection": {
+    "contract_version": "fan-card-review-inspection-v1",
+    "batch_id": "11111111-1111-4111-8111-111111111111",
+    "manifest_sha256": "8ad105985fe49d84f711ed4b4a1911614d4dde21086191c93032f14a3d422162",
+    "items": [
+      {
+        "asset_id": "62000000-0000-4000-8000-000000000001",
+        "content_sha256": "db6838d3f8845dcef5324d8f1f4007c6b70052b1a474df2b46f663a21a4972dd",
+        "metrics": {
+          "width": 8,
+          "height": 10,
+          "metric_algorithm": "approved_sharpness_audit",
+          "metric_version": "1.0.0",
+          "fg_bbox_x": 1,
+          "fg_bbox_y": 1,
+          "fg_bbox_w": 6,
+          "fg_bbox_h": 8,
+          "primary_face_x": 2,
+          "primary_face_y": 2,
+          "primary_face_w": 3,
+          "primary_face_h": 4,
+          "face_count": 1,
+          "subj_native_lap_var": 12.25,
+          "subj_native_tenengrad": 1e-08,
+          "subj_norm_lap_var": 0,
+          "face_native_lap_var": 15.75,
+          "face_native_tenengrad": 20.0,
+          "mh_side_by_side_upscale": 1.5,
+          "potential_pixelation_flag": true
+        }
+      },
+      {
+        "asset_id": "62000000-0000-4000-8000-000000000002",
+        "content_sha256": "069a402d4ed10b8614bfa1efcf192d20b6c93370b428141c9445daeff5390513",
+        "metrics": {
+          "width": 10,
+          "height": 12,
+          "metric_algorithm": "approved_sharpness_audit",
+          "metric_version": "1.0.0",
+          "fg_bbox_x": 1,
+          "fg_bbox_y": 1,
+          "fg_bbox_w": 8,
+          "fg_bbox_h": 10,
+          "primary_face_x": 2,
+          "primary_face_y": 2,
+          "primary_face_w": 3,
+          "primary_face_h": 4,
+          "face_count": 1,
+          "subj_native_lap_var": 6.5,
+          "subj_native_tenengrad": 1e-08,
+          "subj_norm_lap_var": 0,
+          "face_native_lap_var": 4.5,
+          "face_native_tenengrad": 20.0,
+          "mh_side_by_side_upscale": 1.5,
+          "potential_pixelation_flag": false
+        }
+      },
+      {
+        "asset_id": "62000000-0000-4000-8000-000000000003",
+        "content_sha256": "a42c6ec7d01b04ff9a86d854e5a7d3b5827d672208d82d600a4b2553073b70f4",
+        "metrics": null
+      }
+    ],
+    "coverage": {
+      "source_scope": "yci_operational_workspace_v2",
+      "as_of": "2026-12-10T22:00:00.000Z",
+      "artists": [
+        {
+          "artist_key": "fixture-artist",
+          "total": 3,
+          "current_approved": 1,
+          "keep": 0,
+          "reject": 1,
+          "undecided": 2
+        },
+        {
+          "artist_key": "fixture-other",
+          "total": 1,
+          "current_approved": 0,
+          "keep": 0,
+          "reject": 0,
+          "undecided": 1
+        }
+      ]
+    },
+    "metadata_sha256": "a2ebf807d57e57cca6ca7e21f1ffc55ece66eb7421be5758512c3334eba41b04"
+  },
+  "webp_base64": [
+    "UklGRiYAAABXRUJQVlA4TBkAAAAvB0ACEA8wZOMxoPMf8BAIJJFvv0NE/0MDAA==",
+    "UklGRigAAABXRUJQVlA4TBwAAAAvCcACEA8wZMMzoPMf8CCTtkn9e949CRH9D9YD",
+    "UklGRiYAAABXRUJQVlA4TBoAAAAvBcABEA8wZKM1oPMf8BAIJJHsDzpERP9DAw=="
+  ]
+}

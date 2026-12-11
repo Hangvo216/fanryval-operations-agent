@@ -25,11 +25,13 @@ test('disposable YCI + MH smoke with real Storage, moderator RPC, import, move, 
 }, async () => {
   const disposable = fs.realpathSync(smoke!);
   const configFile = fs.readFileSync(path.join(disposable, 'supabase/config.toml'), 'utf8');
-  assert.match(configFile, /^project_id = "ag-fan-card-smoke-[a-z0-9-]+"$/m);
+  const dedicated = process.env.FAN_CARD_DISPOSABLE_PLAYWRIGHT === '1';
+  assert.match(configFile, dedicated ? /^project_id = "music-history-playwright"$/m : /^project_id = "ag-fan-card-smoke-[a-z0-9-]+"$/m);
   const api = new URL(required('SUPABASE_URL')), database = new URL(required('TEST_DATABASE_URL'));
   assert.equal(api.hostname, '127.0.0.1');
   assert.equal(database.hostname, '127.0.0.1');
-  assert.match(api.port, /^58\d{3}$/);
+  if (dedicated) assert.equal(api.port, '57421');
+  else assert.match(api.port, /^58\d{3}$/);
   assert.equal(Number(database.port), Number(api.port) + 1);
   assert(configFile.includes('port = ' + api.port) && configFile.includes('port = ' + database.port));
   const mhSource = required('FAN_CARD_MH_SOURCE'), yciSource = required('FAN_CARD_YCI_SOURCE');
@@ -44,7 +46,12 @@ test('disposable YCI + MH smoke with real Storage, moderator RPC, import, move, 
   const db = new Client({ connectionString: database.href });
   await db.connect();
   assert.equal((await db.query("select to_regclass('private.cutout_review_batches') is not null as installed")).rows[0].installed, true);
+  assert.equal((await db.query('select count(*)::int as count from private.cutout_review_batches')).rows[0].count, 0,
+    'The disposable gateway must start with an empty cutout queue');
+  const settings = (await db.query("select show_in_admin, show_in_mod from public.management_tabs where tab_key='review_cutout'")).rows[0];
   const users: string[] = [];
+  const batches: string[] = [];
+  let artistId: string | undefined;
   const testKey = randomUUID();
   const root = fs.mkdtempSync(path.join(disposable, 'run-'));
   const folder = 'staging/review-v2';
@@ -70,7 +77,8 @@ test('disposable YCI + MH smoke with real Storage, moderator RPC, import, move, 
   }
   try {
     await db.query("update public.management_tabs set show_in_admin=true, show_in_mod=true where tab_key='review_cutout'");
-    await db.query("insert into public.artists(name, slug) values ('Synthetic Fan Card Smoke', 'amee') on conflict do nothing");
+    const artist = await db.query("insert into public.artists(name, slug) values ('Synthetic Fan Card Smoke', 'amee') on conflict do nothing returning id");
+    artistId = artist.rows[0]?.id;
     const admin = await account('admin');
     const mods = [await account('mod'), await account('mod'), await account('mod')];
     for (const mode of ['mixed', 'reject'] as const) {
@@ -91,6 +99,7 @@ test('disposable YCI + MH smoke with real Storage, moderator RPC, import, move, 
         scheduling: { enabled: false }, server: { port: 4781 }, fanCard: { 'local-test': { workspace, mhCheckout,
           supabaseOrigin: api.origin, reviewOrigin: 'http://127.0.0.1:5176' } } };
       const batchId = randomUUID();
+      batches.push(batchId);
       const execute = async (operation: FanCardOptions['operation'], options: Partial<FanCardOptions> = {}) => {
         const result = await runFanCard(config, { operation, target: 'local-test', root, batchId, ...options });
         assert('batchId' in result);
@@ -121,10 +130,22 @@ test('disposable YCI + MH smoke with real Storage, moderator RPC, import, move, 
       assert.equal((await rpc(admin, 'distribute', { ...batch, moderator_ids: ids })).assigned, expected);
       const { items } = await rpc(admin, 'items', batch);
       assert.equal(new Set(items.map((item: any) => item.assigned_to)).size, expected);
+      const projection = await admin.client.rpc('review_cutout_inspection_user', { p_batch_id: batchId, p_sort: 'worst_face_sharpness' });
+      assert.equal(projection.error, null, projection.error?.code);
+      assert.equal(projection.data.coverage.artists[0].keep, mode === 'mixed' ? 1 : 0);
+      assert.deepEqual(projection.data.items.map((item: any) => item.metrics?.face_native_lap_var ?? null),
+        mode === 'mixed' ? [4, 9, null] : [9]);
+      assert(projection.data.items.filter((item: any) => item.metrics).every((item: any) => item.metrics.primary_face_w === 4));
       const first = items[0];
+      const original = mods.find(mod => mod.id === first.assigned_to)!;
       const reassigned = mods.find(mod => mod.id !== first.assigned_to)!;
       assert.equal((await rpc(admin, 'assign', { ...batch, moderator_id: reassigned.id,
         items: [{ asset_id: first.asset_id, item_revision: first.item_revision }] })).assigned, 1);
+      const previousScope = await original.client.rpc('review_cutout_inspection_user', { p_batch_id: batchId });
+      assert(previousScope.error?.code === '42501' || previousScope.data.items.every((item: any) => item.asset_id !== first.asset_id));
+      const currentScope = await reassigned.client.rpc('review_cutout_inspection_user', { p_batch_id: batchId });
+      assert.equal(currentScope.error, null);
+      assert(currentScope.data.items.some((item: any) => item.asset_id === first.asset_id));
       const decide = (mod: typeof admin, asset_id: string, item_revision: number, decision: string,
         reason_codes: string[] = [], note: string | null = null, undo_target_event_id: string | null = null) =>
         rpc(mod, 'decide', { ...batch, asset_id, item_revision, decision, reason_codes, note, undo_target_event_id, request_id: randomUUID() });
@@ -179,12 +200,30 @@ test('disposable YCI + MH smoke with real Storage, moderator RPC, import, move, 
       }
       assert.equal((await db.query('select 1 from private.cutout_review_items where batch_id=$1', [batchId])).rowCount, 0);
       for (const { object_key } of objects.rows) assert((await service.storage.from('fan-card-cutout-review').info(object_key)).error);
-      evidence[mode] = { batchId, plan, status, cleaned: finished.remote, publicFiles: names };
+      const receipt = (await db.query('select inspection_document, inspection_sha256 from private.cutout_review_batches where batch_id=$1',
+        [batchId])).rows[0];
+      assert.equal(receipt.inspection_document, null);
+      assert.match(receipt.inspection_sha256, /^[0-9a-f]{64}$/);
+      evidence[mode] = { batchId, plan, status, projection: projection.data, cleaned: finished.remote, publicFiles: names };
     }
     fs.writeFileSync(path.join(root, 'smoke-evidence.json'), JSON.stringify(evidence, null, 2) + '\n');
     console.log('Synthetic evidence: ' + path.join(root, 'smoke-evidence.json'));
   } finally {
-    await db.end();
-    for (const id of users) await service.auth.admin.deleteUser(id);
+    try {
+      await db.query("update public.management_tabs set show_in_admin=$1, show_in_mod=$2 where tab_key='review_cutout'",
+        [settings.show_in_admin, settings.show_in_mod]);
+      const objects = await db.query('select object_key from private.cutout_review_items where batch_id=any($1::uuid[])', [batches]);
+      if (objects.rows.length) assert.equal((await service.storage.from('fan-card-cutout-review')
+        .remove(objects.rows.map(({ object_key }: { object_key: string }) => object_key))).error, null);
+      await db.query('delete from private.cutout_review_batches where batch_id=any($1::uuid[])', [batches]);
+      for (const id of users) assert.equal((await service.auth.admin.deleteUser(id)).error, null);
+      if (artistId) {
+        await db.query('delete from public.artist_fandoms where artist_id=$1', [artistId]);
+        await db.query('delete from public.badge_definitions where target_artist_id=$1', [artistId]);
+        await db.query('delete from public.artists where id=$1', [artistId]);
+      }
+    } finally {
+      await db.end();
+    }
   }
 });

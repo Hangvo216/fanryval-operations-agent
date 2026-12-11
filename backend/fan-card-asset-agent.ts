@@ -1,3 +1,4 @@
+import { INSPECTION_LIMIT, inspectionShape } from './fan-card-inspection-wire.ts';
 import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -194,6 +195,18 @@ export async function runFanCard(config: AgentConfig, options: FanCardOptions): 
     const manifest = local.manifest;
     requireValue(digest(exported.upload_manifest) === digest(manifest) && exported.selected === manifest.items.length
       && (!state.localDigest || state.localDigest === local.local_manifest_sha256), 'FAN_CARD_EXPORT_MISMATCH');
+    const inspection = exported.inspection == null ? null : inspectionShape(exported.inspection);
+    if (inspection) {
+      const { metadata_sha256, ...unsigned } = inspection;
+      const artistKeys = new Set(manifest.items.map((item) => item.artist_key));
+      requireValue(Buffer.byteLength(JSON.stringify(inspection)) <= INSPECTION_LIMIT
+        && digest(unsigned) === metadata_sha256 && inspection.batch_id === manifest.batch_id
+        && inspection.manifest_sha256 === manifest.manifest_sha256 && inspection.items.length === manifest.items.length
+        && inspection.items.every((item, index) => item.asset_id === manifest.items[index]!.asset_id
+          && item.content_sha256 === manifest.items[index]!.content_sha256)
+        && (inspection.coverage?.artists.every(({ artist_key }) => artistKeys.has(artist_key)) ?? true),
+      'FAN_CARD_INSPECTION_MISMATCH');
+    }
     if (!archived) {
       save(artifact('export.json'), exported);
       save(localFile, local);
@@ -235,6 +248,10 @@ export async function runFanCard(config: AgentConfig, options: FanCardOptions): 
       }
       update('upload', { remoteStarted: true, errorCode: undefined, errorCount: undefined });
       const remote = batchStatus((await client.call('create', manifest)).data, manifest);
+      if (inspection) {
+        const { data } = await client.call('register-inspection', inspection);
+        requireValue(data.metadata_sha256 === inspection.metadata_sha256, 'FAN_CARD_INSPECTION_RECEIPT');
+      }
       if (remote.state === 'uploading') {
         const errors: Array<{ asset_id: string; code: string }> = [];
         const receiptDir = safeRuntimePath(dir, 'uploads');
